@@ -49,7 +49,7 @@ func (h *eventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 発生日時と受信日時が同じイベントも、イベント ID で順番を決め、ページの境目で抜けや重複が起きないようにする。
+	// 発生日時と受信日時が同じイベントもイベント ID で順番を決め、ページ間でイベントが重複したり欠落したりしないようにする。
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT event_id::text AS id, name, url, params::text, occurred_at, received_at FROM events
 		WHERE visitor_id = $1 AND (occurred_at, received_at, event_id) > ($2, $3, $4::uuid)

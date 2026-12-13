@@ -141,7 +141,7 @@ func TestEventsHandlerShowsEventsInOccurrenceOrder(t *testing.T) {
 
 func TestEventsHandlerShowsEventsInPagesOf100(t *testing.T) {
 	t.Parallel()
-	// 発生日時と受信日時がすべて同じでも、ページの境目でイベントが抜けたり重複したりしないことを確かめる。
+	// 発生日時と受信日時がすべて同じでも、ページ間でイベントが重複したり欠落したりしないことを確かめる。
 	var events []collect.Event
 	for i := range 101 {
 		events = append(events, collect.Event{

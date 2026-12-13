@@ -6,7 +6,7 @@ const key = 'madeleine_events';
 
 /**
  * 保存したイベントを sessionStorage から読み込む。
- * sessionStorage を使えなければ undefined を返し、保存した値を読めなければ空の配列を返す。
+ * sessionStorage を使えなければ undefined を返し、sessionStorage の文字列をイベントの配列にデシリアライズできなければ空の配列を返す。
  */
 export function loadEvents(): Event[] | undefined {
   let saved: string | null;
@@ -23,7 +23,6 @@ export function loadEvents(): Event[] | undefined {
       fromJson(EventSchema, event),
     );
   } catch {
-    // 保存した値を読めないときは、保存したイベントを読み込まずに始める。
     return [];
   }
 }

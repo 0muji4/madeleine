@@ -40,7 +40,7 @@ export class EventQueue {
    */
   reload(): void {
     const saved = loadEvents();
-    // sessionStorage を使えないときは、メモリだけがイベントを保持しているので、そのまま使う。
+    // sessionStorage を使えないときは、送っていないイベントがメモリにしかないので、メモリのイベントを残す。
     if (saved !== undefined) {
       this.events.splice(0, this.events.length, ...saved);
     }

@@ -19,6 +19,7 @@ export class EventQueue {
   private readonly events: Event[] = loadEvents();
   private readonly sending = new Set<string>();
   private sendingBytes = 0;
+  private responded = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   /** イベントを保持し、1 秒以内に発生したイベントとまとめて送る。 */
@@ -30,11 +31,17 @@ export class EventQueue {
 
   /**
    * 送信中でないイベントを keepalive の上限に収まるだけすぐに送る。
+   * 最初のレスポンスが返るまではリクエストを 1 件ずつ送る。
    * 1 件だけで上限を超えるイベントは送らずに削除する。
    */
   flush(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
+    // 配信サーバーは、Cookie にビジター ID がないリクエストにビジター ID を発行する。
+    // 最初のレスポンスが返る前に次のリクエストを送ると、そのリクエストにも別のビジター ID が発行される。
+    if (!this.responded && this.sending.size > 0) {
+      return;
+    }
 
     const batch: Event[] = [];
     const tooLarge: Event[] = [];
@@ -57,7 +64,7 @@ export class EventQueue {
     // 1 件だけで上限を超えるイベントはいつまでも送れないので削除する。
     this.remove(tooLarge);
     if (batch.length > 0) {
-      this.send(batch);
+      void this.send(batch);
     }
   }
 
@@ -65,7 +72,7 @@ export class EventQueue {
     this.timer ??= setTimeout(() => this.flush(), batchDelayMs);
   }
 
-  private send(batch: Event[]): void {
+  private async send(batch: Event[]): Promise<void> {
     const body = toBinary(
       CollectRequestSchema,
       create(CollectRequestSchema, {
@@ -78,31 +85,32 @@ export class EventQueue {
     }
     this.sendingBytes += body.length;
 
-    fetch(path, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/protobuf'},
-      body,
-      keepalive: true,
-    })
-      .then(response => {
-        if (!response.ok) {
-          return;
-        }
-        this.remove(batch);
-        // 上限に収まらずに残ったイベントを 1 秒後に送る。
-        if (this.events.some(event => !this.sending.has(event.eventId))) {
-          this.scheduleFlush();
-        }
-      })
-      .catch(() => {
-        // 応答がなかったときはイベントを保持し続け、次の送信で送る。
-      })
-      .finally(() => {
-        for (const event of batch) {
-          this.sending.delete(event.eventId);
-        }
-        this.sendingBytes -= body.length;
+    let ok = false;
+    try {
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/protobuf'},
+        body,
+        keepalive: true,
       });
+      this.responded = true;
+      ok = response.ok;
+    } catch {
+      // レスポンスが返らなかったときはイベントを保持し続け、次の送信で送る。
+    }
+
+    for (const event of batch) {
+      this.sending.delete(event.eventId);
+    }
+    this.sendingBytes -= body.length;
+    if (!ok) {
+      return;
+    }
+    this.remove(batch);
+    // 最初のレスポンスを待っていたイベントと上限に収まらずに残ったイベントを送る。
+    if (this.events.some(event => !this.sending.has(event.eventId))) {
+      this.flush();
+    }
   }
 
   private remove(events: readonly Event[]): void {

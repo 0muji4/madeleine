@@ -18,6 +18,17 @@ describe('EventQueue', () => {
     );
   }
 
+  /** fetch の次の呼び出しが、返した関数を呼ぶまでレスポンスを返さないようにする。 */
+  function deferResponse(): (response: Response) => void {
+    let respond: (response: Response) => void = () => {};
+    fetch.mockReturnValueOnce(
+      new Promise(resolve => {
+        respond = resolve;
+      }),
+    );
+    return response => respond(response);
+  }
+
   beforeEach(() => {
     vi.useFakeTimers();
     fetch.mockReset();
@@ -115,5 +126,54 @@ describe('EventQueue', () => {
 
     expect(sentNames()).toEqual([['add_to_cart']]);
     expect(loadEvents()).toEqual([]);
+  });
+
+  it('waits for the first response before sending more events', async () => {
+    const respond = deferResponse();
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sentNames()).toEqual([['page_view']]);
+    respond(new Response(null, {status: 204}));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentNames()).toEqual([['page_view'], ['add_to_cart']]);
+  });
+
+  it('sends without waiting after the first response', async () => {
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+    fetch.mockReturnValue(new Promise(() => {}));
+
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    queue.flush();
+    queue.add(createEvent('purchase', {}, '/items/123'));
+    queue.flush();
+
+    expect(sentNames()).toEqual([['page_view'], ['add_to_cart'], ['purchase']]);
+  });
+
+  it('sends the waiting events with the next send after the first send fails', async () => {
+    const respond = deferResponse();
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    respond(new Response(null, {status: 503}));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sentNames()).toEqual([['page_view']]);
+    queue.add(createEvent('purchase', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentNames()).toEqual([
+      ['page_view'],
+      ['page_view', 'add_to_cart', 'purchase'],
+    ]);
   });
 });

@@ -1,0 +1,73 @@
+import {fromBinary} from '@bufbuild/protobuf';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {createEvent} from './event';
+import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb';
+import {saveEvents} from './storage';
+
+describe('init', () => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const {pushState, replaceState} = history;
+
+  /** 各リクエストで送ったイベントの名前と URL を返す。 */
+  function sentEvents(): string[][] {
+    return fetch.mock.calls.map(([, init]) =>
+      fromBinary(CollectRequestSchema, init?.body as Uint8Array).events.map(
+        event => `${event.name} ${event.url}`,
+      ),
+    );
+  }
+
+  /** SDK のモジュールを、ページを新しく読み込んだときと同じ状態で読み込む。 */
+  async function loadSDK() {
+    vi.resetModules();
+    return import('./index');
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fetch.mockReset();
+    fetch.mockResolvedValue(new Response(null, {status: 204}));
+    vi.stubGlobal('fetch', fetch);
+    replaceState.call(history, null, '', '/items?id=123&t=secret');
+  });
+
+  afterEach(() => {
+    history.pushState = pushState;
+    history.replaceState = replaceState;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
+  it('sends a page view with only the allowed query parameters', async () => {
+    const sdk = await loadSDK();
+
+    sdk.init({queryParams: ['id']});
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentEvents()).toEqual([['page_view /items?id=123']]);
+  });
+
+  it('sends the events left unsent on the previous page', async () => {
+    saveEvents([createEvent('add_to_cart', {}, '/items')]);
+    const sdk = await loadSDK();
+
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentEvents()).toEqual([['add_to_cart /items', 'page_view /items']]);
+  });
+
+  it('sends the events right away when the tab becomes hidden', async () => {
+    const sdk = await loadSDK();
+    sdk.init();
+    sdk.track('add_to_cart');
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(sentEvents()).toEqual([['page_view /items', 'add_to_cart /items']]);
+  });
+});

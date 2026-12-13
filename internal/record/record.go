@@ -3,8 +3,10 @@ package record
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
@@ -57,4 +59,19 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 func (r *Recorder) DeleteExpiredEventIDs(ctx context.Context, now time.Time) error {
 	_, err := r.Pool.Exec(ctx, "DELETE FROM recent_event_ids WHERE received_at < $1", now.Add(-eventIDRetention))
 	return err
+}
+
+// CreateEventPartitions は、now の月と翌月の events のパーティションがなければ作る。
+func (r *Recorder) CreateEventPartitions(ctx context.Context, now time.Time) error {
+	// タイムゾーンの設定を変えても境界が変わらないように、UTC の月初で分ける。
+	now = now.UTC()
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	for _, from := range []time.Time{month, month.AddDate(0, 1, 0)} {
+		sql := fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s PARTITION OF events FOR VALUES FROM ('%s') TO ('%s')",
+			pgx.Identifier{from.Format("events_2006_01")}.Sanitize(), from.Format(time.RFC3339), from.AddDate(0, 1, 0).Format(time.RFC3339))
+		if _, err := r.Pool.Exec(ctx, sql); err != nil {
+			return err
+		}
+	}
+	return nil
 }

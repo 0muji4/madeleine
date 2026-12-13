@@ -1,5 +1,4 @@
 -- +goose Up
--- 本番環境にはまだ記録がないので、記録を移さずに作り直す。
 DROP TABLE events;
 CREATE TABLE events (
     event_id uuid NOT NULL,

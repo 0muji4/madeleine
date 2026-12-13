@@ -6,14 +6,19 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // DefaultAddr は、参照のページを提供するアドレスの既定値である。
 const DefaultAddr = "127.0.0.1:8081"
 
-// NewHandler は、参照のページを提供するハンドラーを返す。
-func NewHandler() http.Handler {
+// NewHandler は、pool のデータベースに記録したイベントを参照するページを提供するハンドラーを返す。
+// ページで指定する日付は、location の日付として扱う。
+func NewHandler(pool *pgxpool.Pool, location *time.Location) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("GET /visitors", &visitorsHandler{pool: pool, location: location})
 	return requireLoopbackHost(mux)
 }
 

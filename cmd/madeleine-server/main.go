@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+	// 実行環境にタイムゾーンのデータがなくても、TZ で指定したタイムゾーンを使えるようにする。
+	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -51,7 +53,7 @@ func main() {
 		referenceAddr = reference.DefaultAddr
 	}
 	go func() {
-		log.Fatal(http.ListenAndServe(referenceAddr, reference.NewHandler()))
+		log.Fatal(http.ListenAndServe(referenceAddr, reference.NewHandler(pool, time.Local)))
 	}()
 
 	mux := http.NewServeMux()

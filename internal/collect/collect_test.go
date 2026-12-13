@@ -151,3 +151,33 @@ func TestHandler(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerDropsEventsOlderThanMaxAge(t *testing.T) {
+	// 補正後の発生日時は、受信日時から、送信日時と発生日時の差を引いた日時になる。
+	const sentAtMs = 1797160920000
+	body, err := proto.Marshal(&madeleinev1.CollectRequest{
+		SentAtMs: sentAtMs,
+		Events: []*madeleinev1.Event{
+			{EventId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", Name: "page_view", OccurredAtMs: sentAtMs - (maxAge + time.Millisecond).Milliseconds()},
+			{EventId: "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b", Name: "page_view", OccurredAtMs: sentAtMs - maxAge.Milliseconds()},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := &fakeRecorder{}
+	rec := httptest.NewRecorder()
+
+	(&Handler{Recorder: recorder}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(body)))
+
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusNoContent)
+	}
+	var got []string
+	for _, e := range recorder.events {
+		got = append(got, e.ID)
+	}
+	if want := []string{"8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("recorded event IDs %v, want %v", got, want)
+	}
+}

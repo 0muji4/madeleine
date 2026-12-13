@@ -3,6 +3,7 @@
 package record
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -80,11 +81,96 @@ func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
 		t.Fatal("Record() succeeded, want an error")
 	}
 
-	var count int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(&count); err != nil {
+	var events, ids int
+	if err := pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM events), (SELECT count(*) FROM recent_event_ids)").Scan(&events, &ids); err != nil {
 		t.Fatal(err)
 	}
-	if count != 0 {
-		t.Errorf("recorded %d events, want none", count)
+	if events != 0 {
+		t.Errorf("recorded %d events, want none", events)
+	}
+	// イベント ID だけが残ると、再送されたイベントが同じイベントとして除かれ、記録されない。
+	if ids != 0 {
+		t.Errorf("kept %d event IDs, want none", ids)
+	}
+}
+
+func TestRecorderRecordsEachEventOnce(t *testing.T) {
+	event := collect.Event{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+		Name:       "page_view",
+		Params:     map[string]any{},
+		URL:        "/items/123",
+		OccurredAt: time.Date(2026, 12, 13, 10, 1, 10, 0, time.UTC),
+		ReceivedAt: time.Date(2026, 12, 13, 10, 5, 0, 0, time.UTC),
+	}
+	resent := event
+	resent.ReceivedAt = time.Date(2026, 12, 13, 10, 6, 0, 0, time.UTC)
+
+	tests := []struct {
+		name     string
+		requests [][]collect.Event
+	}{
+		{name: "resent in another request", requests: [][]collect.Event{{event}, {resent}}},
+		{name: "twice in one request", requests: [][]collect.Event{{event, event}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := pgtest.NewPool(t)
+			recorder := &Recorder{Pool: pool}
+
+			for _, events := range tt.requests {
+				if err := recorder.Record(t.Context(), events); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var count int
+			if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			if count != 1 {
+				t.Errorf("recorded %d events, want 1", count)
+			}
+		})
+	}
+}
+
+func TestRecorderDeletesExpiredEventIDs(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	recorder := &Recorder{Pool: pool}
+	now := time.Date(2026, 12, 13, 10, 20, 0, 0, time.UTC)
+	expired := collect.Event{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+		Name:       "page_view",
+		Params:     map[string]any{},
+		URL:        "/items/123",
+		OccurredAt: time.Date(2026, 12, 13, 10, 4, 50, 0, time.UTC),
+		ReceivedAt: now.Add(-15*time.Minute - time.Second),
+	}
+	kept := expired
+	kept.ID = "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"
+	kept.ReceivedAt = now.Add(-15 * time.Minute)
+	if err := recorder.Record(t.Context(), []collect.Event{expired, kept}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := recorder.DeleteExpiredEventIDs(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := pool.Query(t.Context(), "SELECT event_id::text FROM recent_event_ids")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{kept.ID}; !slices.Equal(got, want) {
+		t.Errorf("kept event IDs %v, want %v", got, want)
 	}
 }

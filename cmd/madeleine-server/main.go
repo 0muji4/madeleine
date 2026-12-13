@@ -15,7 +15,7 @@ import (
 
 func main() {
 	ctx := context.Background()
-	// 接続文字列の pool_max_conns で、PostgreSQL への接続の数の上限を指定できる。
+	// DATABASE_URL の pool_max_conns で、PostgreSQL への接続の数の上限を指定できる。
 	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		log.Fatal(err)

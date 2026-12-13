@@ -1,4 +1,5 @@
-CREATE TABLE IF NOT EXISTS events (
+-- +goose Up
+CREATE TABLE events (
     event_id uuid NOT NULL,
     visitor_id text NOT NULL,
     name text NOT NULL,

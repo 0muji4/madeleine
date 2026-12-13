@@ -15,7 +15,7 @@ import (
 
 func TestRecorderRecordsEvents(t *testing.T) {
 	t.Parallel()
-	pool := pgtest.NewPool(t, schema)
+	pool := pgtest.NewPool(t)
 	receivedAt := time.Date(2026, 12, 13, 10, 5, 0, 0, time.UTC)
 	events := []collect.Event{
 		{
@@ -61,7 +61,7 @@ func TestRecorderRecordsEvents(t *testing.T) {
 
 func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
 	t.Parallel()
-	pool := pgtest.NewPool(t, schema)
+	pool := pgtest.NewPool(t)
 	event := collect.Event{
 		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
 		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",

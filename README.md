@@ -33,14 +33,14 @@ go vet ./...
 go test ./...
 ```
 
-配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、イベントを記録するテーブルがなければ作る。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
+配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、適用していないマイグレーションを適用する。マイグレーションは、goose の形式の SQL ファイルとして `internal/migration` に置く。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
 
 ```sh
 docker compose up -d
 DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine go run ./cmd/madeleine-server
 ```
 
-PostgreSQL に接続するテストには `integration` タグを付けているので、`go test ./...` では実行しない。これらのテストは、`internal/pgtest` でテストごとに新しいデータベースを作るので、並行して実行できる。新しいデータベースは、スキーマを適用したテンプレートのデータベースから複製する。テストが成功するとデータベースを削除し、失敗すると調べられるように残す。接続先の PostgreSQL は `MADELEINE_TEST_DATABASE_URL` で変えられる。接続するユーザーには、データベースを作る権限が要る。
+PostgreSQL に接続するテストには `integration` タグを付けているので、`go test ./...` では実行しない。これらのテストは、`internal/pgtest` でテストごとに新しいデータベースを作るので、並行して実行できる。新しいデータベースは、マイグレーションを適用したテンプレートのデータベースから複製する。テストが成功するとデータベースを削除し、失敗すると調べられるように残す。接続先の PostgreSQL は `MADELEINE_TEST_DATABASE_URL` で変えられる。接続するユーザーには、データベースを作る権限が要る。
 
 ```sh
 go test -tags integration ./...

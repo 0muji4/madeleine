@@ -19,8 +19,9 @@ const Path = "/madeleine/v1/events"
 
 // Event は、配信サーバーが受け取り、発生日時を補正したイベントである。
 type Event struct {
-	ID   string
-	Name string
+	ID        string
+	VisitorID string
+	Name      string
 	// Params の値は、string、int64、float64、bool のどれかである。
 	Params     map[string]any
 	URL        string
@@ -51,11 +52,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the request body is not a CollectRequest", http.StatusBadRequest)
 		return
 	}
+	visitor := setVisitorID(w, r)
 
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {
 		events = append(events, Event{
 			ID:         e.GetEventId(),
+			VisitorID:  visitor,
 			Name:       e.GetName(),
 			Params:     params(e.GetParams()),
 			URL:        e.GetUrl(),

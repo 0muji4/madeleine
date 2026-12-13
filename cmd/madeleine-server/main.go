@@ -2,14 +2,32 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
+	"os"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 func main() {
+	ctx := context.Background()
+	// 接続文字列の pool_max_conns で、PostgreSQL への接続の数の上限を指定できる。
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := record.CreateSchema(ctx, pool); err != nil {
+		log.Fatal(err)
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.Handle("POST "+collect.Path, &collect.Handler{Recorder: &record.Recorder{Pool: pool}})
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }

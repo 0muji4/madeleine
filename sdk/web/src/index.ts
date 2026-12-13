@@ -11,7 +11,7 @@ export type {Params};
 
 /** init に渡すオプション。 */
 export interface InitOptions {
-  /** URL に残して送るクエリパラメータの名前。指定しなければ、クエリをすべて除いて送る。 */
+  /** URL に残して送るクエリパラメータの名前。指定しなければクエリをすべて除いて送る。 */
   queryParams?: string[];
 }
 
@@ -30,7 +30,7 @@ export function track(name: string, params: Params = {}): void {
 export function init(options: InitOptions = {}): void {
   queryParams = options.queryParams ?? [];
   observePageViews(() => track('page_view'));
-  // ページを移るときやタブを閉じるときは、1 秒待つ間にページが閉じられるので、タブが非表示になった時点で送る。
+  // ページを移るときやタブを閉じるときは 1 秒待つ間にページが閉じられるので、タブが非表示になった時点で送る。
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       queue.flush();

@@ -9,9 +9,9 @@ import {loadEvents, saveEvents} from './storage';
 
 const path = '/madeleine/v1/events';
 const batchDelayMs = 1000;
-// ブラウザは、keepalive を指定した送信中のリクエストのボディの合計を、64KiB までに制限する。
+// ブラウザは keepalive を指定した送信中のリクエストのボディの合計を 64KiB までに制限する。
 const keepaliveBytes = 64 * 1024;
-// sent_at_ms のフィールドの最大のバイト数（タグの 1 バイトと、varint の最大 10 バイト）。
+// sent_at_ms のフィールドの最大のバイト数（タグの 1 バイトと varint の最大 10 バイト）。
 const sentAtBytes = 11;
 
 /** 送っていないイベントを保持し、まとめて配信サーバーに送る。 */
@@ -29,8 +29,8 @@ export class EventQueue {
   }
 
   /**
-   * 送信中でないイベントを、keepalive の上限に収まるだけすぐに送る。
-   * 1 件だけで上限を超えるイベントは、送らずに削除する。
+   * 送信中でないイベントを keepalive の上限に収まるだけすぐに送る。
+   * 1 件だけで上限を超えるイベントは送らずに削除する。
    */
   flush(): void {
     clearTimeout(this.timer);
@@ -54,7 +54,7 @@ export class EventQueue {
       batch.push(event);
       bodyBytes += bytes;
     }
-    // 1 件だけで上限を超えるイベントは、いつまでも送れないので削除する。
+    // 1 件だけで上限を超えるイベントはいつまでも送れないので削除する。
     this.remove(tooLarge);
     if (batch.length > 0) {
       this.send(batch);
@@ -89,13 +89,13 @@ export class EventQueue {
           return;
         }
         this.remove(batch);
-        // 上限に収まらずに残ったイベントを、1 秒後に送る。
+        // 上限に収まらずに残ったイベントを 1 秒後に送る。
         if (this.events.some(event => !this.sending.has(event.eventId))) {
           this.scheduleFlush();
         }
       })
       .catch(() => {
-        // 応答がなかったときは、イベントを保持し続け、次の送信で送る。
+        // 応答がなかったときはイベントを保持し続け、次の送信で送る。
       })
       .finally(() => {
         for (const event of batch) {

@@ -41,7 +41,6 @@ type Handler struct {
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	receivedAt := time.Now()
-	visitor := visitorID(w, r)
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -53,6 +52,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the request body is not a CollectRequest", http.StatusBadRequest)
 		return
 	}
+	visitor := setVisitorID(w, r)
 
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {

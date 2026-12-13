@@ -100,12 +100,14 @@ func TestHandler(t *testing.T) {
 		body       []byte
 		recordErr  error
 		wantStatus int
+		wantCookie bool
 		wantEvents []Event
 	}{
 		{
 			name:       "valid request",
 			body:       valid,
 			wantStatus: http.StatusNoContent,
+			wantCookie: true,
 			wantEvents: converted,
 		},
 		{
@@ -118,6 +120,7 @@ func TestHandler(t *testing.T) {
 			body:       valid,
 			recordErr:  errors.New("database is down"),
 			wantStatus: http.StatusServiceUnavailable,
+			wantCookie: true,
 			wantEvents: converted,
 		},
 	}
@@ -133,6 +136,9 @@ func TestHandler(t *testing.T) {
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if got := rec.Header().Get("Set-Cookie") != ""; got != tt.wantCookie {
+				t.Errorf("Set-Cookie is present = %t, want %t", got, tt.wantCookie)
 			}
 			// 日時の補正は TestCorrect で確かめるので、ここでは日時を比べない。
 			for i := range recorder.events {

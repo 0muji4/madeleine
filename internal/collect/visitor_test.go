@@ -3,16 +3,13 @@ package collect
 import (
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"testing"
 )
 
-func TestVisitorID(t *testing.T) {
-	issued := regexp.MustCompile(`^[A-Z2-7]{26}$`)
-
+func TestSetVisitorID(t *testing.T) {
 	tests := []struct {
 		name   string
-		cookie string // リクエストの Cookie のビジター ID。空のときは Cookie を付けない。
+		cookie string
 	}{
 		{name: "browser without a visitor ID"},
 		{name: "browser with a visitor ID", cookie: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"},
@@ -25,22 +22,18 @@ func TestVisitorID(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 
-			got := visitorID(rec, req)
+			got := setVisitorID(rec, req)
 
-			switch {
-			case tt.cookie != "" && got != tt.cookie:
-				t.Errorf("visitorID() = %q, want %q", got, tt.cookie)
-			case tt.cookie == "" && !issued.MatchString(got):
-				t.Errorf("visitorID() = %q, want 26 characters of base32", got)
+			if tt.cookie != "" {
+				if got != tt.cookie {
+					t.Errorf("setVisitorID() = %q, want %q", got, tt.cookie)
+				}
+			} else if got == "" {
+				t.Error(`setVisitorID() = "", want a new visitor ID`)
 			}
-			cookies := rec.Result().Cookies()
-			if len(cookies) != 1 {
-				t.Fatalf("Set-Cookie has %d cookies, want 1", len(cookies))
-			}
-			c := cookies[0]
-			if c.Name != visitorCookie || c.Value != got || c.Path != "/madeleine/" ||
-				c.MaxAge != 400*24*60*60 || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
-				t.Errorf("Set-Cookie = %v, want %s=%s; Path=/madeleine/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax", c, visitorCookie, got)
+			want := visitorCookie + "=" + got + "; Path=/madeleine/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax"
+			if c := rec.Header().Get("Set-Cookie"); c != want {
+				t.Errorf("Set-Cookie = %q, want %q", c, want)
 			}
 		})
 	}

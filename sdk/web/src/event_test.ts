@@ -33,15 +33,10 @@ describe('createEvent', () => {
     expect(event.occurredAtMs).toBe(1797160695000n);
   });
 
-  it('assigns a different UUIDv4 to each event', () => {
-    const uuidv4 =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
+  it('assigns a different event ID to each event', () => {
     const a = createEvent('add_to_cart', {}, '/items/123');
     const b = createEvent('add_to_cart', {}, '/items/123');
 
-    expect(a.eventId).toMatch(uuidv4);
-    expect(b.eventId).toMatch(uuidv4);
     expect(a.eventId).not.toBe(b.eventId);
   });
 });

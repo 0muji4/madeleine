@@ -26,7 +26,7 @@ var visitorsTemplate = template.Must(template.New("visitors").Parse(`<!DOCTYPE h
 </form>
 {{if .Listed}}
 <ul>
-{{range .VisitorIDs}}<li>{{.}}</li>
+{{range .VisitorIDs}}<li><a href="/visitors/{{.}}">{{.}}</a></li>
 {{else}}<li>この期間にイベントを発生させたビジターはいない。</li>
 {{end}}</ul>
 {{with .Next}}<a href="{{.}}">次の {{$.PageSize}} 件</a>{{end}}

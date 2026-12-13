@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -130,6 +131,18 @@ func TestHandler(t *testing.T) {
 			wantEvents: converted,
 		},
 		{
+			name:       "body is 64 KiB",
+			origin:     []string{website},
+			body:       make([]byte, 64<<10),
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "body exceeds 64 KiB",
+			origin:     []string{website},
+			body:       make([]byte, 64<<10+1),
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
 			name:       "origin is another site",
 			origin:     []string{"https://attacker.example"},
 			body:       valid,
@@ -168,6 +181,38 @@ func TestHandler(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHandlerStopsReadingLargeBodies(t *testing.T) {
+	body := &countingReader{remaining: 10 << 20}
+	req := httptest.NewRequest(http.MethodPost, Path, body)
+	req.Header.Set("Origin", website)
+	rec := httptest.NewRecorder()
+
+	(&Handler{Recorder: &fakeRecorder{}, Origin: website}).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
+	}
+	if body.read > 128<<10 {
+		t.Errorf("read %d bytes of a 10 MiB body, want at most 128 KiB", body.read)
+	}
+}
+
+// countingReader は、remaining バイトの 0 を返し、読まれたバイト数を数える。
+type countingReader struct {
+	remaining, read int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	if c.remaining == 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), c.remaining)
+	clear(p[:n])
+	c.remaining -= n
+	c.read += n
+	return n, nil
 }
 
 func TestHandlerDropsEventsOlderThanMaxAge(t *testing.T) {

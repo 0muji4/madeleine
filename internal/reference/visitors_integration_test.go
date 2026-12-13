@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func TestVisitorsHandlerListsOnlyVisitorsWithEventsInThePeriod(t *testing.T) {
 	after.ID = "c3d9e2f1-6b4a-4e8d-a7c5-9f0b1e2d3c4a"
 	after.VisitorID = "AFTER"
 	after.OccurredAt = time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
-	handler := newVisitorsHandler(t, []collect.Event{before, inside, after})
+	handler := newHandler(t, []collect.Event{before, inside, after})
 
 	body := get(t, handler, "/visitors?from=2026-12-07&to=2026-12-07")
 
@@ -62,13 +63,13 @@ func TestVisitorsHandlerShowsVisitorsInPagesOf100(t *testing.T) {
 			ReceivedAt: time.Date(2026, 12, 7, 0, 0, 1, 0, jst),
 		})
 	}
-	handler := newVisitorsHandler(t, events)
+	handler := newHandler(t, events)
 
 	first := get(t, handler, "/visitors?from=2026-12-07&to=2026-12-07")
 	if got := visitorIDs(first); len(got) != 100 || got[0] != "VISITOR000" || got[99] != "VISITOR099" {
 		t.Errorf("the first page lists %d visitors from %v, want 100 from VISITOR000 to VISITOR099", len(got), got[:min(len(got), 1)])
 	}
-	next := regexp.MustCompile(`href="([^"]+)"`).FindStringSubmatch(first)
+	next := regexp.MustCompile(`href="(/visitors\?[^"]+)"`).FindStringSubmatch(first)
 	if next == nil {
 		t.Fatal("the first page has no link to the next page")
 	}
@@ -77,23 +78,140 @@ func TestVisitorsHandlerShowsVisitorsInPagesOf100(t *testing.T) {
 	if got := visitorIDs(second); len(got) != 1 || got[0] != "VISITOR100" {
 		t.Errorf("the second page lists %v, want [VISITOR100]", got)
 	}
+	if strings.Contains(second, `href="/visitors?`) {
+		t.Error("the second page has a link to the next page")
+	}
+}
+
+func TestEventsHandlerShowsEventsInOccurrenceOrder(t *testing.T) {
+	type recorded struct {
+		name                   string
+		occurredAt, receivedAt time.Time
+	}
+	tests := []struct {
+		name string
+		// recorded は、記録する順に並べたイベントである。
+		recorded  []recorded
+		wantNames []string
+	}{
+		{
+			name: "resent event is shown at its occurrence",
+			recorded: []recorded{
+				{"page_view", time.Date(2026, 12, 7, 10, 0, 0, 0, jst), time.Date(2026, 12, 7, 10, 0, 1, 0, jst)},
+				{"page_view", time.Date(2026, 12, 7, 10, 0, 42, 0, jst), time.Date(2026, 12, 7, 10, 0, 43, 0, jst)},
+				{"page_view", time.Date(2026, 12, 7, 10, 3, 50, 0, jst), time.Date(2026, 12, 7, 10, 3, 51, 0, jst)},
+				{"add_to_cart", time.Date(2026, 12, 7, 10, 1, 15, 0, jst), time.Date(2026, 12, 7, 10, 4, 30, 0, jst)},
+			},
+			wantNames: []string{"page_view", "page_view", "add_to_cart", "page_view"},
+		},
+		{
+			name: "events at the same time are shown in reception order",
+			recorded: []recorded{
+				{"add_to_cart", time.Date(2026, 12, 7, 10, 0, 0, 0, jst), time.Date(2026, 12, 7, 10, 0, 2, 0, jst)},
+				{"page_view", time.Date(2026, 12, 7, 10, 0, 0, 0, jst), time.Date(2026, 12, 7, 10, 0, 1, 0, jst)},
+			},
+			wantNames: []string{"page_view", "add_to_cart"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var events []collect.Event
+			for i, r := range tt.recorded {
+				events = append(events, collect.Event{
+					ID:         fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+					VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+					Name:       r.name,
+					Params:     map[string]any{},
+					URL:        "/items/123",
+					OccurredAt: r.occurredAt,
+					ReceivedAt: r.receivedAt,
+				})
+			}
+			handler := newHandler(t, events)
+
+			body := get(t, handler, "/visitors/N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ")
+
+			if got := eventNames(body); !slices.Equal(got, tt.wantNames) {
+				t.Errorf("shown events %v, want %v", got, tt.wantNames)
+			}
+		})
+	}
+}
+
+func TestEventsHandlerShowsEventsInPagesOf100(t *testing.T) {
+	t.Parallel()
+	// 発生日時と受信日時がすべて同じでも、ページの境目でイベントが抜けたり重複したりしないことを確かめる。
+	var events []collect.Event
+	for i := range 101 {
+		events = append(events, collect.Event{
+			ID:         fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+			VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+			Name:       fmt.Sprintf("event_%03d", i),
+			Params:     map[string]any{},
+			URL:        "/items/123",
+			OccurredAt: time.Date(2026, 12, 7, 10, 0, 0, 0, jst),
+			ReceivedAt: time.Date(2026, 12, 7, 10, 0, 1, 0, jst),
+		})
+	}
+	handler := newHandler(t, events)
+
+	first := get(t, handler, "/visitors/N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ")
+	if got := eventNames(first); len(got) != 100 || got[0] != "event_000" || got[99] != "event_099" {
+		t.Errorf("the first page shows %d events from %v, want 100 from event_000 to event_099", len(got), got[:min(len(got), 1)])
+	}
+	next := regexp.MustCompile(`href="(/visitors/[^"]+\?[^"]+)"`).FindStringSubmatch(first)
+	if next == nil {
+		t.Fatal("the first page has no link to the next page")
+	}
+
+	second := get(t, handler, html.UnescapeString(next[1]))
+	if got := eventNames(second); !slices.Equal(got, []string{"event_100"}) {
+		t.Errorf("the second page shows %v, want [event_100]", got)
+	}
 	if strings.Contains(second, "href=") {
 		t.Error("the second page has a link to the next page")
 	}
 }
 
-// newVisitorsHandler は、events を記録したデータベースから、日本時間の日付で一覧を示すハンドラーを返す。
-func newVisitorsHandler(t *testing.T, events []collect.Event) http.Handler {
+func TestVisitorsHandlerLinksToEventsOfEachVisitor(t *testing.T) {
+	t.Parallel()
+	handler := newHandler(t, []collect.Event{{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+		Name:       "add_to_cart",
+		Params:     map[string]any{"item_id": "123"},
+		URL:        "/items/123",
+		OccurredAt: time.Date(2026, 12, 7, 10, 1, 15, 0, jst),
+		ReceivedAt: time.Date(2026, 12, 7, 10, 4, 30, 0, jst),
+	}})
+	list := get(t, handler, "/visitors?from=2026-12-07&to=2026-12-07")
+	link := regexp.MustCompile(`href="(/visitors/[^"]+)"`).FindStringSubmatch(list)
+	if link == nil {
+		t.Fatal("the list has no link to the events of the visitor")
+	}
+
+	events := get(t, handler, html.UnescapeString(link[1]))
+
+	if want := "<td>2026-12-07 10:01:15</td><td>add_to_cart</td><td>/items/123</td>"; !strings.Contains(events, want) {
+		t.Errorf("the events page does not contain %q:\n%s", want, events)
+	}
+}
+
+// newHandler は、events を 1 件ずつ順に記録したデータベースから、日本時間でページを示すハンドラーを返す。
+func newHandler(t *testing.T, events []collect.Event) http.Handler {
 	t.Helper()
 	pool := pgtest.NewPool(t)
 	recorder := &record.Recorder{Pool: pool}
 	if err := recorder.CreateEventPartitions(t.Context(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	if err := recorder.Record(t.Context(), events); err != nil {
-		t.Fatal(err)
+	for _, e := range events {
+		if err := recorder.Record(t.Context(), []collect.Event{e}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return &visitorsHandler{pool: pool, location: jst}
+	return newMux(pool, jst)
 }
 
 func get(t *testing.T, handler http.Handler, target string) string {
@@ -108,8 +226,16 @@ func get(t *testing.T, handler http.Handler, target string) string {
 
 func visitorIDs(body string) []string {
 	var ids []string
-	for _, m := range regexp.MustCompile(`<li>([0-9A-Z]+)</li>`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`<li><a href="/visitors/[0-9A-Z]+">([0-9A-Z]+)</a></li>`).FindAllStringSubmatch(body, -1) {
 		ids = append(ids, m[1])
 	}
 	return ids
+}
+
+func eventNames(body string) []string {
+	var names []string
+	for _, m := range regexp.MustCompile(`<tr><td>[^<]*</td><td>([^<]*)</td>`).FindAllStringSubmatch(body, -1) {
+		names = append(names, m[1])
+	}
+	return names
 }

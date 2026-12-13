@@ -17,9 +17,14 @@ const DefaultAddr = "127.0.0.1:8081"
 // NewHandler は、pool のデータベースに記録したイベントを参照するページを提供するハンドラーを返す。
 // ページで指定する日付は、location の日付として扱う。
 func NewHandler(pool *pgxpool.Pool, location *time.Location) http.Handler {
+	return requireLoopbackHost(newMux(pool, location))
+}
+
+func newMux(pool *pgxpool.Pool, location *time.Location) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("GET /visitors", &visitorsHandler{pool: pool, location: location})
-	return requireLoopbackHost(mux)
+	mux.Handle("GET /visitors/{id}", &eventsHandler{pool: pool, location: location})
+	return mux
 }
 
 // requireLoopbackHost は、Host ヘッダーのホスト名がループバックアドレスか localhost のリクエストだけを next に渡す。

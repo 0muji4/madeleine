@@ -18,7 +18,7 @@ describe('EventQueue', () => {
     );
   }
 
-  /** fetch の次の呼び出しが、返した関数を呼ぶまで応答しないようにする。 */
+  /** fetch の次の呼び出しが、返した関数を呼ぶまでレスポンスを返さないようにする。 */
   function deferResponse(): (response: Response) => void {
     let respond: (response: Response) => void = () => {};
     fetch.mockReturnValueOnce(

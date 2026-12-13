@@ -31,14 +31,14 @@ export class EventQueue {
 
   /**
    * 送信中でないイベントを keepalive の上限に収まるだけすぐに送る。
-   * 最初の応答が返るまではリクエストを 1 件ずつ送る。
+   * 最初のレスポンスが返るまではリクエストを 1 件ずつ送る。
    * 1 件だけで上限を超えるイベントは送らずに削除する。
    */
   flush(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
     // 配信サーバーは、Cookie にビジター ID がないリクエストにビジター ID を発行する。
-    // 最初の応答が返る前に次のリクエストを送ると、そのリクエストにも別のビジター ID が発行される。
+    // 最初のレスポンスが返る前に次のリクエストを送ると、そのリクエストにも別のビジター ID が発行される。
     if (!this.responded && this.sending.size > 0) {
       return;
     }
@@ -96,7 +96,7 @@ export class EventQueue {
       this.responded = true;
       ok = response.ok;
     } catch {
-      // 応答がなかったときはイベントを保持し続け、次の送信で送る。
+      // レスポンスが返らなかったときはイベントを保持し続け、次の送信で送る。
     }
 
     for (const event of batch) {
@@ -107,7 +107,7 @@ export class EventQueue {
       return;
     }
     this.remove(batch);
-    // 最初の応答を待っていたイベントと上限に収まらずに残ったイベントを送る。
+    // 最初のレスポンスを待っていたイベントと上限に収まらずに残ったイベントを送る。
     if (this.events.some(event => !this.sending.has(event.eventId))) {
       this.flush();
     }

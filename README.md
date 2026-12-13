@@ -59,8 +59,7 @@ GitHub Actions は、PR と main への push のたびに、これらのコマ�
 
 ## 設計文書
 
-- [Web 接客ツールの個人開発（問題・Web 接客ツールとは・提案するプロダクト）](https://claude.ai/artifact/FWMUKjuPqW9EKPHs1ZAhPN)
-- [機能1 イベントの計測（1-1 収集、1-2 記録、1-3 保持と参照の PRD と DD）](https://claude.ai/artifact/6mHgD6aZX5aTPBnLqQs27c)
+- [Web 接客ツールの個人開発](https://claude.ai/artifact/FWMUKjuPqW9EKPHs1ZAhPN)：問題の定義と、各機能の PRD と DD
 
 ## Issue、ブランチ、PR、コミットメッセージ
 

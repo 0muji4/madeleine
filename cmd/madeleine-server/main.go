@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/migration"
 	"github.com/0muji4/madeleine/internal/record"
 )
 
@@ -20,7 +21,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := record.CreateSchema(ctx, pool); err != nil {
+	if err := migration.Apply(ctx, pool); err != nil {
 		log.Fatal(err)
 	}
 

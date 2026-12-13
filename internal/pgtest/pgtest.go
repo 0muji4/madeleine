@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/0muji4/madeleine/internal/migration"
 )
 
 const defaultURL = "postgres://madeleine:madeleine@localhost:5432/postgres"
@@ -26,9 +29,9 @@ var (
 	templates = map[string]bool{}
 )
 
-// NewPool は、schema を適用した新しいデータベースをテストのために作り、そのデータベースに接続したプールを返す。
+// NewPool は、マイグレーションを適用した新しいデータベースをテストのために作り、そのデータベースに接続したプールを返す。
 // テストが成功するとデータベースを削除し、失敗すると調べられるように残す。
-func NewPool(t testing.TB, schema string) *pgxpool.Pool {
+func NewPool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
 	url := os.Getenv("MADELEINE_TEST_DATABASE_URL")
@@ -36,7 +39,7 @@ func NewPool(t testing.TB, schema string) *pgxpool.Pool {
 		url = defaultURL
 	}
 
-	template, err := prepareTemplate(ctx, url, schema)
+	template, err := prepareTemplate(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,9 +66,13 @@ func NewPool(t testing.TB, schema string) *pgxpool.Pool {
 	return pool
 }
 
-// prepareTemplate は、schema を適用したテンプレートのデータベースがなければ作り、その名前を返す。
-func prepareTemplate(ctx context.Context, url, schema string) (string, error) {
-	sum := sha256.Sum256([]byte(schema))
+// prepareTemplate は、マイグレーションを適用したテンプレートのデータベースがなければ作り、その名前を返す。
+func prepareTemplate(ctx context.Context, url string) (string, error) {
+	sum, err := hashMigrations()
+	if err != nil {
+		return "", err
+	}
+	// マイグレーションを変えると、別の名前の新しいテンプレートを作る。
 	name := fmt.Sprintf("madeleine_template_%x", sum[:8])
 
 	mu.Lock()
@@ -100,7 +107,7 @@ func prepareTemplate(ctx context.Context, url, schema string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		_, err = pool.Exec(ctx, schema)
+		err = migration.Apply(ctx, pool)
 		pool.Close()
 		if err != nil {
 			return "", err
@@ -111,6 +118,25 @@ func prepareTemplate(ctx context.Context, url, schema string) (string, error) {
 	}
 	templates[name] = true
 	return name, nil
+}
+
+// hashMigrations は、マイグレーションファイルの名前と内容から SHA-256 のハッシュ値を求める。
+func hashMigrations() ([]byte, error) {
+	h := sha256.New()
+	err := fs.WalkDir(migration.Files, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(migration.Files, path)
+		if err != nil {
+			return err
+		}
+		// 名前と内容の長さで区切り、別のファイルの組が同じハッシュ値にならないようにする。
+		fmt.Fprintf(h, "%s\x00%d\x00", path, len(b))
+		h.Write(b)
+		return nil
+	})
+	return h.Sum(nil), err
 }
 
 // connect は、url の接続先のうちデータベースだけを database に変えて接続する。

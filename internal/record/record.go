@@ -3,22 +3,12 @@ package record
 
 import (
 	"context"
-	_ "embed"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
 )
-
-//go:embed schema.sql
-var schema string
-
-// CreateSchema は、イベントを記録するテーブルがなければ作る。
-func CreateSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, schema)
-	return err
-}
 
 // Recorder は、イベントを PostgreSQL に記録する。
 type Recorder struct {

@@ -13,6 +13,7 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/migration"
 	"github.com/0muji4/madeleine/internal/record"
+	"github.com/0muji4/madeleine/internal/reference"
 )
 
 func main() {
@@ -43,6 +44,14 @@ func main() {
 				log.Printf("deleting expired event IDs: %v", err)
 			}
 		}
+	}()
+
+	referenceAddr := os.Getenv("REFERENCE_ADDR")
+	if referenceAddr == "" {
+		referenceAddr = reference.DefaultAddr
+	}
+	go func() {
+		log.Fatal(http.ListenAndServe(referenceAddr, reference.NewHandler()))
 	}()
 
 	mux := http.NewServeMux()

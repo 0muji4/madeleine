@@ -10,9 +10,8 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 )
 
-// eventIDRetention は、重複を判定するためにイベント ID を保つ時間である。
-// collect は受信日時の 11 分より前に発生したイベントを除くので、同じイベントの 2 回目は 1 回目から 11 分以内に届く。
-// 15 分は、この 11 分に余裕を足した値である。
+// eventIDRetention は、同じイベントの 2 回目が届くまでの 11 分に余裕を足した値である。
+// collect が 11 分より古いイベントを除くので、2 回目は 1 回目から 11 分以内に届く。
 const eventIDRetention = 15 * time.Minute
 
 // recordSQL は、recent_event_ids にイベント ID を追加できたイベントだけを events に記録する。
@@ -38,7 +37,7 @@ type Recorder struct {
 }
 
 // Record は、events のうち初めて届いたイベントだけを記録する。
-// 1 つの SQL 文で記録するので、イベント ID とイベントはすべて記録されるか、1 件も記録されないかのどちらかになる。
+// 1 つの SQL 文で記録するので、一部だけが記録されることはない。
 func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	n := len(events)
 	ids, visitorIDs, names, urls := make([]string, n), make([]string, n), make([]string, n), make([]string, n)

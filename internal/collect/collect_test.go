@@ -86,11 +86,13 @@ func TestHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const visitor = "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"
 	converted := []Event{{
-		ID:     "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-		Name:   "add_to_cart",
-		Params: map[string]any{"item_id": "123", "price": int64(2980), "discount": 0.1, "gift": true},
-		URL:    "/items/123",
+		ID:        "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+		VisitorID: visitor,
+		Name:      "add_to_cart",
+		Params:    map[string]any{"item_id": "123", "price": int64(2980), "discount": 0.1, "gift": true},
+		URL:       "/items/123",
 	}}
 
 	tests := []struct {
@@ -124,7 +126,10 @@ func TestHandler(t *testing.T) {
 			recorder := &fakeRecorder{err: tt.recordErr}
 			rec := httptest.NewRecorder()
 
-			(&Handler{Recorder: recorder}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(tt.body)))
+			req := httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(tt.body))
+			req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitor})
+
+			(&Handler{Recorder: recorder}).ServeHTTP(rec, req)
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)

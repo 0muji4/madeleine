@@ -1,3 +1,4 @@
+// madeleine-server は、Web サイトからイベントを受け、記録する配信サーバーである。
 package main
 
 import (

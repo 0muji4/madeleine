@@ -36,26 +36,6 @@ func newPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// recorded は、記録されたイベントを発生日時の順に返す。
-func recorded(t *testing.T, pool *pgxpool.Pool) []collect.Event {
-	t.Helper()
-	rows, err := pool.Query(t.Context(), `
-		SELECT event_id::text, visitor_id, name, params, url, occurred_at, received_at
-		FROM events ORDER BY occurred_at`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (collect.Event, error) {
-		var e collect.Event
-		err := row.Scan(&e.ID, &e.VisitorID, &e.Name, &e.Params, &e.URL, &e.OccurredAt, &e.ReceivedAt)
-		return e, err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return events
-}
-
 func TestRecorderRecordsEvents(t *testing.T) {
 	pool := newPool(t)
 	receivedAt := time.Date(2026, 12, 13, 10, 5, 0, 0, time.UTC)
@@ -84,9 +64,19 @@ func TestRecorderRecordsEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	rows, err := pool.Query(t.Context(), `
+		SELECT event_id::text, visitor_id, name, params, url, occurred_at, received_at
+		FROM events ORDER BY occurred_at`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[collect.Event])
+	if err != nil {
+		t.Fatal(err)
+	}
 	// jsonb から読み込んだ数値は float64 になる。
 	events[1].Params["price"] = float64(2980)
-	if diff := cmp.Diff(events, recorded(t, pool)); diff != "" {
+	if diff := cmp.Diff(events, got); diff != "" {
 		t.Errorf("recorded events mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -111,7 +101,11 @@ func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
 		t.Fatal("Record() succeeded, want an error")
 	}
 
-	if got := recorded(t, pool); len(got) != 0 {
-		t.Errorf("recorded %d events, want none", len(got))
+	var count int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("recorded %d events, want none", count)
 	}
 }

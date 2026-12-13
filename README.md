@@ -33,7 +33,7 @@ go vet ./...
 go test ./...
 ```
 
-配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、適用していないマイグレーションを適用する。マイグレーションは、goose の形式の SQL ファイルとして `internal/migration` に置く。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
+配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、適用していないマイグレーションを適用する。マイグレーションファイルは、goose の形式で書き、`internal/migration` に置く。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
 
 ```sh
 docker compose up -d

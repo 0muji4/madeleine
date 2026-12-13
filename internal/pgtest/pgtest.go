@@ -120,7 +120,7 @@ func prepareTemplate(ctx context.Context, url string) (string, error) {
 	return name, nil
 }
 
-// hashMigrations は、マイグレーションのファイルの名前と内容から SHA-256 のハッシュ値を求める。
+// hashMigrations は、マイグレーションファイルの名前と内容から SHA-256 のハッシュ値を求める。
 func hashMigrations() ([]byte, error) {
 	h := sha256.New()
 	err := fs.WalkDir(migration.Files, ".", func(path string, d fs.DirEntry, err error) error {

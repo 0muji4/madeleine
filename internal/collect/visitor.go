@@ -16,7 +16,7 @@ func setVisitorID(w http.ResponseWriter, r *http.Request) string {
 	if c, err := r.Cookie(visitorCookie); err == nil {
 		id = c.Value
 	}
-	if id == "" {
+	if !validVisitorID(id) {
 		// 128 ビット以上の乱数なので、発行済みのビジター ID と照らし合わせなくても重複しない。
 		id = rand.Text()
 	}
@@ -33,4 +33,17 @@ func setVisitorID(w http.ResponseWriter, r *http.Request) string {
 		SameSite: http.SameSiteLaxMode,
 	})
 	return id
+}
+
+// validVisitorID は、id が rand.Text の返す形式（英大文字と 2 から 7 の数字からなる 26 文字）かを返す。
+func validVisitorID(id string) bool {
+	if len(id) != 26 {
+		return false
+	}
+	for _, c := range []byte(id) {
+		if (c < 'A' || c > 'Z') && (c < '2' || c > '7') {
+			return false
+		}
+	}
+	return true
 }

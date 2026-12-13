@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createEvent} from './event';
 import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb';
 import {EventQueue} from './queue';
-import {loadEvents} from './storage';
+import {loadEvents, saveEvents} from './storage';
 
 describe('EventQueue', () => {
   const fetch = vi.fn<typeof globalThis.fetch>();
@@ -16,6 +16,11 @@ describe('EventQueue', () => {
         event => event.name,
       ),
     );
+  }
+
+  /** 指定したステータスコードのレスポンスを返す関数を作る。 */
+  function status(code: number, headers: Record<string, string> = {}) {
+    return () => Promise.resolve(new Response(null, {status: code, headers}));
   }
 
   /** fetch の次の呼び出しが、返した関数を呼ぶまでレスポンスを返さないようにする。 */
@@ -34,11 +39,14 @@ describe('EventQueue', () => {
     fetch.mockReset();
     fetch.mockResolvedValue(new Response(null, {status: 204}));
     vi.stubGlobal('fetch', fetch);
+    // 再送の間隔を、乱数の範囲の上限に固定する。
+    vi.spyOn(Math, 'random').mockReturnValue(1);
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     sessionStorage.clear();
   });
 
@@ -80,23 +88,136 @@ describe('EventQueue', () => {
   });
 
   it.each([
-    {
-      name: 'the server returns 503',
-      respond: () => Promise.resolve(new Response(null, {status: 503})),
-    },
+    {name: 'the server returns 408', respond: status(408)},
+    {name: 'the server returns 429', respond: status(429)},
+    {name: 'the server returns 500', respond: status(500)},
+    {name: 'the server returns 503', respond: status(503)},
     {
       name: 'the request fails',
       respond: () => Promise.reject(new TypeError('Failed to fetch')),
     },
-  ])('keeps the events when $name', async ({respond}) => {
-    fetch.mockImplementation(respond);
+  ])('keeps and resends the events when $name', async ({respond}) => {
+    fetch.mockImplementationOnce(respond);
     const queue = new EventQueue();
     const event = createEvent('add_to_cart', {}, '/items/123');
     queue.add(event);
 
     await vi.advanceTimersByTimeAsync(1000);
-
     expect(loadEvents()).toEqual([event]);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentNames()).toEqual([['add_to_cart'], ['add_to_cart']]);
+    expect(loadEvents()).toEqual([]);
+  });
+
+  it.each([400, 404, 413])(
+    'drops the events without resending when the server returns %i',
+    async code => {
+      fetch.mockImplementationOnce(status(code));
+      const queue = new EventQueue();
+      queue.add(createEvent('add_to_cart', {}, '/items/123'));
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(sentNames()).toEqual([['add_to_cart']]);
+      expect(loadEvents()).toEqual([]);
+    },
+  );
+
+  it('doubles the interval between resends', async () => {
+    fetch
+      .mockImplementationOnce(status(503))
+      .mockImplementationOnce(status(503))
+      .mockImplementationOnce(status(503));
+    const queue = new EventQueue();
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    for (const [calls, delayMs] of [
+      [1, 1000],
+      [2, 2000],
+      [3, 4000],
+    ]) {
+      await vi.advanceTimersByTimeAsync(delayMs - 1);
+      expect(fetch).toHaveBeenCalledTimes(calls);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledTimes(calls + 1);
+    }
+  });
+
+  it('starts the interval over after a successful send', async () => {
+    fetch
+      .mockImplementationOnce(status(503))
+      .mockImplementationOnce(status(204))
+      .mockImplementationOnce(status(503));
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the interval between resends within 60 seconds', async () => {
+    fetch.mockImplementation(status(503));
+    const queue = new EventQueue();
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    // 6 回目までの再送の間隔は 1、2、4、8、16、32 秒で、合わせて 63 秒である。
+    await vi.advanceTimersByTimeAsync(63_000);
+    expect(fetch).toHaveBeenCalledTimes(7);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(fetch).toHaveBeenCalledTimes(7);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(fetch).toHaveBeenCalledTimes(8);
+  });
+
+  it('spreads the interval between resends at random', async () => {
+    vi.mocked(Math.random).mockReturnValue(0.25);
+    fetch.mockImplementationOnce(status(503));
+    const queue = new EventQueue();
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await vi.advanceTimersByTimeAsync(249);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits as long as Retry-After asks before resending', async () => {
+    fetch.mockImplementationOnce(status(503, {'Retry-After': '5'}));
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(sentNames()).toEqual([['page_view']]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(sentNames()).toEqual([['page_view'], ['page_view', 'add_to_cart']]);
+  });
+
+  it('drops events more than 10 minutes old', async () => {
+    saveEvents([createEvent('page_view', {}, '/items/123')]);
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1);
+    const queue = new EventQueue();
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentNames()).toEqual([['add_to_cart']]);
+    expect(loadEvents()).toEqual([]);
   });
 
   it('keeps each request body within 64 KiB', async () => {
@@ -157,7 +278,7 @@ describe('EventQueue', () => {
     expect(sentNames()).toEqual([['page_view'], ['add_to_cart'], ['purchase']]);
   });
 
-  it('sends the waiting events with the next send after the first send fails', async () => {
+  it('resends the first events together with the waiting events after the first send fails', async () => {
     const respond = deferResponse();
     const queue = new EventQueue();
     queue.add(createEvent('page_view', {}, '/items/123'));

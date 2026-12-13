@@ -13,6 +13,10 @@ const batchDelayMs = 1000;
 const keepaliveBytes = 64 * 1024;
 // sent_at_ms のフィールドの最大のバイト数（タグの 1 バイトと varint の最大 10 バイト）。
 const sentAtBytes = 11;
+// 配信サーバーは発生から 11 分より前のイベントを破棄するので、SDK は 10 分を過ぎたイベントを送らない。
+const maxEventAgeMs = 10 * 60 * 1000;
+const firstRetryDelayMs = 1000;
+const maxRetryDelayMs = 60 * 1000;
 
 /** 送っていないイベントを保持し、まとめて配信サーバーに送る。 */
 export class EventQueue {
@@ -20,6 +24,7 @@ export class EventQueue {
   private readonly sending = new Set<string>();
   private sendingBytes = 0;
   private responded = false;
+  private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   /** イベントを保持し、1 秒以内に発生したイベントとまとめて送る。 */
@@ -32,7 +37,7 @@ export class EventQueue {
   /**
    * 送信中でないイベントを keepalive の上限に収まるだけすぐに送る。
    * 最初のレスポンスが返るまではリクエストを 1 件ずつ送る。
-   * 1 件だけで上限を超えるイベントは送らずに削除する。
+   * 発生から 10 分を過ぎたイベントと 1 件だけで上限を超えるイベントは、送らずに削除する。
    */
   flush(): void {
     clearTimeout(this.timer);
@@ -44,15 +49,21 @@ export class EventQueue {
     }
 
     const batch: Event[] = [];
-    const tooLarge: Event[] = [];
+    const dropped: Event[] = [];
+    const oldest = Date.now() - maxEventAgeMs;
     let bodyBytes = sentAtBytes;
     for (const event of this.events) {
       if (this.sending.has(event.eventId)) {
         continue;
       }
+      if (Number(event.occurredAtMs) < oldest) {
+        dropped.push(event);
+        continue;
+      }
       const bytes = eventFieldBytes(event);
+      // 1 件だけで上限を超えるイベントはいつまでも送れない。
       if (sentAtBytes + bytes > keepaliveBytes) {
-        tooLarge.push(event);
+        dropped.push(event);
         continue;
       }
       if (this.sendingBytes + bodyBytes + bytes > keepaliveBytes) {
@@ -61,8 +72,7 @@ export class EventQueue {
       batch.push(event);
       bodyBytes += bytes;
     }
-    // 1 件だけで上限を超えるイベントはいつまでも送れないので削除する。
-    this.remove(tooLarge);
+    this.remove(dropped);
     if (batch.length > 0) {
       void this.send(batch);
     }
@@ -85,32 +95,48 @@ export class EventQueue {
     }
     this.sendingBytes += body.length;
 
-    let ok = false;
+    let response: Response | undefined;
     try {
-      const response = await fetch(path, {
+      response = await fetch(path, {
         method: 'POST',
         headers: {'Content-Type': 'application/protobuf'},
         body,
         keepalive: true,
       });
       this.responded = true;
-      ok = response.ok;
     } catch {
-      // レスポンスが返らなかったときはイベントを保持し続け、次の送信で送る。
+      // レスポンスが返らなかったときは、配信サーバーに届いたかが分からないので再送する。
     }
 
     for (const event of batch) {
       this.sending.delete(event.eventId);
     }
     this.sendingBytes -= body.length;
-    if (!ok) {
+    if (response === undefined || isRetryable(response.status)) {
+      this.scheduleRetry(response);
       return;
     }
+    // 2xx が返ったイベントは記録された。それ以外のステータスコードが返ったイベントは再送しても受け付けられない。
+    this.failures = 0;
     this.remove(batch);
     // 最初のレスポンスを待っていたイベントと上限に収まらずに残ったイベントを送る。
     if (this.events.some(event => !this.sending.has(event.eventId))) {
       this.flush();
     }
+  }
+
+  /** 失敗が続くほど間隔を広げて、保持しているイベントを再送する。 */
+  private scheduleRetry(response: Response | undefined): void {
+    this.failures++;
+    // 配信サーバーが再開した直後に多くのブラウザが同時に再送しないように、間隔を 0 から上限までの乱数にする。
+    const backoffMs =
+      Math.random() *
+      Math.min(maxRetryDelayMs, firstRetryDelayMs * 2 ** (this.failures - 1));
+    clearTimeout(this.timer);
+    this.timer = setTimeout(
+      () => this.flush(),
+      Math.max(backoffMs, retryAfterMs(response)),
+    );
   }
 
   private remove(events: readonly Event[]): void {
@@ -122,6 +148,17 @@ export class EventQueue {
     this.events.splice(0, this.events.length, ...kept);
     saveEvents(this.events);
   }
+}
+
+/** 一時的に受け付けられなかったことを示すステータスコードかどうか。 */
+function isRetryable(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+/** Retry-After ヘッダーの秒数をミリ秒で返す。ヘッダーがないか秒数でなければ 0 を返す。 */
+function retryAfterMs(response: Response | undefined): number {
+  const seconds = Number(response?.headers.get('Retry-After') ?? 0);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
 }
 
 /** CollectRequest に 1 件のイベントを加えたときに増えるバイト数。 */

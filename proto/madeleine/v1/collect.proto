@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package madeleine.v1;
+
+option go_package = "github.com/0muji4/madeleine/internal/gen/madeleine/v1;madeleinev1";
+
+// SDK が 1 回のリクエストで送るイベントのまとまり。
+message CollectRequest {
+  // 送信日時（ブラウザの時計、UNIX 時間のミリ秒）。
+  int64 sent_at_ms = 1;
+  repeated Event events = 2;
+}
+
+// SDK が計測した 1 件のイベント。
+message Event {
+  // SDK が発生時に付ける UUIDv4。再送でも同じ値を送る。
+  string event_id = 1;
+  // page_view、add_to_cart などのイベント名。
+  string name = 2;
+  map<string, Value> params = 3;
+  // Web サイトが指定したクエリパラメータだけを残した URL。
+  string url = 4;
+  // 発生日時（ブラウザの時計、UNIX 時間のミリ秒）。
+  int64 occurred_at_ms = 5;
+}
+
+// イベントパラメータの値。文字列、整数、小数、真偽値のどれか 1 つを持つ。
+message Value {
+  oneof kind {
+    string string_value = 1;
+    int64 int_value = 2;
+    double double_value = 3;
+    bool bool_value = 4;
+  }
+}

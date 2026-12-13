@@ -10,12 +10,19 @@
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "lint": "gts lint",
-    "fix": "gts fix"
+    "fix": "gts fix",
+    "generate": "cd ../.. && buf lint && buf generate"
   },
   "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0",
+    "@types/node": "^26.6.12",
     "gts": "^7.0.0",
     "happy-dom": "^21.0.4",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0"
   }
 }

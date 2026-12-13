@@ -66,6 +66,6 @@ func main() {
 	})
 	// 接続の上限の 4 倍までにして、PostgreSQL への接続を待つリクエストを接続 1 本あたり 3 件までにする。
 	concurrency := 4 * int(pool.Config().MaxConns)
-	mux.Handle("POST "+collect.Path, collect.LimitConcurrency(concurrency, &collect.Handler{Recorder: recorder, Origin: origin}))
+	mux.Handle("POST "+collect.Path, collect.LimitConcurrency(concurrency, collect.LimitPerVisitor(&collect.Handler{Recorder: recorder, Origin: origin})))
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }

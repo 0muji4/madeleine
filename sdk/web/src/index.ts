@@ -5,17 +5,26 @@
 import type {Event} from './gen/madeleine/v1/collect_pb';
 import {createEvent, type Params} from './event';
 import {observePageViews} from './pageview';
+import {recordedURL} from './url';
 
 export type {Params};
 
+/** init に渡すオプション。 */
+export interface InitOptions {
+  /** URL に残して送るクエリパラメータの名前。指定しなければ、クエリをすべて除いて送る。 */
+  queryParams?: string[];
+}
+
 const pending: Event[] = [];
+let queryParams: readonly string[] = [];
 
 /** カスタムイベントを計測する。 */
 export function track(name: string, params: Params = {}): void {
-  pending.push(createEvent(name, params, location.pathname + location.search));
+  pending.push(createEvent(name, params, recordedURL(location, queryParams)));
 }
 
 /** ページビューの計測を始める。ページを読み込むたびに 1 回だけ呼ぶ。 */
-export function init(): void {
+export function init(options: InitOptions = {}): void {
+  queryParams = options.queryParams ?? [];
   observePageViews(() => track('page_view'));
 }

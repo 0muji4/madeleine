@@ -12,6 +12,8 @@ madeleine/
 ├── cmd/
 │   └── madeleine-server/    配信サーバーの main パッケージ
 ├── internal/                配信サーバーの処理を実装するパッケージ（実装に合わせて追加する）
+│   └── gen/                 proto/ から生成した Go のコード
+├── proto/                   SDK と配信サーバーがやり取りするメッセージの定義（Protocol Buffers）
 └── sdk/
     └── web/                 Web サイトに組み込む SDK（TypeScript）
 ```
@@ -40,7 +42,20 @@ npm test
 npm run build
 ```
 
-GitHub Actions は、PR と main への push のたびに、これらのコマンドを実行する。
+SDK と配信サーバーがやり取りするメッセージは、`proto/` に Protocol Buffers で定義する。定義を変更したら、`sdk/web` で次のコマンドを実行し、Go のコード（`internal/gen/`）と TypeScript のコード（`sdk/web/src/gen/`）を生成し直す。生成したコードもコミットする。
+
+```sh
+npm run generate
+```
+
+`proto/testdata/` には、Go と TypeScript でそれぞれシリアライズしたメッセージを置く。両方のテストが両方のファイルをデシリアライズし、2 つの言語の生成コードが同じバイナリを読み書きできることを確かめる。メッセージを変更したら、次のコマンドでファイルを作り直す。
+
+```sh
+go test ./proto/ -update
+(cd sdk/web && UPDATE_FIXTURES=1 npm test)
+```
+
+GitHub Actions は、PR と main への push のたびに、これらのコマンドを実行する。生成したコードが `proto/` の定義と一致していることも確かめる。
 
 ## 設計文書
 

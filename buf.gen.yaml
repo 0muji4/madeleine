@@ -1,0 +1,11 @@
+# sdk/web で npm run generate を実行すると、proto/ の定義から Go と TypeScript のコードを生成する。
+version: v2
+# 生成の前に out のディレクトリを空にするので、そこには手で書いたファイルを置かない。
+clean: true
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: internal/gen
+    opt: paths=source_relative
+  - local: protoc-gen-es
+    out: sdk/web/src/gen
+    opt: target=ts

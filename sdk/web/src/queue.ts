@@ -9,9 +9,9 @@ import {loadEvents, saveEvents} from './storage';
 
 const path = '/madeleine/v1/events';
 const batchDelayMs = 1000;
-// keepalive を指定したリクエストは、送信中のボディの合計が 64KiB までに制限される。
+// ブラウザは、keepalive を指定した送信中のリクエストのボディの合計を、64KiB までに制限する。
 const keepaliveBytes = 64 * 1024;
-// sent_at_ms のフィールドの最大の大きさ。タグが 1 バイト、varint が最大 10 バイトである。
+// sent_at_ms のフィールドの最大のバイト数（タグの 1 バイトと、varint の最大 10 バイト）。
 const sentAtBytes = 11;
 
 /** 送っていないイベントを保持し、まとめて配信サーバーに送る。 */
@@ -54,7 +54,7 @@ export class EventQueue {
       batch.push(event);
       bodyBytes += bytes;
     }
-    // 1 件だけで上限を超えるイベントは、いつまでも送れないので、保持し続けない。
+    // 1 件だけで上限を超えるイベントは、いつまでも送れないので削除する。
     this.remove(tooLarge);
     if (batch.length > 0) {
       this.send(batch);
@@ -89,13 +89,13 @@ export class EventQueue {
           return;
         }
         this.remove(batch);
-        // 上限に収まらずに残ったイベントを送る。
+        // 上限に収まらずに残ったイベントを、1 秒後に送る。
         if (this.events.some(event => !this.sending.has(event.eventId))) {
           this.scheduleFlush();
         }
       })
       .catch(() => {
-        // 応答がなかったイベントは保持し続け、次の送信で送る。
+        // 応答がなかったときは、イベントを保持し続け、次の送信で送る。
       })
       .finally(() => {
         for (const event of batch) {
@@ -116,7 +116,7 @@ export class EventQueue {
   }
 }
 
-/** CollectRequest の events フィールドに 1 件のイベントを入れたときの大きさ。 */
+/** CollectRequest に 1 件のイベントを加えたときに増えるバイト数。 */
 function eventFieldBytes(event: Event): number {
   const length = toBinary(EventSchema, event).length;
   return 1 + varintBytes(length) + length;

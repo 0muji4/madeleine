@@ -220,6 +220,31 @@ describe('EventQueue', () => {
     expect(loadEvents()).toEqual([]);
   });
 
+  it('sends the events saved by another page after reload', async () => {
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+    saveEvents([createEvent('add_to_cart', {}, '/cart')]);
+
+    queue.reload();
+    queue.flush();
+
+    expect(sentNames()).toEqual([['page_view'], ['add_to_cart']]);
+  });
+
+  it('keeps the events in memory on reload when sessionStorage is unavailable', () => {
+    const queue = new EventQueue();
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+
+    queue.reload();
+    queue.flush();
+
+    expect(sentNames()).toEqual([['add_to_cart']]);
+  });
+
   it('keeps each request body within 64 KiB', async () => {
     const queue = new EventQueue();
     const names = Array.from({length: 100}, (_, i) => `event_${i}`);

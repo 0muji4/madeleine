@@ -36,4 +36,11 @@ export function init(options: InitOptions = {}): void {
       queue.flush();
     }
   });
+  // ブラウザが bfcache からページを復元しても、init は呼ばれず popstate も発生しない。
+  addEventListener('pageshow', event => {
+    if (event.persisted) {
+      queue.reload();
+      track('page_view');
+    }
+  });
 }

@@ -44,7 +44,7 @@ describe('storage', () => {
       throw new DOMException('The operation is insecure.', 'SecurityError');
     });
 
-    expect(loadEvents()).toEqual([]);
+    expect(loadEvents()).toBeUndefined();
     expect(() => saveEvents([event])).not.toThrow();
   });
 

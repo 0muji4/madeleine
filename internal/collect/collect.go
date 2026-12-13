@@ -26,6 +26,10 @@ const maxBodySize = 64 << 10
 // これより古いイベントは、record が重複を見逃しうるので記録しない。
 const maxAge = 11 * time.Minute
 
+// maxAhead は、補正後の発生日時が受信日時より後になってよい時間の上限で、時計の補正の誤差に対する余裕である。
+// 未来の日時に偽ったイベントは、ビジターのイベントを発生した順に並べたときに常に最後に現れてしまう。
+const maxAhead = time.Minute
+
 // Event は、配信サーバーが受け取って発生日時を補正したイベントである。
 type Event struct {
 	ID        string
@@ -78,7 +82,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {
 		occurredAt := correct(e.GetOccurredAtMs(), req.GetSentAtMs(), receivedAt)
-		if occurredAt.Before(receivedAt.Add(-maxAge)) {
+		if occurredAt.Before(receivedAt.Add(-maxAge)) || occurredAt.After(receivedAt.Add(maxAhead)) {
 			continue
 		}
 		events = append(events, Event{

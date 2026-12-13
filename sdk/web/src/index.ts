@@ -12,7 +12,7 @@ export type {Params};
 
 /** init に渡すオプション。 */
 export interface InitOptions {
-  /** URL に残して送るクエリパラメータの名前。指定しなければ、クエリをすべて除いて送る。 */
+  /** URL に残して送るクエリパラメータの名前。指定しなければクエリをすべて除いて送る。 */
   queryParams?: string[];
 }
 

@@ -17,7 +17,7 @@ import (
 // Web サイトのロードバランサーは、Web サイトと同じオリジンのこのパスへのリクエストを配信サーバーに転送する。
 const Path = "/madeleine/v1/events"
 
-// Event は、配信サーバーが受け取り、発生日時を補正したイベントである。
+// Event は、配信サーバーが受け取って発生日時を補正したイベントである。
 type Event struct {
 	ID        string
 	VisitorID string
@@ -29,7 +29,7 @@ type Event struct {
 	ReceivedAt time.Time
 }
 
-// Recorder は、受け取ったイベントを記録する。
+// Recorder は受け取ったイベントを記録する。
 type Recorder interface {
 	Record(ctx context.Context, events []Event) error
 }
@@ -76,8 +76,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// correct は、受信日時と送信日時の差をブラウザの時計のずれとみなして、発生日時を補正する。
-// 補正後の発生日時は、受信日時から、ブラウザの時計で測った発生から送信までの時間を引いた日時である。
+// correct は受信日時と送信日時の差をブラウザの時計のずれとみなして、発生日時を補正する。
+// 補正後の発生日時は受信日時から、ブラウザの時計で測った発生から送信までの時間を引いた日時である。
 // ネットワークの遅延も時計のずれに含まれるので、補正後の発生日時は遅延の分だけ実際より遅くなる。
 func correct(occurredAtMs, sentAtMs int64, receivedAt time.Time) time.Time {
 	return receivedAt.Add(-time.Duration(sentAtMs-occurredAtMs) * time.Millisecond)

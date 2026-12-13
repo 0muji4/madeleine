@@ -1,4 +1,4 @@
-/** URL のパスと、queryParams に含まれるクエリパラメータだけを残した文字列を返す。 */
+/** URL のパスと queryParams に含まれるクエリパラメータだけを残した文字列を返す。 */
 export function recordedURL(
   url: Pick<URL, 'pathname' | 'search'>,
   queryParams: readonly string[],

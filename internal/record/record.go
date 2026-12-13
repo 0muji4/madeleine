@@ -15,12 +15,12 @@ import (
 const eventIDRetention = 15 * time.Minute
 
 // recordSQL は、recent_event_ids にイベント ID を追加できたイベントだけを events に記録する。
-// 1 つのリクエストに同じイベント ID のイベントが 2 つあっても 1 件だけを記録するために、DISTINCT ON を使う。
+// 1 つのリクエストに同じイベント ID のイベントが 2 つあるときは、別のリクエストで届いたときと同じく、先のイベントを記録する。
 const recordSQL = `
 WITH input AS (
 	SELECT *
 	FROM unnest($1::uuid[], $2::text[], $3::text[], $4::jsonb[], $5::text[], $6::timestamptz[], $7::timestamptz[])
-		AS input (event_id, visitor_id, name, params, url, occurred_at, received_at)
+		WITH ORDINALITY AS input (event_id, visitor_id, name, params, url, occurred_at, received_at, position)
 ), added AS (
 	INSERT INTO recent_event_ids (event_id, received_at)
 	SELECT event_id, received_at FROM input
@@ -29,7 +29,8 @@ WITH input AS (
 )
 INSERT INTO events (event_id, visitor_id, name, params, url, occurred_at, received_at)
 SELECT DISTINCT ON (event_id) event_id, visitor_id, name, params, url, occurred_at, received_at
-FROM input JOIN added USING (event_id)`
+FROM input JOIN added USING (event_id)
+ORDER BY event_id, position`
 
 // Recorder は、イベントを PostgreSQL に記録する。
 type Recorder struct {

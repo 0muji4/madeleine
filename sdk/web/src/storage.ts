@@ -4,18 +4,25 @@ import {EventSchema, type Event} from './gen/madeleine/v1/collect_pb';
 
 const key = 'madeleine_events';
 
-/** 前のページまでに保存したイベントを sessionStorage から読み込む。読み込めなければ空の配列を返す。 */
-export function loadEvents(): Event[] {
+/**
+ * 保存したイベントを sessionStorage から読み込む。
+ * sessionStorage を使えなければ undefined を返し、sessionStorage の文字列をイベントの配列にデシリアライズできなければ空の配列を返す。
+ */
+export function loadEvents(): Event[] | undefined {
+  let saved: string | null;
   try {
-    const saved = sessionStorage.getItem(key);
-    if (saved === null) {
-      return [];
-    }
+    saved = sessionStorage.getItem(key);
+  } catch {
+    return undefined;
+  }
+  if (saved === null) {
+    return [];
+  }
+  try {
     return (JSON.parse(saved) as JsonValue[]).map(event =>
       fromJson(EventSchema, event),
     );
   } catch {
-    // sessionStorage を使えないときと保存した値を読めないときは、前のページまでのイベントを読み込まずに始める。
     return [];
   }
 }

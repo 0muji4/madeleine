@@ -20,7 +20,7 @@ const maxRetryDelayMs = 60 * 1000;
 
 /** 送っていないイベントを保持し、まとめて配信サーバーに送る。 */
 export class EventQueue {
-  private readonly events: Event[] = loadEvents();
+  private readonly events: Event[] = loadEvents() ?? [];
   private readonly sending = new Set<string>();
   private sendingBytes = 0;
   private responded = false;
@@ -32,6 +32,18 @@ export class EventQueue {
     this.events.push(event);
     saveEvents(this.events);
     this.scheduleFlush();
+  }
+
+  /**
+   * sessionStorage からイベントを読み込み直す。
+   * bfcache から復元されたページは、移った先のページが sessionStorage を更新したあとも、離れたときのイベントをメモリに持っている。
+   */
+  reload(): void {
+    const saved = loadEvents();
+    // sessionStorage を使えないときは、送っていないイベントがメモリにしかないので、メモリのイベントを残す。
+    if (saved !== undefined) {
+      this.events.splice(0, this.events.length, ...saved);
+    }
   }
 
   /**

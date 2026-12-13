@@ -41,10 +41,18 @@ type Recorder interface {
 // Handler は、SDK が Path に POST した CollectRequest を受け取り、Recorder に渡す。
 type Handler struct {
 	Recorder Recorder
+	// Origin は、Web サイトのオリジン（例：https://www.example.com）である。
+	// ブラウザは同一オリジンの POST にも Origin ヘッダーを付けるので、他のサイトのページが送らせたリクエストは値が一致しない。
+	Origin string
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	receivedAt := time.Now()
+
+	if r.Header.Get("Origin") != h.Origin {
+		http.Error(w, "the origin is not allowed", http.StatusForbidden)
+		return
+	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {

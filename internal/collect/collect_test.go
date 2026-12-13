@@ -57,6 +57,8 @@ func TestCorrect(t *testing.T) {
 	}
 }
 
+const website = "https://www.example.com"
+
 type fakeRecorder struct {
 	events []Event
 	err    error
@@ -97,6 +99,7 @@ func TestHandler(t *testing.T) {
 
 	tests := []struct {
 		name       string
+		origin     []string
 		body       []byte
 		recordErr  error
 		wantStatus int
@@ -105,6 +108,7 @@ func TestHandler(t *testing.T) {
 	}{
 		{
 			name:       "valid request",
+			origin:     []string{website},
 			body:       valid,
 			wantStatus: http.StatusNoContent,
 			wantCookie: true,
@@ -112,16 +116,29 @@ func TestHandler(t *testing.T) {
 		},
 		{
 			name:       "body is not a CollectRequest",
+			origin:     []string{website},
 			body:       []byte("not a protocol buffers message"),
 			wantStatus: http.StatusBadRequest,
 		},
 		{
 			name:       "recording fails",
+			origin:     []string{website},
 			body:       valid,
 			recordErr:  errors.New("database is down"),
 			wantStatus: http.StatusServiceUnavailable,
 			wantCookie: true,
 			wantEvents: converted,
+		},
+		{
+			name:       "origin is another site",
+			origin:     []string{"https://attacker.example"},
+			body:       valid,
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "origin is missing",
+			body:       valid,
+			wantStatus: http.StatusForbidden,
 		},
 	}
 	for _, tt := range tests {
@@ -131,8 +148,9 @@ func TestHandler(t *testing.T) {
 
 			req := httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(tt.body))
 			req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitor})
+			req.Header["Origin"] = tt.origin
 
-			(&Handler{Recorder: recorder}).ServeHTTP(rec, req)
+			(&Handler{Recorder: recorder, Origin: website}).ServeHTTP(rec, req)
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
@@ -167,8 +185,10 @@ func TestHandlerDropsEventsOlderThanMaxAge(t *testing.T) {
 	}
 	recorder := &fakeRecorder{}
 	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(body))
+	req.Header.Set("Origin", website)
 
-	(&Handler{Recorder: recorder}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(body)))
+	(&Handler{Recorder: recorder, Origin: website}).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusNoContent)

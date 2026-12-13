@@ -35,11 +35,11 @@ go test ./...
 
 配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、適用していないマイグレーションを適用する。マイグレーションファイルは、goose の形式で書き、`internal/migration` に置く。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
 
-配信サーバーは、イベントを `:8080` で受け、記録したイベントを参照するページを `REFERENCE_ADDR`（既定は `127.0.0.1:8081`）で提供する。参照のページで指定する日付は、`TZ`（例：`TZ=Asia/Tokyo`）のタイムゾーンの日付として扱う。参照のページには認証がないので、ループバックアドレスにだけ公開する。サーバーで動かすときは、SSH などのポートフォワーディングでこのポートを手元に転送して開く。
+配信サーバーは、イベントを `:8080` で受ける。配信サーバーは、Origin ヘッダーが `WEBSITE_ORIGIN`（例：`https://www.example.com`）と一致するリクエストだけを受け付ける。また、配信サーバーは、記録したイベントを参照するページを `REFERENCE_ADDR`（既定は `127.0.0.1:8081`）で提供する。参照のページで指定する日付は、`TZ`（例：`TZ=Asia/Tokyo`）のタイムゾーンの日付として扱う。参照のページには認証がないので、ループバックアドレスにだけ公開する。サーバーで動かすときは、SSH などのポートフォワーディングでこのポートを手元に転送して開く。
 
 ```sh
 docker compose up -d
-DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine go run ./cmd/madeleine-server
+DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine WEBSITE_ORIGIN=http://localhost:5173 go run ./cmd/madeleine-server
 ```
 
 PostgreSQL に接続するテストには `integration` タグを付けているので、`go test ./...` では実行しない。これらのテストは、`internal/pgtest` でテストごとに新しいデータベースを作るので、並行して実行できる。新しいデータベースは、マイグレーションを適用したテンプレートのデータベースから複製する。テストが成功するとデータベースを削除し、失敗すると調べられるように残す。接続先の PostgreSQL は `MADELEINE_TEST_DATABASE_URL` で変えられる。接続するユーザーには、データベースを作る権限が要る。

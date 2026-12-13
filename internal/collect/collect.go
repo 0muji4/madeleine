@@ -17,6 +17,10 @@ import (
 // Web サイトのロードバランサーは、Web サイトと同じオリジンのこのパスへのリクエストを配信サーバーに転送する。
 const Path = "/madeleine/v1/events"
 
+// maxAge は、SDK が再送をやめる 10 分に、時計の補正の誤差の 1 分を足した値である。
+// これより古いイベントは、record が重複を見逃しうるので記録しない。
+const maxAge = 11 * time.Minute
+
 // Event は、配信サーバーが受け取って発生日時を補正したイベントである。
 type Event struct {
 	ID        string
@@ -56,13 +60,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {
+		occurredAt := correct(e.GetOccurredAtMs(), req.GetSentAtMs(), receivedAt)
+		if occurredAt.Before(receivedAt.Add(-maxAge)) {
+			continue
+		}
 		events = append(events, Event{
 			ID:         e.GetEventId(),
 			VisitorID:  visitor,
 			Name:       e.GetName(),
 			Params:     params(e.GetParams()),
 			URL:        e.GetUrl(),
-			OccurredAt: correct(e.GetOccurredAtMs(), req.GetSentAtMs(), receivedAt),
+			OccurredAt: occurredAt,
 			ReceivedAt: receivedAt,
 		})
 	}

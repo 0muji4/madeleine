@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -25,10 +26,19 @@ func main() {
 		log.Fatal(err)
 	}
 
+	recorder := &record.Recorder{Pool: pool}
+	go func() {
+		for now := range time.Tick(time.Minute) {
+			if err := recorder.DeleteExpiredEventIDs(ctx, now); err != nil {
+				log.Printf("deleting expired event IDs: %v", err)
+			}
+		}
+	}()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.Handle("POST "+collect.Path, &collect.Handler{Recorder: &record.Recorder{Pool: pool}})
+	mux.Handle("POST "+collect.Path, &collect.Handler{Recorder: recorder})
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }

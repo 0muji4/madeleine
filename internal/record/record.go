@@ -3,30 +3,58 @@ package record
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
 )
+
+// eventIDRetention は、同じイベントの 2 回目が届くまでの 11 分に余裕を足した値である。
+// collect が 11 分より古いイベントを除くので、2 回目は 1 回目から 11 分以内に届く。
+const eventIDRetention = 15 * time.Minute
+
+// recordSQL は、recent_event_ids にイベント ID を追加できたイベントだけを events に記録する。
+// 1 つのリクエストに同じイベント ID のイベントが 2 つあるときは、別のリクエストで届いたときと同じく、先のイベントを記録する。
+const recordSQL = `
+WITH input AS (
+	SELECT *
+	FROM unnest($1::uuid[], $2::text[], $3::text[], $4::jsonb[], $5::text[], $6::timestamptz[], $7::timestamptz[])
+		WITH ORDINALITY AS input (event_id, visitor_id, name, params, url, occurred_at, received_at, position)
+), added AS (
+	INSERT INTO recent_event_ids (event_id, received_at)
+	SELECT event_id, received_at FROM input
+	ON CONFLICT DO NOTHING
+	RETURNING event_id
+)
+INSERT INTO events (event_id, visitor_id, name, params, url, occurred_at, received_at)
+SELECT DISTINCT ON (event_id) event_id, visitor_id, name, params, url, occurred_at, received_at
+FROM input JOIN added USING (event_id)
+ORDER BY event_id, position`
 
 // Recorder は、イベントを PostgreSQL に記録する。
 type Recorder struct {
 	Pool *pgxpool.Pool
 }
 
-// Record は、events を 1 つのトランザクションで記録する。
-// events はすべて記録されるか、1 件も記録されないかのどちらかになる。
+// Record は、events のうち初めて届いたイベントだけを記録する。
+// 1 つの SQL 文で記録するので、一部だけが記録されることはない。
 func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
-	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
-		_, err := tx.CopyFrom(ctx,
-			pgx.Identifier{"events"},
-			[]string{"event_id", "visitor_id", "name", "params", "url", "occurred_at", "received_at"},
-			pgx.CopyFromSlice(len(events), func(i int) ([]any, error) {
-				e := events[i]
-				return []any{e.ID, e.VisitorID, e.Name, e.Params, e.URL, e.OccurredAt, e.ReceivedAt}, nil
-			}),
-		)
-		return err
-	})
+	n := len(events)
+	ids, visitorIDs, names, urls := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	params := make([]map[string]any, n)
+	occurredAts, receivedAts := make([]time.Time, n), make([]time.Time, n)
+	for i, e := range events {
+		ids[i], visitorIDs[i], names[i], urls[i] = e.ID, e.VisitorID, e.Name, e.URL
+		params[i] = e.Params
+		occurredAts[i], receivedAts[i] = e.OccurredAt, e.ReceivedAt
+	}
+	_, err := r.Pool.Exec(ctx, recordSQL, ids, visitorIDs, names, params, urls, occurredAts, receivedAts)
+	return err
+}
+
+// DeleteExpiredEventIDs は、now の 15 分より前に届いたイベント ID を recent_event_ids から削除する。
+func (r *Recorder) DeleteExpiredEventIDs(ctx context.Context, now time.Time) error {
+	_, err := r.Pool.Exec(ctx, "DELETE FROM recent_event_ids WHERE received_at < $1", now.Add(-eventIDRetention))
+	return err
 }

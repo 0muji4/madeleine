@@ -9,8 +9,6 @@ services:
       - 127.0.0.1:5432:5432
     volumes:
       - postgres:/var/lib/postgresql
-      # データベースを初めて作るときに、テスト用のデータベースも作る。
-      - ./compose/postgres:/docker-entrypoint-initdb.d:ro
 
 volumes:
   postgres:

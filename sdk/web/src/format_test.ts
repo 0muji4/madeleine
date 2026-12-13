@@ -42,7 +42,7 @@ describe('CollectRequest', () => {
   }
 
   // map の要素をシリアライズする順序は Protocol Buffers の仕様で定まっていないので、
-  // バイト列ではなく、デシリアライズした結果を比べる。
+  // バイト列ではなくデシリアライズした結果を比べる。
   for (const name of ['collect_request_go.binpb', 'collect_request_ts.binpb']) {
     it(`decodes ${name}`, () => {
       const got = fromBinary(

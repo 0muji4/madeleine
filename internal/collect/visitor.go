@@ -8,7 +8,7 @@ import (
 
 const visitorCookie = "madeleine_vid"
 
-// Chrome は、Cookie の有効期限を 400 日までに制限する。
+// Chrome は Cookie の有効期限を 400 日までに制限する。
 const visitorCookieMaxAge = 400 * 24 * time.Hour
 
 func setVisitorID(w http.ResponseWriter, r *http.Request) string {
@@ -25,7 +25,7 @@ func setVisitorID(w http.ResponseWriter, r *http.Request) string {
 	http.SetCookie(w, &http.Cookie{
 		Name:  visitorCookie,
 		Value: id,
-		// Web サイトの他のパスへのリクエストには、この Cookie を送らせない。
+		// Web サイトの他のパスへのリクエストにはこの Cookie を送らせない。
 		Path:     "/madeleine/",
 		MaxAge:   int(visitorCookieMaxAge.Seconds()),
 		HttpOnly: true,

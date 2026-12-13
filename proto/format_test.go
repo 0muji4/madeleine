@@ -46,7 +46,7 @@ func TestDecodeFixtures(t *testing.T) {
 	}
 
 	// map の要素をシリアライズする順序は Protocol Buffers の仕様で定まっていないので、
-	// バイト列ではなく、デシリアライズした結果を比べる。
+	// バイト列ではなくデシリアライズした結果を比べる。
 	for _, name := range []string{"collect_request_go.binpb", "collect_request_ts.binpb"} {
 		t.Run(name, func(t *testing.T) {
 			b, err := os.ReadFile(filepath.Join("testdata", name))

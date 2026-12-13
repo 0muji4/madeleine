@@ -1,0 +1,142 @@
+package collect
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
+)
+
+func TestCorrect(t *testing.T) {
+	at := func(h, m, s int) time.Time { return time.Date(2026, 12, 13, h, m, s, 0, time.UTC) }
+
+	tests := []struct {
+		name       string
+		occurredAt time.Time // ブラウザの時計で測った発生日時
+		sentAt     time.Time // ブラウザの時計で測った送信日時
+		receivedAt time.Time
+		want       time.Time
+	}{
+		{
+			name:       "browser clock is 3 minutes behind",
+			occurredAt: at(9, 58, 15),
+			sentAt:     at(10, 2, 0),
+			receivedAt: at(10, 5, 0),
+			want:       at(10, 1, 15),
+		},
+		{
+			name:       "browser clock is 2 minutes ahead",
+			occurredAt: at(10, 7, 0),
+			sentAt:     at(10, 7, 30),
+			receivedAt: at(10, 5, 30),
+			want:       at(10, 5, 0),
+		},
+		{
+			name:       "browser clock is correct",
+			occurredAt: at(10, 0, 0),
+			sentAt:     at(10, 0, 1),
+			receivedAt: at(10, 0, 1),
+			want:       at(10, 0, 0),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := correct(tt.occurredAt.UnixMilli(), tt.sentAt.UnixMilli(), tt.receivedAt)
+			if !got.Equal(tt.want) {
+				t.Errorf("correct() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+type fakeRecorder struct {
+	events []Event
+	err    error
+}
+
+func (f *fakeRecorder) Record(_ context.Context, events []Event) error {
+	f.events = events
+	return f.err
+}
+
+func TestHandler(t *testing.T) {
+	valid, err := proto.Marshal(&madeleinev1.CollectRequest{
+		SentAtMs: 1797160920000,
+		Events: []*madeleinev1.Event{{
+			EventId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+			Name:    "add_to_cart",
+			Params: map[string]*madeleinev1.Value{
+				"item_id":  {Kind: &madeleinev1.Value_StringValue{StringValue: "123"}},
+				"price":    {Kind: &madeleinev1.Value_IntValue{IntValue: 2980}},
+				"discount": {Kind: &madeleinev1.Value_DoubleValue{DoubleValue: 0.1}},
+				"gift":     {Kind: &madeleinev1.Value_BoolValue{BoolValue: true}},
+			},
+			Url:          "/items/123",
+			OccurredAtMs: 1797160695000,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	converted := []Event{{
+		ID:     "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+		Name:   "add_to_cart",
+		Params: map[string]any{"item_id": "123", "price": int64(2980), "discount": 0.1, "gift": true},
+		URL:    "/items/123",
+	}}
+
+	tests := []struct {
+		name       string
+		body       []byte
+		recordErr  error
+		wantStatus int
+		wantEvents []Event
+	}{
+		{
+			name:       "valid request",
+			body:       valid,
+			wantStatus: http.StatusNoContent,
+			wantEvents: converted,
+		},
+		{
+			name:       "body is not a CollectRequest",
+			body:       []byte("not a protocol buffers message"),
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "recording fails",
+			body:       valid,
+			recordErr:  errors.New("database is down"),
+			wantStatus: http.StatusServiceUnavailable,
+			wantEvents: converted,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := &fakeRecorder{err: tt.recordErr}
+			rec := httptest.NewRecorder()
+
+			(&Handler{Recorder: recorder}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(tt.body)))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			// 日時の補正は TestCorrect で確かめるので、ここでは日時を比べない。
+			for i := range recorder.events {
+				recorder.events[i].OccurredAt = time.Time{}
+				recorder.events[i].ReceivedAt = time.Time{}
+			}
+			if !reflect.DeepEqual(recorder.events, tt.wantEvents) {
+				t.Errorf("recorded %+v, want %+v", recorder.events, tt.wantEvents)
+			}
+		})
+	}
+}

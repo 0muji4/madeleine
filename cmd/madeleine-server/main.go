@@ -27,6 +27,16 @@ func main() {
 	}
 
 	recorder := &record.Recorder{Pool: pool}
+	if err := recorder.CreateEventPartitions(ctx, time.Now()); err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		for now := range time.Tick(24 * time.Hour) {
+			if err := recorder.CreateEventPartitions(ctx, now); err != nil {
+				log.Printf("creating event partitions: %v", err)
+			}
+		}
+	}()
 	go func() {
 		for now := range time.Tick(time.Minute) {
 			if err := recorder.DeleteExpiredEventIDs(ctx, now); err != nil {

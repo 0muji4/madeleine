@@ -17,7 +17,7 @@ import (
 
 func TestRecorderRecordsEvents(t *testing.T) {
 	t.Parallel()
-	pool := pgtest.NewPool(t)
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
 	receivedAt := time.Date(2026, 12, 13, 10, 5, 0, 0, time.UTC)
 	events := []collect.Event{
 		{
@@ -40,11 +40,11 @@ func TestRecorderRecordsEvents(t *testing.T) {
 		},
 	}
 
-	if err := (&Recorder{Pool: pool}).Record(t.Context(), events); err != nil {
+	if err := recorder.Record(t.Context(), events); err != nil {
 		t.Fatal(err)
 	}
 
-	rows, err := pool.Query(t.Context(), `
+	rows, err := recorder.Pool.Query(t.Context(), `
 		SELECT event_id::text, visitor_id, name, params, url, occurred_at, received_at
 		FROM events ORDER BY occurred_at`)
 	if err != nil {
@@ -63,7 +63,7 @@ func TestRecorderRecordsEvents(t *testing.T) {
 
 func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
 	t.Parallel()
-	pool := pgtest.NewPool(t)
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
 	event := collect.Event{
 		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
 		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
@@ -78,12 +78,12 @@ func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
 	broken.ID = "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"
 	broken.Name = "add\x00to_cart"
 
-	if err := (&Recorder{Pool: pool}).Record(t.Context(), []collect.Event{event, broken}); err == nil {
+	if err := recorder.Record(t.Context(), []collect.Event{event, broken}); err == nil {
 		t.Fatal("Record() succeeded, want an error")
 	}
 
 	var events, ids int
-	if err := pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM events), (SELECT count(*) FROM recent_event_ids)").Scan(&events, &ids); err != nil {
+	if err := recorder.Pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM events), (SELECT count(*) FROM recent_event_ids)").Scan(&events, &ids); err != nil {
 		t.Fatal(err)
 	}
 	if events != 0 {
@@ -118,8 +118,7 @@ func TestRecorderRecordsEachEventOnce(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			pool := pgtest.NewPool(t)
-			recorder := &Recorder{Pool: pool}
+			recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
 
 			for _, events := range tt.requests {
 				if err := recorder.Record(t.Context(), events); err != nil {
@@ -128,7 +127,7 @@ func TestRecorderRecordsEachEventOnce(t *testing.T) {
 			}
 
 			var count int
-			if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(&count); err != nil {
+			if err := recorder.Pool.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(&count); err != nil {
 				t.Fatal(err)
 			}
 			if count != 1 {
@@ -140,7 +139,7 @@ func TestRecorderRecordsEachEventOnce(t *testing.T) {
 
 func TestRecorderRecordsFirstOfEventsWithSameIDInOneRequest(t *testing.T) {
 	t.Parallel()
-	pool := pgtest.NewPool(t)
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
 	ids := []string{"1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90", "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"}
 	// 並べ替えで PostgreSQL が入力の順を変えるように、2 つのイベント ID を交互に 8 件並べる。
 	var events []collect.Event
@@ -156,11 +155,11 @@ func TestRecorderRecordsFirstOfEventsWithSameIDInOneRequest(t *testing.T) {
 		})
 	}
 
-	if err := (&Recorder{Pool: pool}).Record(t.Context(), events); err != nil {
+	if err := recorder.Record(t.Context(), events); err != nil {
 		t.Fatal(err)
 	}
 
-	rows, err := pool.Query(t.Context(), "SELECT name FROM events ORDER BY event_id")
+	rows, err := recorder.Pool.Query(t.Context(), "SELECT name FROM events ORDER BY event_id")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,9 +174,8 @@ func TestRecorderRecordsFirstOfEventsWithSameIDInOneRequest(t *testing.T) {
 
 func TestRecorderDeletesExpiredEventIDs(t *testing.T) {
 	t.Parallel()
-	pool := pgtest.NewPool(t)
-	recorder := &Recorder{Pool: pool}
 	now := time.Date(2026, 12, 13, 10, 20, 0, 0, time.UTC)
+	recorder := newRecorder(t, now)
 	expired := collect.Event{
 		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
 		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
@@ -198,7 +196,7 @@ func TestRecorderDeletesExpiredEventIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rows, err := pool.Query(t.Context(), "SELECT event_id::text FROM recent_event_ids")
+	rows, err := recorder.Pool.Query(t.Context(), "SELECT event_id::text FROM recent_event_ids")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,4 +207,58 @@ func TestRecorderDeletesExpiredEventIDs(t *testing.T) {
 	if want := []string{kept.ID}; !slices.Equal(got, want) {
 		t.Errorf("kept event IDs %v, want %v", got, want)
 	}
+}
+
+func TestRecorderRecordsEventsInPartitionsOfTheirMonths(t *testing.T) {
+	t.Parallel()
+	// 日本時間では 2027 年 1 月だが、UTC では 2026 年 12 月である。
+	recorder := newRecorder(t, time.Date(2027, 1, 1, 8, 0, 0, 0, time.FixedZone("JST", 9*60*60)))
+	december := collect.Event{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+		Name:       "page_view",
+		Params:     map[string]any{},
+		URL:        "/items/123",
+		OccurredAt: time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC),
+		ReceivedAt: time.Date(2027, 1, 1, 0, 0, 1, 0, time.UTC),
+	}
+	january := december
+	january.ID = "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"
+	january.OccurredAt = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	if err := recorder.Record(t.Context(), []collect.Event{december, january}); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := recorder.Pool.Query(t.Context(), "SELECT tableoid::regclass::text FROM events ORDER BY occurred_at")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"events_2026_12", "events_2027_01"}; !slices.Equal(got, want) {
+		t.Errorf("recorded events in %v, want %v", got, want)
+	}
+}
+
+func TestCreateEventPartitionsSucceedsWhenPartitionsExist(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	recorder := newRecorder(t, now)
+
+	if err := recorder.CreateEventPartitions(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newRecorder は、テストのデータベースに now の月と翌月のパーティションを作り、そのデータベースに記録する Recorder を返す。
+func newRecorder(t *testing.T, now time.Time) *Recorder {
+	t.Helper()
+	recorder := &Recorder{Pool: pgtest.NewPool(t)}
+	if err := recorder.CreateEventPartitions(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	return recorder
 }

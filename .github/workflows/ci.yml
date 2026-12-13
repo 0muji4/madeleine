@@ -62,6 +62,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # デモが、ビルドした SDK をパッケージとして import できることを確かめる。
+      - run: npm ci && npm run build
+        working-directory: sdk/web/demo
 
   # proto/ の定義と、生成した Go と TypeScript のコードが一致していることを確かめる。
   generate:

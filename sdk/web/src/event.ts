@@ -5,7 +5,7 @@ import {
   ValueSchema,
   type Event,
   type Value,
-} from './gen/madeleine/v1/collect_pb';
+} from './gen/madeleine/v1/collect_pb.js';
 
 /** Web サイトのコードがカスタムイベントとともに渡すイベントパラメータ。 */
 export type Params = Record<string, string | number | boolean>;

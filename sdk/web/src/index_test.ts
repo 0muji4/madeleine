@@ -1,9 +1,9 @@
 import {fromBinary} from '@bufbuild/protobuf';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {createEvent} from './event';
-import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb';
-import {saveEvents} from './storage';
+import {createEvent} from './event.js';
+import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb.js';
+import {saveEvents} from './storage.js';
 
 describe('init', () => {
   const fetch = vi.fn<typeof globalThis.fetch>();

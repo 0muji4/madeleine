@@ -17,6 +17,7 @@ madeleine/
 ├── proto/                   SDK と配信サーバーがやり取りするメッセージの定義（Protocol Buffers）
 └── sdk/
     └── web/                 Web サイトに組み込む SDK（TypeScript）
+        └── demo/            SDK から配信サーバーまでを手元で動かす Vite のデモ
 ```
 
 配信サーバーのコードは Go 公式の「Organizing a Go module」のサーバープロジェクトの構成に従う。配信サーバーのロジックは `internal/` に置き、他のモジュールから import できないようにする。コマンドは `cmd/` に置き、Go 以外のコードを置く `sdk/` と分ける。
@@ -56,6 +57,17 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+```
+
+SDK は npm のパッケージ `@madeleine/web` として作る。Web サイトは、SDK を自身のコードと一緒にビルドし、`import {init, track} from '@madeleine/web'` で使う。`sdk/web` で `npm pack` を実行すると、ビルドしたパッケージのファイル（`madeleine-web-0.0.0.tgz`）ができる。Web サイトのプロジェクトでは、このファイルを `npm install` する。
+
+`sdk/web/demo` の Vite のデモは、`/madeleine/` で始まるパスへのリクエストを手元の配信サーバーに転送し、SDK から配信サーバーまでを通して動かす。配信サーバーは `WEBSITE_ORIGIN=http://localhost:5173` で起動しておく。デモのページ（`http://localhost:5173/items/123` など）を開いてボタンを押すと、イベントが記録される。記録したイベントは、参照のページで確かめられる。
+
+```sh
+(cd sdk/web && npm ci && npm run build)
+cd sdk/web/demo
+npm ci
+npm run dev
 ```
 
 SDK と配信サーバーがやり取りするメッセージは `proto/` に Protocol Buffers で定義する。定義を変更したら、`sdk/web` で次のコマンドを実行し、Go のコード（`internal/gen/`）と TypeScript のコード（`sdk/web/src/gen/`）を生成し直す。生成したコードもコミットする。

@@ -128,7 +128,7 @@ export class EventQueue {
   /** 失敗が続くほど間隔を広げて、保持しているイベントを再送する。 */
   private scheduleRetry(response: Response | undefined): void {
     this.failures++;
-    // 配信サーバーが再開した直後に多くのブラウザが同時に再送しないように、間隔を 0 から上限までの乱数にする。
+    // 配信サーバーの停止中に送信に失敗したブラウザの再送が同じ時刻に集中しないように、間隔を 0 から上限までの乱数にする（フルジッター）。
     const backoffMs =
       Math.random() *
       Math.min(maxRetryDelayMs, firstRetryDelayMs * 2 ** (this.failures - 1));

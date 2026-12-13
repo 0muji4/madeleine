@@ -180,7 +180,7 @@ describe('EventQueue', () => {
     expect(fetch).toHaveBeenCalledTimes(8);
   });
 
-  it('spreads the interval between resends at random', async () => {
+  it('applies full jitter to the interval between resends', async () => {
     vi.mocked(Math.random).mockReturnValue(0.25);
     fetch.mockImplementationOnce(status(503));
     const queue = new EventQueue();

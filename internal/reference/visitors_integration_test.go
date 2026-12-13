@@ -22,11 +22,24 @@ var jst = time.FixedZone("JST", 9*60*60)
 func TestVisitorsHandlerListsOnlyVisitorsWithEventsInThePeriod(t *testing.T) {
 	t.Parallel()
 	// 2026 年 12 月 7 日は、日本時間では UTC の 12 月 6 日 15 時から 12 月 7 日 15 時までである。
-	handler := newVisitorsHandler(t, []collect.Event{
-		event(0, "BEFORE", time.Date(2026, 12, 6, 14, 59, 59, 0, time.UTC)),
-		event(1, "INSIDE", time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC)),
-		event(2, "AFTER", time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)),
-	})
+	inside := collect.Event{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "INSIDE",
+		Name:       "page_view",
+		Params:     map[string]any{},
+		URL:        "/items/123",
+		OccurredAt: time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC),
+		ReceivedAt: time.Date(2026, 12, 7, 15, 0, 1, 0, time.UTC),
+	}
+	before := inside
+	before.ID = "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"
+	before.VisitorID = "BEFORE"
+	before.OccurredAt = time.Date(2026, 12, 6, 14, 59, 59, 0, time.UTC)
+	after := inside
+	after.ID = "c3d9e2f1-6b4a-4e8d-a7c5-9f0b1e2d3c4a"
+	after.VisitorID = "AFTER"
+	after.OccurredAt = time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	handler := newVisitorsHandler(t, []collect.Event{before, inside, after})
 
 	body := get(t, handler, "/visitors?from=2026-12-07&to=2026-12-07")
 
@@ -39,7 +52,15 @@ func TestVisitorsHandlerShowsVisitorsInPagesOf100(t *testing.T) {
 	t.Parallel()
 	var events []collect.Event
 	for i := range 101 {
-		events = append(events, event(i, fmt.Sprintf("VISITOR%03d", i), time.Date(2026, 12, 7, 0, 0, 0, 0, jst)))
+		events = append(events, collect.Event{
+			ID:         fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+			VisitorID:  fmt.Sprintf("VISITOR%03d", i),
+			Name:       "page_view",
+			Params:     map[string]any{},
+			URL:        "/items/123",
+			OccurredAt: time.Date(2026, 12, 7, 0, 0, 0, 0, jst),
+			ReceivedAt: time.Date(2026, 12, 7, 0, 0, 1, 0, jst),
+		})
 	}
 	handler := newVisitorsHandler(t, events)
 
@@ -73,18 +94,6 @@ func newVisitorsHandler(t *testing.T, events []collect.Event) http.Handler {
 		t.Fatal(err)
 	}
 	return &visitorsHandler{pool: pool, location: jst}
-}
-
-func event(i int, visitorID string, occurredAt time.Time) collect.Event {
-	return collect.Event{
-		ID:         fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
-		VisitorID:  visitorID,
-		Name:       "page_view",
-		Params:     map[string]any{},
-		URL:        "/items/123",
-		OccurredAt: occurredAt,
-		ReceivedAt: occurredAt.Add(time.Second),
-	}
 }
 
 func get(t *testing.T, handler http.Handler, target string) string {

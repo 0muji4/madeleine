@@ -3,41 +3,19 @@
 package record
 
 import (
-	"os"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/pgtest"
 )
 
-// newPool は、テスト用のデータベースに接続し、events テーブルを空にする。
-func newPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	url := os.Getenv("MADELEINE_TEST_DATABASE_URL")
-	if url == "" {
-		url = "postgres://madeleine:madeleine@localhost:5432/madeleine_test"
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if err := CreateSchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, "TRUNCATE events"); err != nil {
-		t.Fatal(err)
-	}
-	return pool
-}
-
 func TestRecorderRecordsEvents(t *testing.T) {
-	pool := newPool(t)
+	t.Parallel()
+	pool := pgtest.NewPool(t, schema)
 	receivedAt := time.Date(2026, 12, 13, 10, 5, 0, 0, time.UTC)
 	events := []collect.Event{
 		{
@@ -82,7 +60,8 @@ func TestRecorderRecordsEvents(t *testing.T) {
 }
 
 func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
-	pool := newPool(t)
+	t.Parallel()
+	pool := pgtest.NewPool(t, schema)
 	event := collect.Event{
 		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
 		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",

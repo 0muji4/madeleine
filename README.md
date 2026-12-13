@@ -10,7 +10,6 @@ Web サイトとアプリのユーザーの行動を記録し、その行動を�
 madeleine/
 ├── go.mod                   Go のモジュール（github.com/0muji4/madeleine）
 ├── compose.yaml             開発用の PostgreSQL（Docker Compose）
-├── compose/                 開発用の PostgreSQL の初期化スクリプト
 ├── cmd/
 │   └── madeleine-server/    配信サーバーの main パッケージ
 ├── internal/                配信サーバーの処理を実装するパッケージ（実装に合わせて追加する）
@@ -34,14 +33,14 @@ go vet ./...
 go test ./...
 ```
 
-配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースと、テストが使う `madeleine_test` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、イベントを記録するテーブルがなければ作る。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
+配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、イベントを記録するテーブルがなければ作る。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
 
 ```sh
 docker compose up -d
 DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine go run ./cmd/madeleine-server
 ```
 
-PostgreSQL に接続するテストには `integration` タグを付けているので、`go test ./...` では実行しない。これらのテストは `madeleine_test` データベースに接続し、テストのたびにテーブルを空にする。接続先は `MADELEINE_TEST_DATABASE_URL` で変えられる。
+PostgreSQL に接続するテストには `integration` タグを付けているので、`go test ./...` では実行しない。これらのテストは、`internal/pgtest` でテストごとに新しいデータベースを作るので、並行して実行できる。新しいデータベースは、スキーマを適用したテンプレートのデータベースから複製する。テストが成功するとデータベースを削除し、失敗すると調べられるように残す。接続先の PostgreSQL は `MADELEINE_TEST_DATABASE_URL` で変えられる。接続するユーザーには、データベースを作る権限が要る。
 
 ```sh
 go test -tags integration ./...

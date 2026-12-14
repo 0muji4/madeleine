@@ -11,33 +11,62 @@ import (
 var errNotFound = errors.New("popup not found")
 
 // insertPopup は、p を新しいポップアップとして登録する。ID は配信サーバーが付ける。
-func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup) error {
-	_, err := pool.Exec(ctx, `
-		INSERT INTO popups (
-			popup_id, headline, body, button_label, button_url,
-			path, path_match, starts_at, ends_at, registered_at
-		)
-		VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, now())`,
-		p.Headline, p.Body, p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt)
-	return err
+// img があれば、p.ImageHash が指す画像として保存する。
+func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := insertImage(ctx, tx, img); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO popups (
+				popup_id, headline, body, image_hash, button_label, button_url,
+				path, path_match, starts_at, ends_at, registered_at
+			)
+			VALUES (
+				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), $4, $5,
+				$6, $7, $8, $9, now()
+			)`,
+			p.Headline, p.Body, p.ImageHash, p.ButtonLabel, p.ButtonURL,
+			p.Path, p.PathMatch, p.StartsAt, p.EndsAt)
+		return err
+	})
 }
 
 // updatePopup は、ID が p.ID のポップアップを p の値に変える。登録日時は変えない。
-// ポップアップがなければ errNotFound を返す。
-func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup) error {
-	tag, err := pool.Exec(ctx, `
-		UPDATE popups
-		SET headline = $2, body = $3, button_label = $4, button_url = $5,
-			path = $6, path_match = $7, starts_at = $8, ends_at = $9
-		WHERE popup_id = $1`,
-		p.ID, p.Headline, p.Body, p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt)
-	if err != nil {
-		return err
+// img があれば、p.ImageHash が指す画像として保存する。ポップアップがなければ errNotFound を返す。
+func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := insertImage(ctx, tx, img); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
+			UPDATE popups
+			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'),
+				button_label = $5, button_url = $6, path = $7, path_match = $8, starts_at = $9, ends_at = $10
+			WHERE popup_id = $1`,
+			p.ID, p.Headline, p.Body, p.ImageHash,
+			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errNotFound
+		}
+		return nil
+	})
+}
+
+// insertImage は、img がまだなければ保存する。img が nil なら何もしない。
+func insertImage(ctx context.Context, tx pgx.Tx, img *uploadedImage) error {
+	if img == nil {
+		return nil
 	}
-	if tag.RowsAffected() == 0 {
-		return errNotFound
-	}
-	return nil
+	_, err := tx.Exec(ctx, `
+		INSERT INTO images (hash, content_type, content, width, height)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (hash) DO NOTHING`,
+		img.hash[:], img.contentType, img.content, img.width, img.height)
+	return err
 }
 
 // getPopup は、ID が id のポップアップを返す。ポップアップがなければ errNotFound を返す。
@@ -45,6 +74,7 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 	rows, err := pool.Query(ctx, `
 		SELECT
 			popup_id::text AS popup_id, headline, body,
+			coalesce(encode(image_hash, 'hex'), '') AS image_hash,
 			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
 		FROM popups
 		WHERE popup_id = $1`, id)
@@ -63,6 +93,7 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT
 			popup_id::text AS popup_id, headline, body,
+			coalesce(encode(image_hash, 'hex'), '') AS image_hash,
 			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
 		FROM popups
 		ORDER BY registered_at DESC, popup_id`)

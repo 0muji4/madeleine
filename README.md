@@ -87,7 +87,17 @@ GitHub Actions は PR と main への push のたびにこれらのコマンド�
 
 ## 設計文書
 
-- [Web 接客ツールの個人開発](https://claude.ai/artifact/FWMUKjuPqW9EKPHs1ZAhPN)：問題の定義と、各機能の PRD と DD
+合意した設計文書を `docs/` に置く。次の順に読む。
+
+1. [Web接客の業務とその問題](docs/01-problems.md)
+2. [Web接客ツール](docs/02-web-engagement-tools.md)
+3. [提案するプロダクト](docs/03-product.md)
+4. イベントの計測
+   - [PRD: イベントの収集](docs/event-measurement/prd-collection.md)、[DD: イベントの収集](docs/event-measurement/dd-collection.md)
+   - [PRD: イベントの記録](docs/event-measurement/prd-recording.md)、[DD: イベントの記録](docs/event-measurement/dd-recording.md)
+   - [PRD: イベントの保持と参照](docs/event-measurement/prd-retention-and-reference.md)、[DD: イベントの保持と参照](docs/event-measurement/dd-retention-and-reference.md)
+   - [PRD: 受付の保護](docs/event-measurement/prd-protection.md)、[DD: 受付の保護](docs/event-measurement/dd-protection.md)
+   - [Runbook: Safari でのビジター ID の Cookie の確認](docs/event-measurement/runbook-safari-cookie.md)
 
 ## Issue、ブランチ、PR、コミットメッセージ
 

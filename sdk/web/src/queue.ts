@@ -156,7 +156,7 @@ export class EventQueue {
         new Uint8Array(await response.arrayBuffer()),
       );
     } catch {
-      // 2xx が返ったのでイベントは記録された。本文を読めなくても再送しない。
+      // 2xx が返ったので、イベントは記録された。
       return;
     }
     this.onResponse(collected);

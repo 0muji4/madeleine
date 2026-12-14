@@ -104,7 +104,7 @@ func TestPagesKeepRegisteredAtWhenChangingAPopup(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
-	id := storePopup(t, pool, nil)
+	id := storePopup(t, pool, nil, "")
 	before, err := getPopup(t.Context(), pool, id)
 	if err != nil {
 		t.Fatalf("reading the stored popup: %v", err)
@@ -139,9 +139,30 @@ func TestPagesShowTheFormOfAPopup(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
-	id := storePopup(t, pool, nil)
+	id := storePopup(t, pool, nil, "")
 	target := "/popups/" + id
 	wantBody := `name="starts_at" value="2026-12-20T00:00"`
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+
+	pages.Edit(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s: status = %d, want %d", target, rec.Code, http.StatusOK)
+	}
+	if !strings.Contains(rec.Body.String(), wantBody) {
+		t.Errorf("GET %s: body does not contain %q:\n%s", target, wantBody, rec.Body)
+	}
+}
+
+func TestPagesShowTheImageURLOfAPopup(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	id := storePopup(t, pool, nil, "https://cdn.example.com/sale.png")
+	target := "/popups/" + id
+	wantBody := `name="image_url" value="https://cdn.example.com/sale.png"`
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	req.SetPathValue("id", id)
 	rec := httptest.NewRecorder()
@@ -309,21 +330,32 @@ func TestPagesChangeTheImage(t *testing.T) {
 	oldImage, newImage := encode(t, "png", 960, 540), encode(t, "gif", 960, 540)
 	oldSum, newSum := sha256.Sum256(oldImage), sha256.Sum256(newImage)
 	oldHash, newHash := hex.EncodeToString(oldSum[:]), hex.EncodeToString(newSum[:])
+	const oldURL, newURL = "https://cdn.example.com/old.png", "https://cdn.example.com/new.png"
 	tests := []struct {
 		name     string
+		oldImage []byte
+		oldURL   string
 		image    []byte
+		imageURL string
 		remove   bool
 		wantHash string
+		wantURL  string
 	}{
-		{name: "keep_uploaded_image", wantHash: oldHash},
-		{name: "upload_new_image", image: newImage, wantHash: newHash},
-		{name: "remove_uploaded_image", remove: true},
+		{name: "keep_uploaded_image", oldImage: oldImage, wantHash: oldHash},
+		{name: "upload_new_image", oldImage: oldImage, image: newImage, wantHash: newHash},
+		{name: "remove_uploaded_image", oldImage: oldImage, remove: true},
+		{name: "replace_uploaded_image_with_url", oldImage: oldImage, imageURL: newURL, wantURL: newURL},
+		{name: "keep_url", oldURL: oldURL, imageURL: oldURL, wantURL: oldURL},
+		{name: "change_url", oldURL: oldURL, imageURL: newURL, wantURL: newURL},
+		{name: "clear_url", oldURL: oldURL},
+		{name: "replace_url_with_uploaded_image", oldURL: oldURL, image: newImage, wantHash: newHash},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			id := storePopup(t, pool, oldImage)
+			id := storePopup(t, pool, tt.oldImage, tt.oldURL)
 			target := "/popups/" + id
 			form := validForm()
+			form.Set("image_url", tt.imageURL)
 			if tt.remove {
 				form.Set("remove_image", "on")
 			}
@@ -340,19 +372,56 @@ func TestPagesChangeTheImage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reading the changed popup: %v", err)
 			}
-			if got.ImageHash != tt.wantHash {
-				t.Errorf("POST %s (%s): image hash = %q, want %q", target, tt.name, got.ImageHash, tt.wantHash)
+			if got.ImageHash != tt.wantHash || got.ImageURL != tt.wantURL {
+				t.Errorf("POST %s (%s): image hash and URL = %q, %q, want %q, %q", target, tt.name, got.ImageHash, got.ImageURL, tt.wantHash, tt.wantURL)
 			}
 		})
 	}
 }
 
-// storePopup は、validForm と同じ値のポップアップを、image があればその画像とともに保存し、ID を返す。
-func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte) string {
+func TestPagesRejectAnImageFileWithAURL(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	form := validForm()
+	form.Set("image_url", "https://cdn.example.com/sale.png")
+	image := encode(t, "png", 960, 540)
+	wantBody := []string{
+		"画像は、ファイルか URL のどちらか一方で指定してください。",
+		`name="image_url" value="https://cdn.example.com/sale.png"`,
+	}
+	rec := httptest.NewRecorder()
+
+	pages.Create(rec, multipartRequest(t, "/popups", form, image))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST /popups with an image file and URL: status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	for _, want := range wantBody {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("POST /popups with an image file and URL: body does not contain %q:\n%s", want, rec.Body)
+		}
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	if len(popups) != 0 {
+		t.Errorf("POST /popups with an image file and URL registered %d popups, want 0", len(popups))
+	}
+	sum := sha256.Sum256(image)
+	if _, err := getImage(t.Context(), pool, hex.EncodeToString(sum[:])); !errors.Is(err, errNotFound) {
+		t.Errorf("POST /popups with an image file and URL: getting the image: error = %v, want errNotFound", err)
+	}
+}
+
+// storePopup は、validForm と同じ値のポップアップを、image か imageURL があればその画像とともに保存し、ID を返す。
+func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string) string {
 	t.Helper()
 	p := Popup{
 		Headline:    "年末セール開催中",
 		Body:        "全品10%オフ。12月31日まで。",
+		ImageURL:    imageURL,
 		ButtonLabel: "セール会場へ",
 		ButtonURL:   "/sale",
 		Path:        "/items/",

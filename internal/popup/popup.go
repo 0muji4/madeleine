@@ -13,7 +13,9 @@ type Popup struct {
 	Headline string `db:"headline"`
 	Body     string `db:"body"`
 	// ImageHash は、アップロードした画像の SHA-256 の 16 進数表記である。画像がなければ空である。
-	ImageHash   string `db:"image_hash"`
+	ImageHash string `db:"image_hash"`
+	// ImageURL は、メディアの配信先にある画像の https の URL である。ImageHash と同時には持たない。
+	ImageURL    string `db:"image_url"`
 	ButtonLabel string `db:"button_label"`
 	ButtonURL   string `db:"button_url"`
 	// Path は、ポップアップを表示するページの URL のパスである。
@@ -46,6 +48,7 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	p := Popup{
 		Headline:    strings.TrimSpace(form.Get("headline")),
 		Body:        strings.TrimSpace(form.Get("body")),
+		ImageURL:    strings.TrimSpace(form.Get("image_url")),
 		ButtonLabel: strings.TrimSpace(form.Get("button_label")),
 		ButtonURL:   strings.TrimSpace(form.Get("button_url")),
 		Path:        strings.TrimSpace(form.Get("path")),
@@ -53,6 +56,10 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	}
 	if p.Headline == "" {
 		return Popup{}, &formError{field: "headline", message: "見出しを入力してください。"}
+	}
+	// HTTPS のページが HTTP の画像を読み込むと、ブラウザは混在コンテンツとして扱う。
+	if p.ImageURL != "" && !isHTTPSURL(p.ImageURL) {
+		return Popup{}, &formError{field: "image_url", message: "画像の URL には、https で始まる URL を入力してください。"}
 	}
 	if p.ButtonLabel == "" {
 		return Popup{}, &formError{field: "button_label", message: "ボタンの文言を入力してください。"}

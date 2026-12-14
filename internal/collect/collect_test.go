@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/testing/protocmp"
 
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 )
@@ -68,6 +70,22 @@ type fakeRecorder struct {
 func (f *fakeRecorder) Record(_ context.Context, events []Event) error {
 	f.events = events
 	return f.err
+}
+
+type fakeDecider struct {
+	popups map[string]*madeleinev1.Popup
+	err    error
+	calls  []decideCall
+}
+
+type decideCall struct {
+	visitorID, path string
+	at              time.Time
+}
+
+func (f *fakeDecider) Decide(_ context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, error) {
+	f.calls = append(f.calls, decideCall{visitorID: visitorID, path: path, at: at})
+	return f.popups[path], f.err
 }
 
 func TestHandler(t *testing.T) {
@@ -163,7 +181,7 @@ func TestHandler(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitor})
 			req.Header["Origin"] = tt.origin
 
-			(&Handler{Recorder: recorder, Origin: website}).ServeHTTP(rec, req)
+			(&Handler{Recorder: recorder, Decider: &fakeDecider{}, Origin: website}).ServeHTTP(rec, req)
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
@@ -183,25 +201,39 @@ func TestHandler(t *testing.T) {
 	}
 }
 
-func TestHandlerReturnsACollectResponse(t *testing.T) {
+func TestHandlerReturnsDecisionsForPageViews(t *testing.T) {
+	const visitor = "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"
+	const sentAtMs = 1797160920000
 	body, err := proto.Marshal(&madeleinev1.CollectRequest{
-		SentAtMs: 1797160920000,
-		Events:   []*madeleinev1.Event{{EventId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", Name: "page_view", Url: "/items/123", OccurredAtMs: 1797160919000}},
+		SentAtMs: sentAtMs,
+		Events: []*madeleinev1.Event{
+			{EventId: "page-view-items", Name: "page_view", Url: "/items/123?ref=mail", OccurredAtMs: sentAtMs - 1000},
+			{EventId: "add-to-cart", Name: "add_to_cart", Url: "/items/123", OccurredAtMs: sentAtMs - 500},
+			{EventId: "page-view-cart", Name: "page_view", Url: "/cart", OccurredAtMs: sentAtMs},
+			{EventId: "page-view-broken-path", Name: "page_view", Url: "/items/%zz", OccurredAtMs: sentAtMs},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitor})
 	req.Header.Set("Origin", website)
-	// この時点では配信サーバーはポップアップを決めないので、decisions は空になる。
-	want := &madeleinev1.CollectResponse{}
+	sale := &madeleinev1.Popup{PopupId: "sale", Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"}
+	decider := &fakeDecider{popups: map[string]*madeleinev1.Popup{"/items/123": sale}}
+	want := &madeleinev1.CollectResponse{
+		Decisions: []*madeleinev1.PopupDecision{{PageViewEventId: "page-view-items", Popup: sale}},
+	}
+	wantPaths := []string{"/items/123", "/cart"}
 	const wantContentType = "application/protobuf"
 	rec := httptest.NewRecorder()
 
-	(&Handler{Recorder: &fakeRecorder{}, Origin: website}).ServeHTTP(rec, req)
+	before := time.Now()
+	(&Handler{Recorder: &fakeRecorder{}, Decider: decider, Origin: website}).ServeHTTP(rec, req)
+	after := time.Now()
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("POST /madeleine/v1/events: status = %d, want %d", rec.Code, http.StatusOK)
+		t.Fatalf("POST /madeleine/v1/events: status = %d, want %d\n%s", rec.Code, http.StatusOK, rec.Body)
 	}
 	if got := rec.Header().Get("Content-Type"); got != wantContentType {
 		t.Errorf("POST /madeleine/v1/events: Content-Type = %q, want %q", got, wantContentType)
@@ -210,8 +242,41 @@ func TestHandlerReturnsACollectResponse(t *testing.T) {
 	if err := proto.Unmarshal(rec.Body.Bytes(), got); err != nil {
 		t.Fatalf("POST /madeleine/v1/events: reading the body %x as a CollectResponse: %v", rec.Body.Bytes(), err)
 	}
-	if !proto.Equal(got, want) {
-		t.Errorf("POST /madeleine/v1/events: body = %v, want %v", got, want)
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+		t.Errorf("POST /madeleine/v1/events: body mismatch (-want +got):\n%s", diff)
+	}
+	var gotPaths []string
+	for _, c := range decider.calls {
+		gotPaths = append(gotPaths, c.path)
+		if c.visitorID != visitor {
+			t.Errorf("Decide(%q) got visitor ID %q, want %q", c.path, c.visitorID, visitor)
+		}
+		if c.at.Before(before) || c.at.After(after) {
+			t.Errorf("Decide(%q) got %v, want the time the request was received, between %v and %v", c.path, c.at, before, after)
+		}
+	}
+	if diff := cmp.Diff(wantPaths, gotPaths); diff != "" {
+		t.Errorf("paths passed to Decide mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestHandlerReturns503WhenDecidingFails(t *testing.T) {
+	body, err := proto.Marshal(&madeleinev1.CollectRequest{
+		SentAtMs: 1797160920000,
+		Events:   []*madeleinev1.Event{{EventId: "page-view", Name: "page_view", Url: "/items/123", OccurredAtMs: 1797160920000}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
+	req.Header.Set("Origin", website)
+	decider := &fakeDecider{err: errors.New("database is down")}
+	rec := httptest.NewRecorder()
+
+	(&Handler{Recorder: &fakeRecorder{}, Decider: decider, Origin: website}).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("POST /madeleine/v1/events: status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 	}
 }
 
@@ -221,7 +286,7 @@ func TestHandlerStopsReadingLargeBodies(t *testing.T) {
 	req.Header.Set("Origin", website)
 	rec := httptest.NewRecorder()
 
-	(&Handler{Recorder: &fakeRecorder{}, Origin: website}).ServeHTTP(rec, req)
+	(&Handler{Recorder: &fakeRecorder{}, Decider: &fakeDecider{}, Origin: website}).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
@@ -269,7 +334,7 @@ func TestHandlerDropsEventsOutsideTheAcceptedPeriod(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
 	req.Header.Set("Origin", website)
 
-	(&Handler{Recorder: recorder, Origin: website}).ServeHTTP(rec, req)
+	(&Handler{Recorder: recorder, Decider: &fakeDecider{}, Origin: website}).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)

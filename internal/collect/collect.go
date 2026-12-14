@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -43,9 +44,16 @@ type Recorder interface {
 	Record(ctx context.Context, events []Event) error
 }
 
+// Decider は、ページビューごとに、ビジターに表示するポップアップを決める。
+type Decider interface {
+	// Decide は、visitorID のビジターが at に path のページを開いたときに表示するポップアップを返す。なければ nil を返す。
+	Decide(ctx context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, error)
+}
+
 // Handler は、SDK が POST した CollectRequest を受け取り、Recorder に渡して、CollectResponse を返す。
 type Handler struct {
 	Recorder Recorder
+	Decider  Decider
 	// Origin は、Web サイトのオリジン（例：https://www.example.com）である。
 	// ブラウザは同一オリジンの POST にも Origin ヘッダーを付けるので、他のサイトのページが送らせたリクエストは値が一致しない。
 	Origin string
@@ -98,7 +106,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "recording the events failed", http.StatusServiceUnavailable)
 		return
 	}
-	res, err := proto.Marshal(&madeleinev1.CollectResponse{})
+	// 同じリクエストの popup_impression を表示済みとして扱うために、記録した後に決める。
+	decisions, err := h.decide(r.Context(), visitor, events, receivedAt)
+	if err != nil {
+		log.Printf("collect: deciding popups: %v", err)
+		http.Error(w, "deciding popups failed", http.StatusServiceUnavailable)
+		return
+	}
+	res, err := proto.Marshal(&madeleinev1.CollectResponse{Decisions: decisions})
 	if err != nil {
 		log.Printf("collect: marshaling the response: %v", err)
 		http.Error(w, "building the response failed", http.StatusInternalServerError)
@@ -108,6 +123,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/protobuf")
 	w.WriteHeader(http.StatusOK)
 	w.Write(res)
+}
+
+func (h *Handler) decide(ctx context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, error) {
+	var decisions []*madeleinev1.PopupDecision
+	for _, e := range events {
+		if e.Name != "page_view" {
+			continue
+		}
+		u, err := url.Parse(e.URL)
+		if err != nil {
+			continue
+		}
+		p, err := h.Decider.Decide(ctx, visitorID, u.Path, at)
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
+			decisions = append(decisions, &madeleinev1.PopupDecision{PageViewEventId: e.ID, Popup: p})
+		}
+	}
+	return decisions, nil
 }
 
 // correct は受信日時と送信日時の差をブラウザの時計のずれとみなして、発生日時を補正する。

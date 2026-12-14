@@ -1,4 +1,4 @@
-// Package popup は、担当者がポップアップを登録するページを提供する。
+// Package popup は、担当者がポップアップを登録するページと、ポップアップの画像を返すハンドラーを提供する。
 package popup
 
 import (

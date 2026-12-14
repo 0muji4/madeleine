@@ -70,7 +70,8 @@ var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse
 <p><label>本文 <textarea name="body">{{.Popup.Body}}</textarea></label>
 <p><label>画像 <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"></label>
 JPEG、PNG、WebP、GIF のどれかで、幅 960 ピクセル以下、200KB 以下の画像
-{{with .Popup.ImageHash}}<p>画像を登録している。新しい画像を選ぶと置き換える。<label><input type="checkbox" name="remove_image"> 画像を外す</label>
+{{with .Popup.ImageHash}}<p><img src="/madeleine/images/{{.}}" alt="登録した画像" width="240"><br>
+新しい画像を選ぶと置き換える。<label><input type="checkbox" name="remove_image"> 画像を外す</label>
 {{end}}<p><label>ボタンの文言 <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
 <p><label>ボタンのリンク先 <input name="button_url" value="{{.Popup.ButtonURL}}" placeholder="/sale" required></label>
 <p><label>表示するページのパス <input name="path" value="{{.Popup.Path}}" placeholder="/items/" required></label>
@@ -120,7 +121,7 @@ func (p *Pages) Create(w http.ResponseWriter, r *http.Request) {
 		p.renderInvalid(w, r, Popup{}, err)
 		return
 	}
-	if err := insertPopup(r.Context(), p.pool, popup, img); err != nil {
+	if _, err := insertPopup(r.Context(), p.pool, popup, img); err != nil {
 		log.Printf("popup: registering a popup: %v", err)
 		http.Error(w, "registering the popup failed", http.StatusInternalServerError)
 		return

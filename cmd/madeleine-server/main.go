@@ -20,6 +20,10 @@ import (
 
 func main() {
 	ctx := context.Background()
+	origin := os.Getenv("WEBSITE_ORIGIN")
+	if origin == "" {
+		log.Fatal("WEBSITE_ORIGIN is not set")
+	}
 	// DATABASE_URL の pool_max_conns で、PostgreSQL への接続の数の上限を指定できる。
 	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
@@ -60,6 +64,6 @@ func main() {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.Handle("POST "+collect.Path, &collect.Handler{Recorder: recorder})
+	mux.Handle("POST "+collect.Path, &collect.Handler{Recorder: recorder, Origin: origin})
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }

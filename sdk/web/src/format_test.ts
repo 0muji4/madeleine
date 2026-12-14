@@ -4,7 +4,7 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
 
-import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb';
+import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb.js';
 
 const testdata = (name: string) =>
   join(

@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
-import {createEvent} from './event';
-import {loadEvents, saveEvents} from './storage';
+import {createEvent} from './event.js';
+import {loadEvents, saveEvents} from './storage.js';
 
 describe('storage', () => {
   afterEach(() => {

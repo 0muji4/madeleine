@@ -2,10 +2,10 @@
  * @fileoverview Web サイトに組み込み、ユーザーの行動をイベントとして配信サーバーに送る SDK。
  */
 
-import {createEvent, type Params} from './event';
-import {observePageViews} from './pageview';
-import {EventQueue} from './queue';
-import {recordedURL} from './url';
+import {createEvent, type Params} from './event.js';
+import {observePageViews} from './pageview.js';
+import {EventQueue} from './queue.js';
+import {recordedURL} from './url.js';
 
 export type {Params};
 

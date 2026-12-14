@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {recordedURL} from './url';
+import {recordedURL} from './url.js';
 
 describe('recordedURL', () => {
   it.each([

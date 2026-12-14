@@ -1,8 +1,8 @@
 import {create} from '@bufbuild/protobuf';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
-import {createEvent} from './event';
-import {ValueSchema, type Value} from './gen/madeleine/v1/collect_pb';
+import {createEvent} from './event.js';
+import {ValueSchema, type Value} from './gen/madeleine/v1/collect_pb.js';
 
 describe('createEvent', () => {
   afterEach(() => {

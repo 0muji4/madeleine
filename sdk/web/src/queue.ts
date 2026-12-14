@@ -4,8 +4,8 @@ import {
   CollectRequestSchema,
   EventSchema,
   type Event,
-} from './gen/madeleine/v1/collect_pb';
-import {loadEvents, saveEvents} from './storage';
+} from './gen/madeleine/v1/collect_pb.js';
+import {loadEvents, saveEvents} from './storage.js';
 
 const path = '/madeleine/v1/events';
 const batchDelayMs = 1000;

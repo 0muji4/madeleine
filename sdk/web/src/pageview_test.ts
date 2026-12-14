@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {observePageViews} from './pageview';
+import {observePageViews} from './pageview.js';
 
 describe('observePageViews', () => {
   const {pushState, replaceState} = history;

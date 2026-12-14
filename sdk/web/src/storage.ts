@@ -1,6 +1,6 @@
 import {fromJson, toJson, type JsonValue} from '@bufbuild/protobuf';
 
-import {EventSchema, type Event} from './gen/madeleine/v1/collect_pb';
+import {EventSchema, type Event} from './gen/madeleine/v1/collect_pb.js';
 
 const key = 'madeleine_events';
 

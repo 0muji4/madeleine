@@ -1,0 +1,15 @@
+{
+  "name": "madeleine-web-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@madeleine/web": "file:.."
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}

@@ -1,10 +1,10 @@
 import {fromBinary} from '@bufbuild/protobuf';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {createEvent} from './event';
-import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb';
-import {EventQueue} from './queue';
-import {loadEvents, saveEvents} from './storage';
+import {createEvent} from './event.js';
+import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb.js';
+import {EventQueue} from './queue.js';
+import {loadEvents, saveEvents} from './storage.js';
 
 describe('EventQueue', () => {
   const fetch = vi.fn<typeof globalThis.fetch>();

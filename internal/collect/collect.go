@@ -14,10 +14,6 @@ import (
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 )
 
-// Path は、配信サーバーがイベントを受けるパスである。
-// Web サイトのロードバランサーは、Web サイトと同じオリジンのこのパスへのリクエストを配信サーバーに転送する。
-const Path = "/madeleine/v1/events"
-
 // maxBodySize は、受け付けるリクエストボディの大きさの上限である。
 // SDK は keepalive の上限により 64KiB 以下のリクエストボディしか送らない。
 const maxBodySize = 64 << 10
@@ -47,7 +43,7 @@ type Recorder interface {
 	Record(ctx context.Context, events []Event) error
 }
 
-// Handler は、SDK が Path に POST した CollectRequest を受け取り、Recorder に渡す。
+// Handler は、SDK が POST した CollectRequest を受け取り、Recorder に渡す。
 type Handler struct {
 	Recorder Recorder
 	// Origin は、Web サイトのオリジン（例：https://www.example.com）である。

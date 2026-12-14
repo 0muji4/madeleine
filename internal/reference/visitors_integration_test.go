@@ -211,7 +211,11 @@ func newHandler(t *testing.T, events []collect.Event) http.Handler {
 			t.Fatal(err)
 		}
 	}
-	return newMux(pool, jst)
+	pages := NewPages(pool, jst)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /visitors", pages.Visitors)
+	mux.HandleFunc("GET /visitors/{id}", pages.Events)
+	return mux
 }
 
 func get(t *testing.T, handler http.Handler, target string) string {

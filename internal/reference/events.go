@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var eventsTemplate = template.Must(template.New("events").Parse(`<!DOCTYPE html>
@@ -28,12 +27,8 @@ type eventRow struct {
 	OccurredAt, ReceivedAt time.Time
 }
 
-type eventsHandler struct {
-	pool     *pgxpool.Pool
-	location *time.Location
-}
-
-func (h *eventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// Events は、パスの id のビジターが発生させたイベントを示す。
+func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 	visitorID := r.PathValue("id")
 	q := r.URL.Query()
 	// 前のページの最後のイベントより後のイベントを示す。1 ページ目では、すべてのイベントがこの位置より後になる。
@@ -50,7 +45,7 @@ func (h *eventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 発生日時と受信日時が同じイベントもイベント ID で順番を決め、ページ間でイベントが重複したり欠落したりしないようにする。
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := p.pool.Query(r.Context(), `
 		SELECT event_id::text AS id, name, url, params::text, occurred_at, received_at FROM events
 		WHERE visitor_id = $1 AND (occurred_at, received_at, event_id) > ($2, $3, $4::uuid)
 		ORDER BY occurred_at, received_at, event_id
@@ -84,8 +79,8 @@ func (h *eventsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data.Next = "/visitors/" + url.PathEscape(visitorID) + "?" + next.Encode()
 	}
 	for i := range events {
-		events[i].OccurredAt = events[i].OccurredAt.In(h.location)
-		events[i].ReceivedAt = events[i].ReceivedAt.In(h.location)
+		events[i].OccurredAt = events[i].OccurredAt.In(p.location)
+		events[i].ReceivedAt = events[i].ReceivedAt.In(p.location)
 	}
 	data.Events = events
 	if err := eventsTemplate.Execute(w, data); err != nil {

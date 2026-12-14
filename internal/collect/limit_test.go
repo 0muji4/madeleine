@@ -20,14 +20,16 @@ func TestLimitConcurrency(t *testing.T) {
 	}))
 	var wg sync.WaitGroup
 	for range 2 {
-		wg.Go(func() { handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, Path, nil)) })
+		wg.Go(func() {
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil))
+		})
 		<-entered
 	}
 
 	rejected := make(chan *httptest.ResponseRecorder)
 	go func() {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, Path, nil))
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil))
 		rejected <- rec
 	}()
 	select {
@@ -46,7 +48,7 @@ func TestLimitConcurrency(t *testing.T) {
 	close(release)
 	wg.Wait()
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, Path, nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil))
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status after the requests finished = %d, want %d", rec.Code, http.StatusNoContent)
 	}
@@ -57,7 +59,7 @@ func TestLimitPerVisitorRejectsRequestsOver120PerMinute(t *testing.T) {
 		limiter := LimitPerVisitor(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		}))
-		req := httptest.NewRequest(http.MethodPost, Path, nil)
+		req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
 		req.AddCookie(&http.Cookie{Name: visitorCookie, Value: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"})
 		// synctest.Test の中の時計は 0 時 0 分 0 秒から始まり、time.Sleep で進む。
 		time.Sleep(30 * time.Second)
@@ -93,7 +95,7 @@ func TestLimitPerVisitorRejectsNewVisitorsAfter100000(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		}))
 		serve := func(visitorID string) int {
-			req := httptest.NewRequest(http.MethodPost, Path, nil)
+			req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
 			req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitorID})
 			rec := httptest.NewRecorder()
 			limiter.ServeHTTP(rec, req)
@@ -135,7 +137,7 @@ func TestLimitPerVisitorPassesRequestsWithoutVisitorID(t *testing.T) {
 			limiter := LimitPerVisitor(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			req := httptest.NewRequest(http.MethodPost, Path, nil)
+			req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
 			req.Header["Cookie"] = tt.cookie
 			for i := range 121 {
 				rec := httptest.NewRecorder()

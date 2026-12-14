@@ -14,6 +14,8 @@ import (
 
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/migration"
+	"github.com/0muji4/madeleine/internal/operator"
+	"github.com/0muji4/madeleine/internal/popup"
 	"github.com/0muji4/madeleine/internal/record"
 	"github.com/0muji4/madeleine/internal/reference"
 )
@@ -52,21 +54,20 @@ func main() {
 		}
 	}()
 
-	referenceAddr := os.Getenv("REFERENCE_ADDR")
-	if referenceAddr == "" {
-		referenceAddr = reference.DefaultAddr
+	operatorAddr := os.Getenv("OPERATOR_ADDR")
+	if operatorAddr == "" {
+		operatorAddr = operator.DefaultAddr
 	}
+	operatorMux := http.NewServeMux()
+	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popup.NewPages(pool, time.Local))
 	go func() {
-		log.Fatal(http.ListenAndServe(referenceAddr, reference.NewHandler(pool, time.Local)))
+		log.Fatal(http.ListenAndServe(operatorAddr, operator.Protect(operatorMux)))
 	}()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
 	// 接続の上限の 4 倍までにして、PostgreSQL への接続を待つリクエストを接続 1 本あたり 3 件までにする。
 	concurrency := 4 * int(pool.Config().MaxConns)
-	mux.Handle("POST "+collect.Path, collect.LimitConcurrency(concurrency, collect.LimitPerVisitor(&collect.Handler{Recorder: recorder, Origin: origin})))
+	addRoutes(mux, concurrency, &collect.Handler{Recorder: recorder, Origin: origin})
 	server, err := newServer(mux, os.Getenv)
 	if err != nil {
 		log.Fatal(err)

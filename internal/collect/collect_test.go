@@ -159,7 +159,7 @@ func TestHandler(t *testing.T) {
 			recorder := &fakeRecorder{err: tt.recordErr}
 			rec := httptest.NewRecorder()
 
-			req := httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(tt.body))
+			req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(tt.body))
 			req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitor})
 			req.Header["Origin"] = tt.origin
 
@@ -185,7 +185,7 @@ func TestHandler(t *testing.T) {
 
 func TestHandlerStopsReadingLargeBodies(t *testing.T) {
 	body := &countingReader{remaining: 10 << 20}
-	req := httptest.NewRequest(http.MethodPost, Path, body)
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", body)
 	req.Header.Set("Origin", website)
 	rec := httptest.NewRecorder()
 
@@ -234,7 +234,7 @@ func TestHandlerDropsEventsOutsideTheAcceptedPeriod(t *testing.T) {
 	}
 	recorder := &fakeRecorder{}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, Path, bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
 	req.Header.Set("Origin", website)
 
 	(&Handler{Recorder: recorder, Origin: website}).ServeHTTP(rec, req)

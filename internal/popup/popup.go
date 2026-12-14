@@ -9,9 +9,11 @@ import (
 
 // Popup は、担当者が登録したポップアップである。
 type Popup struct {
-	ID          string `db:"popup_id"`
-	Headline    string `db:"headline"`
-	Body        string `db:"body"`
+	ID       string `db:"popup_id"`
+	Headline string `db:"headline"`
+	Body     string `db:"body"`
+	// ImageHash は、アップロードした画像の SHA-256 の 16 進数表記である。画像がなければ空である。
+	ImageHash   string `db:"image_hash"`
 	ButtonLabel string `db:"button_label"`
 	ButtonURL   string `db:"button_url"`
 	// Path は、ポップアップを表示するページの URL のパスである。

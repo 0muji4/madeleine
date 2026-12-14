@@ -1,9 +1,12 @@
 package popup
 
 import (
+	"encoding/hex"
 	"errors"
 	"html/template"
+	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"regexp"
 	"time"
@@ -62,10 +65,13 @@ var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse
 {{else}}<title>ポップアップの登録</title>
 <h1>ポップアップの登録</h1>
 {{end}}{{with .Message}}<p role="alert">{{.}}</p>
-{{end}}<form method="post" action="{{if .Popup.ID}}/popups/{{.Popup.ID}}{{else}}/popups{{end}}">
+{{end}}<form method="post" action="{{if .Popup.ID}}/popups/{{.Popup.ID}}{{else}}/popups{{end}}" enctype="multipart/form-data">
 <p><label>見出し <input name="headline" value="{{.Popup.Headline}}" required></label>
 <p><label>本文 <textarea name="body">{{.Popup.Body}}</textarea></label>
-<p><label>ボタンの文言 <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
+<p><label>画像 <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+JPEG、PNG、WebP、GIF のどれかで、幅 960 ピクセル以下、200KB 以下の画像
+{{with .Popup.ImageHash}}<p>画像を登録している。新しい画像を選ぶと置き換える。<label><input type="checkbox" name="remove_image"> 画像を外す</label>
+{{end}}<p><label>ボタンの文言 <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
 <p><label>ボタンのリンク先 <input name="button_url" value="{{.Popup.ButtonURL}}" placeholder="/sale" required></label>
 <p><label>表示するページのパス <input name="path" value="{{.Popup.Path}}" placeholder="/items/" required></label>
 <label>一致の仕方 <select name="path_match">
@@ -109,12 +115,12 @@ func (p *Pages) NewForm(w http.ResponseWriter, r *http.Request) {
 
 // Create は、フォームの値のポップアップを登録し、一覧に移る。
 func (p *Pages) Create(w http.ResponseWriter, r *http.Request) {
-	popup, err := p.readForm(r)
+	popup, img, err := p.readForm(w, r)
 	if err != nil {
 		p.renderInvalid(w, r, Popup{}, err)
 		return
 	}
-	if err := insertPopup(r.Context(), p.pool, popup); err != nil {
+	if err := insertPopup(r.Context(), p.pool, popup, img); err != nil {
 		log.Printf("popup: registering a popup: %v", err)
 		http.Error(w, "registering the popup failed", http.StatusInternalServerError)
 		return
@@ -137,13 +143,17 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	popup, err := p.readForm(r)
+	popup, img, err := p.readForm(w, r)
 	if err != nil {
 		p.renderInvalid(w, r, current, err)
 		return
 	}
 	popup.ID = current.ID
-	err = updatePopup(r.Context(), p.pool, popup)
+	// ブラウザはファイルの入力欄に登録した画像を入れられないので、担当者が画像を指定し直さなければ、登録した画像を残す。
+	if img == nil && r.PostFormValue("remove_image") == "" {
+		popup.ImageHash = current.ImageHash
+	}
+	err = updatePopup(r.Context(), p.pool, popup, img)
 	if errors.Is(err, errNotFound) {
 		http.NotFound(w, r)
 		return
@@ -179,15 +189,49 @@ func (p *Pages) popupInPath(w http.ResponseWriter, r *http.Request) (Popup, bool
 	return popup, true
 }
 
-// readForm は、担当者が送ったフォームを読み、ポップアップを返す。値を受け付けなければ、formError を返す。
-func (p *Pages) readForm(r *http.Request) (Popup, error) {
-	if err := r.ParseForm(); err != nil {
-		return Popup{}, &formError{field: "form", message: "フォームを読めませんでした。もう一度送ってください。"}
+// maxFormBytes は、200KB の画像と文字列の項目を収めるフォームの大きさの上限である。
+const maxFormBytes = 1 << 20
+
+// readForm は、担当者が送ったフォームを読み、ポップアップと、アップロードされた画像を返す。
+// 画像がアップロードされていなければ、画像は nil である。値を受け付けなければ、formError を返す。
+func (p *Pages) readForm(w http.ResponseWriter, r *http.Request) (Popup, *uploadedImage, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	if err := r.ParseMultipartForm(maxFormBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return Popup{}, nil, &formError{field: "image", message: imageTooLargeMessage}
+		}
+		return Popup{}, nil, &formError{field: "form", message: "フォームを読めませんでした。もう一度送ってください。"}
 	}
-	return parseForm(r.PostForm, p.location)
+	popup, err := parseForm(r.PostForm, p.location)
+	if err != nil {
+		return Popup{}, nil, err
+	}
+	if r.MultipartForm == nil || len(r.MultipartForm.File["image"]) == 0 {
+		return popup, nil, nil
+	}
+	content, err := readFile(r.MultipartForm.File["image"][0])
+	if err != nil {
+		return Popup{}, nil, &formError{field: "image", message: "画像を読めませんでした。もう一度選んでください。"}
+	}
+	img, err := checkImage(content)
+	if err != nil {
+		return Popup{}, nil, err
+	}
+	popup.ImageHash = hex.EncodeToString(img.hash[:])
+	return popup, &img, nil
+}
+
+func readFile(header *multipart.FileHeader) ([]byte, error) {
+	file, err := header.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(file)
 }
 
 // renderInvalid は、担当者が入力した値を残したフォームを、受け付けない理由とともに 400 で示す。
+// ブラウザはファイルの入力欄に値を入れられないので、画像は current の画像を示す。
 func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Popup, reason error) {
 	message := "入力した値を受け付けられませんでした。"
 	if invalid, ok := errors.AsType[*formError](reason); ok {
@@ -198,6 +242,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 		ID:          current.ID,
 		Headline:    form.Get("headline"),
 		Body:        form.Get("body"),
+		ImageHash:   current.ImageHash,
 		ButtonLabel: form.Get("button_label"),
 		ButtonURL:   form.Get("button_url"),
 		Path:        form.Get("path"),

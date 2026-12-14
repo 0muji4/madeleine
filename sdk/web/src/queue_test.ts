@@ -1,8 +1,12 @@
-import {fromBinary} from '@bufbuild/protobuf';
+import {create, fromBinary, toBinary} from '@bufbuild/protobuf';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {createEvent} from './event.js';
-import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb.js';
+import {
+  CollectRequestSchema,
+  CollectResponseSchema,
+  type CollectResponse,
+} from './gen/madeleine/v1/collect_pb.js';
 import {EventQueue} from './queue.js';
 import {loadEvents, saveEvents} from './storage.js';
 
@@ -37,7 +41,7 @@ describe('EventQueue', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     fetch.mockReset();
-    fetch.mockResolvedValue(new Response(null, {status: 204}));
+    fetch.mockImplementation(status(200));
     vi.stubGlobal('fetch', fetch);
     // 再送の間隔を、乱数の範囲の上限に固定する。
     vi.spyOn(Math, 'random').mockReturnValue(1);
@@ -148,7 +152,7 @@ describe('EventQueue', () => {
   it('starts the interval over after a successful send', async () => {
     fetch
       .mockImplementationOnce(status(503))
-      .mockImplementationOnce(status(204))
+      .mockImplementationOnce(status(200))
       .mockImplementationOnce(status(503));
     const queue = new EventQueue();
     queue.add(createEvent('page_view', {}, '/items/123'));
@@ -274,6 +278,78 @@ describe('EventQueue', () => {
     expect(loadEvents()).toEqual([]);
   });
 
+  it('passes a CollectResponse without decisions to onResponse when the body is empty', async () => {
+    fetch.mockResolvedValueOnce(new Response(new Uint8Array(0), {status: 200}));
+    const onResponse = vi.fn<(response: CollectResponse) => void>();
+    const queue = new EventQueue(onResponse);
+    const want = create(CollectResponseSchema);
+
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(onResponse.mock.calls).toEqual([[want]]);
+  });
+
+  it('passes the decisions in the body to onResponse', async () => {
+    const want = create(CollectResponseSchema, {
+      decisions: [
+        {
+          pageViewEventId: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+          popup: {
+            popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
+            headline: '年末セール開催中',
+            buttonLabel: 'セールを見る',
+            buttonUrl: 'https://www.example.com/sale',
+          },
+        },
+      ],
+    });
+    fetch.mockResolvedValueOnce(
+      new Response(toBinary(CollectResponseSchema, want), {status: 200}),
+    );
+    const onResponse = vi.fn<(response: CollectResponse) => void>();
+    const queue = new EventQueue(onResponse);
+
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(onResponse.mock.calls).toEqual([[want]]);
+  });
+
+  it.each([
+    {name: 'the server returns 400', respond: status(400)},
+    {name: 'the server returns 503', respond: status(503)},
+    {
+      name: 'the body is not a CollectResponse',
+      respond: () =>
+        Promise.resolve(
+          new Response('not a protocol buffers message', {status: 200}),
+        ),
+    },
+  ])('does not call onResponse when $name', async ({respond}) => {
+    fetch.mockImplementationOnce(respond);
+    const onResponse = vi.fn<(response: CollectResponse) => void>();
+    const queue = new EventQueue(onResponse);
+
+    queue.add(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(onResponse).not.toHaveBeenCalled();
+  });
+
+  it('drops the events without resending when the body is not a CollectResponse', async () => {
+    fetch.mockResolvedValueOnce(
+      new Response('not a protocol buffers message', {status: 200}),
+    );
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(sentNames()).toEqual([['page_view']]);
+    expect(loadEvents()).toEqual([]);
+  });
+
   it('waits for the first response before sending more events', async () => {
     const respond = deferResponse();
     const queue = new EventQueue();
@@ -283,7 +359,7 @@ describe('EventQueue', () => {
     queue.add(createEvent('add_to_cart', {}, '/items/123'));
     await vi.advanceTimersByTimeAsync(1000);
     expect(sentNames()).toEqual([['page_view']]);
-    respond(new Response(null, {status: 204}));
+    respond(new Response(null, {status: 200}));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(sentNames()).toEqual([['page_view'], ['add_to_cart']]);

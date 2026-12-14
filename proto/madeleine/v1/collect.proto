@@ -33,3 +33,28 @@ message Value {
     bool bool_value = 4;
   }
 }
+
+// 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
+message CollectResponse {
+  // ポップアップを表示するページビューの分だけ並ぶ。
+  repeated PopupDecision decisions = 1;
+}
+
+// 1 件のページビューで表示するポップアップ。
+message PopupDecision {
+  // ポップアップを決めたページビューのイベント ID。
+  string page_view_event_id = 1;
+  Popup popup = 2;
+}
+
+// SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。
+message Popup {
+  string popup_id = 1;
+  string headline = 2;
+  // 空なら、SDK は本文を描かない。
+  string body = 3;
+  // /madeleine/images/<ハッシュ> か、https で始まる URL。空なら、SDK は画像を描かない。
+  string image_url = 4;
+  string button_label = 5;
+  string button_url = 6;
+}

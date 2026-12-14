@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file madeleine/v1/collect.proto.
  */
 export const file_madeleine_v1_collect: GenFile = /*@__PURE__*/
-  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIkkKDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50IsEBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMaQgoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEiIKBXZhbHVlGAIgASgLMhMubWFkZWxlaW5lLnYxLlZhbHVlOgI4ASJqCgVWYWx1ZRIWCgxzdHJpbmdfdmFsdWUYASABKAlIABITCglpbnRfdmFsdWUYAiABKANIABIWCgxkb3VibGVfdmFsdWUYAyABKAFIABIUCgpib29sX3ZhbHVlGAQgASgISABCBgoEa2luZEJDWkFnaXRodWIuY29tLzBtdWppNC9tYWRlbGVpbmUvaW50ZXJuYWwvZ2VuL21hZGVsZWluZS92MTttYWRlbGVpbmV2MWIGcHJvdG8z");
+  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIkkKDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50IsEBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMaQgoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEiIKBXZhbHVlGAIgASgLMhMubWFkZWxlaW5lLnYxLlZhbHVlOgI4ASJqCgVWYWx1ZRIWCgxzdHJpbmdfdmFsdWUYASABKAlIABITCglpbnRfdmFsdWUYAiABKANIABIWCgxkb3VibGVfdmFsdWUYAyABKAFIABIUCgpib29sX3ZhbHVlGAQgASgISABCBgoEa2luZCJBCg9Db2xsZWN0UmVzcG9uc2USLgoJZGVjaXNpb25zGAEgAygLMhsubWFkZWxlaW5lLnYxLlBvcHVwRGVjaXNpb24iTwoNUG9wdXBEZWNpc2lvbhIaChJwYWdlX3ZpZXdfZXZlbnRfaWQYASABKAkSIgoFcG9wdXAYAiABKAsyEy5tYWRlbGVpbmUudjEuUG9wdXAidgoFUG9wdXASEAoIcG9wdXBfaWQYASABKAkSEAoIaGVhZGxpbmUYAiABKAkSDAoEYm9keRgDIAEoCRIRCglpbWFnZV91cmwYBCABKAkSFAoMYnV0dG9uX2xhYmVsGAUgASgJEhIKCmJ1dHRvbl91cmwYBiABKAlCQ1pBZ2l0aHViLmNvbS8wbXVqaTQvbWFkZWxlaW5lL2ludGVybmFsL2dlbi9tYWRlbGVpbmUvdjE7bWFkZWxlaW5ldjFiBnByb3RvMw");
 
 /**
  * SDK が 1 回のリクエストで送るイベントのまとまり。
@@ -127,4 +127,99 @@ export type Value = Message<"madeleine.v1.Value"> & {
  */
 export const ValueSchema: GenMessage<Value> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 2);
+
+/**
+ * 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
+ *
+ * @generated from message madeleine.v1.CollectResponse
+ */
+export type CollectResponse = Message<"madeleine.v1.CollectResponse"> & {
+  /**
+   * ポップアップを表示するページビューの分だけ並ぶ。
+   *
+   * @generated from field: repeated madeleine.v1.PopupDecision decisions = 1;
+   */
+  decisions: PopupDecision[];
+};
+
+/**
+ * Describes the message madeleine.v1.CollectResponse.
+ * Use `create(CollectResponseSchema)` to create a new message.
+ */
+export const CollectResponseSchema: GenMessage<CollectResponse> = /*@__PURE__*/
+  messageDesc(file_madeleine_v1_collect, 3);
+
+/**
+ * 1 件のページビューで表示するポップアップ。
+ *
+ * @generated from message madeleine.v1.PopupDecision
+ */
+export type PopupDecision = Message<"madeleine.v1.PopupDecision"> & {
+  /**
+   * ポップアップを決めたページビューのイベント ID。
+   *
+   * @generated from field: string page_view_event_id = 1;
+   */
+  pageViewEventId: string;
+
+  /**
+   * @generated from field: madeleine.v1.Popup popup = 2;
+   */
+  popup?: Popup | undefined;
+};
+
+/**
+ * Describes the message madeleine.v1.PopupDecision.
+ * Use `create(PopupDecisionSchema)` to create a new message.
+ */
+export const PopupDecisionSchema: GenMessage<PopupDecision> = /*@__PURE__*/
+  messageDesc(file_madeleine_v1_collect, 4);
+
+/**
+ * SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。
+ *
+ * @generated from message madeleine.v1.Popup
+ */
+export type Popup = Message<"madeleine.v1.Popup"> & {
+  /**
+   * @generated from field: string popup_id = 1;
+   */
+  popupId: string;
+
+  /**
+   * @generated from field: string headline = 2;
+   */
+  headline: string;
+
+  /**
+   * 空なら、SDK は本文を描かない。
+   *
+   * @generated from field: string body = 3;
+   */
+  body: string;
+
+  /**
+   * /madeleine/images/<ハッシュ> か、https で始まる URL。空なら、SDK は画像を描かない。
+   *
+   * @generated from field: string image_url = 4;
+   */
+  imageUrl: string;
+
+  /**
+   * @generated from field: string button_label = 5;
+   */
+  buttonLabel: string;
+
+  /**
+   * @generated from field: string button_url = 6;
+   */
+  buttonUrl: string;
+};
+
+/**
+ * Describes the message madeleine.v1.Popup.
+ * Use `create(PopupSchema)` to create a new message.
+ */
+export const PopupSchema: GenMessage<Popup> = /*@__PURE__*/
+  messageDesc(file_madeleine_v1_collect, 5);
 

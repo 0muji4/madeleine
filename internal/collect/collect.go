@@ -43,7 +43,7 @@ type Recorder interface {
 	Record(ctx context.Context, events []Event) error
 }
 
-// Handler は、SDK が POST した CollectRequest を受け取り、Recorder に渡す。
+// Handler は、SDK が POST した CollectRequest を受け取り、Recorder に渡して、CollectResponse を返す。
 type Handler struct {
 	Recorder Recorder
 	// Origin は、Web サイトのオリジン（例：https://www.example.com）である。
@@ -98,7 +98,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "recording the events failed", http.StatusServiceUnavailable)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	res, err := proto.Marshal(&madeleinev1.CollectResponse{})
+	if err != nil {
+		log.Printf("collect: marshaling the response: %v", err)
+		http.Error(w, "building the response failed", http.StatusInternalServerError)
+		return
+	}
+	// decisions が空で本文が 0 バイトでも、204 ではなく 200 を返し、SDK が成功のレスポンスを 1 通りに扱えるようにする。
+	w.Header().Set("Content-Type", "application/protobuf")
+	w.WriteHeader(http.StatusOK)
+	w.Write(res)
 }
 
 // correct は受信日時と送信日時の差をブラウザの時計のずれとみなして、発生日時を補正する。

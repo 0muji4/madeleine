@@ -24,15 +24,13 @@ func LimitConcurrency(n int, next http.Handler) http.Handler {
 }
 
 const (
-	// SDK は最大 1 秒の間のイベントをまとめて送るので、1 つのタブが送るのは多くても 1 分間に 60 件である。
-	// 120 件は、同じブラウザで 2 つのタブを開く場合を見込んだ値である。
+	// 1 つのタブが送るのは多くても 1 分間に 60 件なので、同じブラウザで 2 つのタブを開く場合を見込む。
 	requestsPerVisitorPerMinute = 120
-	// 1 分間に数えるビジター ID の上限で、ビジター ID ごとの数を保つメモリを一定の量に収める。
+	// ビジター ID ごとの数を保つメモリを、一定の量に収める。
 	maxCountedVisitors = 100_000
 )
 
-// LimitPerVisitor は、Cookie にビジター ID があるリクエストを、1 つのビジター ID あたり 1 分間に 120 件まで next に渡し、超えたリクエストには 429 を返す。
-// 1 分間に 10 万個のビジター ID を数えた後は、まだ数えていないビジター ID のリクエストにも 429 を返す。
+// LimitPerVisitor は、Cookie のビジター ID ごとに 1 分間のリクエストを数え、上限を超えたリクエストに 429 を返す。
 func LimitPerVisitor(next http.Handler) http.Handler {
 	return newVisitorLimiter(next, time.Now)
 }

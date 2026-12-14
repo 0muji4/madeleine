@@ -4,6 +4,7 @@
 
 import {createEvent, type Params} from './event.js';
 import {observePageViews} from './pageview.js';
+import {PopupScheduler} from './popup.js';
 import {EventQueue} from './queue.js';
 import {recordedURL} from './url.js';
 
@@ -15,7 +16,8 @@ export interface InitOptions {
   queryParams?: string[];
 }
 
-const queue = new EventQueue();
+const popups = new PopupScheduler();
+const queue = new EventQueue(response => popups.receive(response));
 let queryParams: readonly string[] = [];
 
 /** カスタムイベントを計測する。 */
@@ -29,7 +31,7 @@ export function track(name: string, params: Params = {}): void {
  */
 export function init(options: InitOptions = {}): void {
   queryParams = options.queryParams ?? [];
-  observePageViews(() => track('page_view'));
+  observePageViews(trackPageView);
   // ページを移るときやタブを閉じるときは 1 秒待つ間にページが閉じられるので、タブが非表示になった時点で送る。
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
@@ -40,7 +42,17 @@ export function init(options: InitOptions = {}): void {
   addEventListener('pageshow', event => {
     if (event.persisted) {
       queue.reload();
-      track('page_view');
+      trackPageView();
     }
   });
+}
+
+function trackPageView(): void {
+  const event = createEvent(
+    'page_view',
+    {},
+    recordedURL(location, queryParams),
+  );
+  popups.pageViewed(event);
+  queue.add(event);
 }

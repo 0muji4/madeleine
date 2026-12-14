@@ -1,8 +1,11 @@
-import {fromBinary} from '@bufbuild/protobuf';
+import {create, fromBinary, toBinary} from '@bufbuild/protobuf';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {createEvent} from './event.js';
-import {CollectRequestSchema} from './gen/madeleine/v1/collect_pb.js';
+import {
+  CollectRequestSchema,
+  CollectResponseSchema,
+} from './gen/madeleine/v1/collect_pb.js';
 import {saveEvents} from './storage.js';
 
 describe('init', () => {
@@ -55,6 +58,58 @@ describe('init', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     sessionStorage.clear();
+    document.body.replaceChildren();
+  });
+
+  /** fetch の次の呼び出しが、送ったページビューのそれぞれに年末セールのポップアップを返すようにする。 */
+  function respondWithPopupOnce() {
+    fetch.mockImplementationOnce((_, init) => {
+      const {events} = fromBinary(
+        CollectRequestSchema,
+        init?.body as Uint8Array,
+      );
+      const response = create(CollectResponseSchema, {
+        decisions: events
+          .filter(event => event.name === 'page_view')
+          .map(pageView => ({
+            pageViewEventId: pageView.eventId,
+            popup: {
+              popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
+              headline: '年末セール開催中',
+              buttonLabel: 'セール会場へ',
+              buttonUrl: '/sale',
+            },
+          })),
+      });
+      return Promise.resolve(
+        new Response(toBinary(CollectResponseSchema, response), {status: 200}),
+      );
+    });
+  }
+
+  it('shows the popup 5 seconds after the page view', async () => {
+    respondWithPopupOnce();
+    const sdk = await loadSDK();
+    sdk.init();
+
+    // SDK はページビューを 1 秒後に送り、配信サーバーが決めたポップアップはその時点で届く。
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(document.querySelector('madeleine-popup')).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(document.querySelector('madeleine-popup')).not.toBeNull();
+  });
+
+  it('drops the popup when the page changes by pushState within 5 seconds', async () => {
+    respondWithPopupOnce();
+    const sdk = await loadSDK();
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(3000);
+
+    history.pushState(null, '', '/cart');
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(document.querySelector('madeleine-popup')).toBeNull();
   });
 
   it('sends a page view with only the allowed query parameters', async () => {

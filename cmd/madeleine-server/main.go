@@ -68,7 +68,7 @@ func main() {
 	mux := http.NewServeMux()
 	// 接続の上限の 4 倍までにして、PostgreSQL への接続を待つリクエストを接続 1 本あたり 3 件までにする。
 	concurrency := 4 * int(pool.Config().MaxConns)
-	addRoutes(mux, concurrency, &collect.Handler{Recorder: recorder, Origin: origin}, images)
+	addRoutes(mux, concurrency, &collect.Handler{Recorder: recorder, Decider: popup.NewDecider(pool), Origin: origin}, images)
 	server, err := newServer(mux, os.Getenv)
 	if err != nil {
 		log.Fatal(err)

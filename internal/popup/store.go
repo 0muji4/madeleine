@@ -3,6 +3,7 @@ package popup
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -103,6 +104,38 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
+}
+
+// popupToShow は、表示するポップアップがなければ errNotFound を返す。
+func popupToShow(ctx context.Context, pool *pgxpool.Pool, visitorID, path string, at time.Time) (Popup, error) {
+	// 担当者は配信期間を分の単位で入力するので、終了日時の分の終わりまでを配信期間とする。
+	// LATERAL にすると、PostgreSQL は、ポップアップごとに、配信期間の開始以降の月の部分インデックスだけを引く。
+	rows, err := pool.Query(ctx, `
+		SELECT
+			popup_id::text AS popup_id, headline, body,
+			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
+			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
+		FROM popups
+		LEFT JOIN LATERAL (
+			SELECT true AS shown
+			FROM events
+			WHERE name = 'popup_impression' AND visitor_id = $1
+				AND params ->> 'popup_id' = popups.popup_id::text AND occurred_at >= popups.starts_at
+			LIMIT 1
+		) AS impression ON true
+		WHERE (path_match = 'exact' AND path = $2 OR path_match = 'prefix' AND starts_with($2, path))
+			AND starts_at <= $3 AND $3 < ends_at + interval '1 minute'
+			AND impression.shown IS NULL
+		ORDER BY registered_at DESC, popup_id
+		LIMIT 1`, visitorID, path, at)
+	if err != nil {
+		return Popup{}, err
+	}
+	p, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Popup])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Popup{}, errNotFound
+	}
+	return p, err
 }
 
 // getImage は、ハッシュが hash の画像を返す。画像がなければ errNotFound を返す。

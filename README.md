@@ -98,6 +98,9 @@ GitHub Actions は PR と main への push のたびにこれらのコマンド�
    - [PRD: イベントの保持と参照](docs/event-measurement/prd-retention-and-reference.md)、[DD: イベントの保持と参照](docs/event-measurement/dd-retention-and-reference.md)
    - [PRD: 受付の保護](docs/event-measurement/prd-protection.md)、[DD: 受付の保護](docs/event-measurement/dd-protection.md)
    - [Runbook: Safari でのビジター ID の Cookie の確認](docs/event-measurement/runbook-safari-cookie.md)
+5. ポップアップ
+   - [PRD: ポップアップの登録](docs/popup/prd-registration.md)、[DD: ポップアップの登録](docs/popup/dd-registration.md)
+   - [PRD: ポップアップの表示](docs/popup/prd-display.md)、[DD: ポップアップの表示](docs/popup/dd-display.md)
 
 ## Issue、ブランチ、PR、コミットメッセージ
 

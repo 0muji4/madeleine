@@ -32,7 +32,9 @@ describe('init', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     fetch.mockReset();
-    fetch.mockResolvedValue(new Response(null, {status: 204}));
+    fetch.mockImplementation(() =>
+      Promise.resolve(new Response(null, {status: 200})),
+    );
     vi.stubGlobal('fetch', fetch);
     replaceState.call(history, null, '', '/items?id=123&t=secret');
     vi.spyOn(globalThis, 'addEventListener');

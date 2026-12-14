@@ -271,6 +271,193 @@ func (*Value_DoubleValue) isValue_Kind() {}
 
 func (*Value_BoolValue) isValue_Kind() {}
 
+// 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
+type CollectResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ポップアップを表示するページビューの分だけ並ぶ。
+	Decisions     []*PopupDecision `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CollectResponse) Reset() {
+	*x = CollectResponse{}
+	mi := &file_madeleine_v1_collect_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectResponse) ProtoMessage() {}
+
+func (x *CollectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_madeleine_v1_collect_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectResponse.ProtoReflect.Descriptor instead.
+func (*CollectResponse) Descriptor() ([]byte, []int) {
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CollectResponse) GetDecisions() []*PopupDecision {
+	if x != nil {
+		return x.Decisions
+	}
+	return nil
+}
+
+// 1 件のページビューで表示するポップアップ。
+type PopupDecision struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ポップアップを決めたページビューのイベント ID。
+	PageViewEventId string `protobuf:"bytes,1,opt,name=page_view_event_id,json=pageViewEventId,proto3" json:"page_view_event_id,omitempty"`
+	Popup           *Popup `protobuf:"bytes,2,opt,name=popup,proto3" json:"popup,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PopupDecision) Reset() {
+	*x = PopupDecision{}
+	mi := &file_madeleine_v1_collect_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PopupDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PopupDecision) ProtoMessage() {}
+
+func (x *PopupDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_madeleine_v1_collect_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PopupDecision.ProtoReflect.Descriptor instead.
+func (*PopupDecision) Descriptor() ([]byte, []int) {
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *PopupDecision) GetPageViewEventId() string {
+	if x != nil {
+		return x.PageViewEventId
+	}
+	return ""
+}
+
+func (x *PopupDecision) GetPopup() *Popup {
+	if x != nil {
+		return x.Popup
+	}
+	return nil
+}
+
+// SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。
+type Popup struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PopupId  string                 `protobuf:"bytes,1,opt,name=popup_id,json=popupId,proto3" json:"popup_id,omitempty"`
+	Headline string                 `protobuf:"bytes,2,opt,name=headline,proto3" json:"headline,omitempty"`
+	// 空なら、SDK は本文を描かない。
+	Body string `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
+	// /madeleine/images/<ハッシュ> か、https で始まる URL。空なら、SDK は画像を描かない。
+	ImageUrl      string `protobuf:"bytes,4,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
+	ButtonLabel   string `protobuf:"bytes,5,opt,name=button_label,json=buttonLabel,proto3" json:"button_label,omitempty"`
+	ButtonUrl     string `protobuf:"bytes,6,opt,name=button_url,json=buttonUrl,proto3" json:"button_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Popup) Reset() {
+	*x = Popup{}
+	mi := &file_madeleine_v1_collect_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Popup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Popup) ProtoMessage() {}
+
+func (x *Popup) ProtoReflect() protoreflect.Message {
+	mi := &file_madeleine_v1_collect_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Popup.ProtoReflect.Descriptor instead.
+func (*Popup) Descriptor() ([]byte, []int) {
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Popup) GetPopupId() string {
+	if x != nil {
+		return x.PopupId
+	}
+	return ""
+}
+
+func (x *Popup) GetHeadline() string {
+	if x != nil {
+		return x.Headline
+	}
+	return ""
+}
+
+func (x *Popup) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *Popup) GetImageUrl() string {
+	if x != nil {
+		return x.ImageUrl
+	}
+	return ""
+}
+
+func (x *Popup) GetButtonLabel() string {
+	if x != nil {
+		return x.ButtonLabel
+	}
+	return ""
+}
+
+func (x *Popup) GetButtonUrl() string {
+	if x != nil {
+		return x.ButtonUrl
+	}
+	return ""
+}
+
 var File_madeleine_v1_collect_proto protoreflect.FileDescriptor
 
 const file_madeleine_v1_collect_proto_rawDesc = "" +
@@ -295,7 +482,20 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\fdouble_value\x18\x03 \x01(\x01H\x00R\vdoubleValue\x12\x1f\n" +
 	"\n" +
 	"bool_value\x18\x04 \x01(\bH\x00R\tboolValueB\x06\n" +
-	"\x04kindBCZAgithub.com/0muji4/madeleine/internal/gen/madeleine/v1;madeleinev1b\x06proto3"
+	"\x04kind\"L\n" +
+	"\x0fCollectResponse\x129\n" +
+	"\tdecisions\x18\x01 \x03(\v2\x1b.madeleine.v1.PopupDecisionR\tdecisions\"g\n" +
+	"\rPopupDecision\x12+\n" +
+	"\x12page_view_event_id\x18\x01 \x01(\tR\x0fpageViewEventId\x12)\n" +
+	"\x05popup\x18\x02 \x01(\v2\x13.madeleine.v1.PopupR\x05popup\"\xb1\x01\n" +
+	"\x05Popup\x12\x19\n" +
+	"\bpopup_id\x18\x01 \x01(\tR\apopupId\x12\x1a\n" +
+	"\bheadline\x18\x02 \x01(\tR\bheadline\x12\x12\n" +
+	"\x04body\x18\x03 \x01(\tR\x04body\x12\x1b\n" +
+	"\timage_url\x18\x04 \x01(\tR\bimageUrl\x12!\n" +
+	"\fbutton_label\x18\x05 \x01(\tR\vbuttonLabel\x12\x1d\n" +
+	"\n" +
+	"button_url\x18\x06 \x01(\tR\tbuttonUrlBCZAgithub.com/0muji4/madeleine/internal/gen/madeleine/v1;madeleinev1b\x06proto3"
 
 var (
 	file_madeleine_v1_collect_proto_rawDescOnce sync.Once
@@ -309,22 +509,27 @@ func file_madeleine_v1_collect_proto_rawDescGZIP() []byte {
 	return file_madeleine_v1_collect_proto_rawDescData
 }
 
-var file_madeleine_v1_collect_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_madeleine_v1_collect_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_madeleine_v1_collect_proto_goTypes = []any{
-	(*CollectRequest)(nil), // 0: madeleine.v1.CollectRequest
-	(*Event)(nil),          // 1: madeleine.v1.Event
-	(*Value)(nil),          // 2: madeleine.v1.Value
-	nil,                    // 3: madeleine.v1.Event.ParamsEntry
+	(*CollectRequest)(nil),  // 0: madeleine.v1.CollectRequest
+	(*Event)(nil),           // 1: madeleine.v1.Event
+	(*Value)(nil),           // 2: madeleine.v1.Value
+	(*CollectResponse)(nil), // 3: madeleine.v1.CollectResponse
+	(*PopupDecision)(nil),   // 4: madeleine.v1.PopupDecision
+	(*Popup)(nil),           // 5: madeleine.v1.Popup
+	nil,                     // 6: madeleine.v1.Event.ParamsEntry
 }
 var file_madeleine_v1_collect_proto_depIdxs = []int32{
 	1, // 0: madeleine.v1.CollectRequest.events:type_name -> madeleine.v1.Event
-	3, // 1: madeleine.v1.Event.params:type_name -> madeleine.v1.Event.ParamsEntry
-	2, // 2: madeleine.v1.Event.ParamsEntry.value:type_name -> madeleine.v1.Value
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	6, // 1: madeleine.v1.Event.params:type_name -> madeleine.v1.Event.ParamsEntry
+	4, // 2: madeleine.v1.CollectResponse.decisions:type_name -> madeleine.v1.PopupDecision
+	5, // 3: madeleine.v1.PopupDecision.popup:type_name -> madeleine.v1.Popup
+	2, // 4: madeleine.v1.Event.ParamsEntry.value:type_name -> madeleine.v1.Value
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_madeleine_v1_collect_proto_init() }
@@ -344,7 +549,7 @@ func file_madeleine_v1_collect_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_madeleine_v1_collect_proto_rawDesc), len(file_madeleine_v1_collect_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

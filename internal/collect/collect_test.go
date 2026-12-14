@@ -111,7 +111,7 @@ func TestHandler(t *testing.T) {
 			name:       "valid request",
 			origin:     []string{website},
 			body:       valid,
-			wantStatus: http.StatusNoContent,
+			wantStatus: http.StatusOK,
 			wantCookie: true,
 			wantEvents: converted,
 		},
@@ -183,6 +183,38 @@ func TestHandler(t *testing.T) {
 	}
 }
 
+func TestHandlerReturnsACollectResponse(t *testing.T) {
+	body, err := proto.Marshal(&madeleinev1.CollectRequest{
+		SentAtMs: 1797160920000,
+		Events:   []*madeleinev1.Event{{EventId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", Name: "page_view", Url: "/items/123", OccurredAtMs: 1797160919000}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
+	req.Header.Set("Origin", website)
+	// この時点では配信サーバーはポップアップを決めないので、decisions は空になる。
+	want := &madeleinev1.CollectResponse{}
+	const wantContentType = "application/protobuf"
+	rec := httptest.NewRecorder()
+
+	(&Handler{Recorder: &fakeRecorder{}, Origin: website}).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /madeleine/v1/events: status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got := rec.Header().Get("Content-Type"); got != wantContentType {
+		t.Errorf("POST /madeleine/v1/events: Content-Type = %q, want %q", got, wantContentType)
+	}
+	got := &madeleinev1.CollectResponse{}
+	if err := proto.Unmarshal(rec.Body.Bytes(), got); err != nil {
+		t.Fatalf("POST /madeleine/v1/events: reading the body %x as a CollectResponse: %v", rec.Body.Bytes(), err)
+	}
+	if !proto.Equal(got, want) {
+		t.Errorf("POST /madeleine/v1/events: body = %v, want %v", got, want)
+	}
+}
+
 func TestHandlerStopsReadingLargeBodies(t *testing.T) {
 	body := &countingReader{remaining: 10 << 20}
 	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", body)
@@ -239,8 +271,8 @@ func TestHandlerDropsEventsOutsideTheAcceptedPeriod(t *testing.T) {
 
 	(&Handler{Recorder: recorder, Origin: website}).ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusNoContent {
-		t.Errorf("status = %d, want %d", rec.Code, http.StatusNoContent)
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
 	var got []string
 	for _, e := range recorder.events {

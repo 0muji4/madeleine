@@ -1,8 +1,10 @@
-import {create, toBinary} from '@bufbuild/protobuf';
+import {create, fromBinary, toBinary} from '@bufbuild/protobuf';
 
 import {
   CollectRequestSchema,
+  CollectResponseSchema,
   EventSchema,
+  type CollectResponse,
   type Event,
 } from './gen/madeleine/v1/collect_pb.js';
 import {loadEvents, saveEvents} from './storage.js';
@@ -26,6 +28,11 @@ export class EventQueue {
   private responded = false;
   private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+
+  /** onResponse は、配信サーバーがイベントを受け付けたリクエストごとに、レスポンスの CollectResponse を受け取る。 */
+  constructor(
+    private readonly onResponse: (response: CollectResponse) => void = () => {},
+  ) {}
 
   /** イベントを保持し、1 秒以内に発生したイベントとまとめて送る。 */
   add(event: Event): void {
@@ -135,6 +142,24 @@ export class EventQueue {
     if (this.events.some(event => !this.sending.has(event.eventId))) {
       this.flush();
     }
+    if (response.ok) {
+      await this.read(response);
+    }
+  }
+
+  /** 2xx のレスポンスの本文を CollectResponse として読み、onResponse に渡す。 */
+  private async read(response: Response): Promise<void> {
+    let collected: CollectResponse;
+    try {
+      collected = fromBinary(
+        CollectResponseSchema,
+        new Uint8Array(await response.arrayBuffer()),
+      );
+    } catch {
+      // 2xx が返ったのでイベントは記録された。本文を読めなくても再送しない。
+      return;
+    }
+    this.onResponse(collected);
   }
 
   /** 失敗が続くほど間隔を広げて、保持しているイベントを再送する。 */

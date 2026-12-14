@@ -8,16 +8,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var errNotFound = errors.New("popup not found")
+var errNotFound = errors.New("not found")
 
-// insertPopup は、p を新しいポップアップとして登録する。ID は配信サーバーが付ける。
+// insertPopup は、p を新しいポップアップとして登録し、配信サーバーが付けた ID を返す。
 // img があれば、p.ImageHash が指す画像として保存する。
-func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) error {
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) (string, error) {
+	var id string
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := insertImage(ctx, tx, img); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `
+		return tx.QueryRow(ctx, `
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, button_label, button_url,
 				path, path_match, starts_at, ends_at, registered_at
@@ -25,11 +26,12 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), $4, $5,
 				$6, $7, $8, $9, now()
-			)`,
+			)
+			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ButtonLabel, p.ButtonURL,
-			p.Path, p.PathMatch, p.StartsAt, p.EndsAt)
-		return err
+			p.Path, p.PathMatch, p.StartsAt, p.EndsAt).Scan(&id)
 	})
+	return id, err
 }
 
 // updatePopup は、ID が p.ID のポップアップを p の値に変える。登録日時は変えない。
@@ -101,4 +103,15 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
+}
+
+// getImage は、ハッシュが hash の画像を返す。画像がなければ errNotFound を返す。
+func getImage(ctx context.Context, pool *pgxpool.Pool, hash string) (storedImage, error) {
+	var img storedImage
+	err := pool.QueryRow(ctx, `SELECT content_type, content FROM images WHERE hash = decode($1, 'hex')`, hash).
+		Scan(&img.contentType, &img.content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return storedImage{}, errNotFound
+	}
+	return img, err
 }

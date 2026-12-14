@@ -58,8 +58,9 @@ func main() {
 	if operatorAddr == "" {
 		operatorAddr = operator.DefaultAddr
 	}
+	images := popup.NewImageHandler(pool)
 	operatorMux := http.NewServeMux()
-	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popup.NewPages(pool, time.Local))
+	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popup.NewPages(pool, time.Local), images)
 	go func() {
 		log.Fatal(http.ListenAndServe(operatorAddr, operator.Protect(operatorMux)))
 	}()
@@ -67,7 +68,7 @@ func main() {
 	mux := http.NewServeMux()
 	// 接続の上限の 4 倍までにして、PostgreSQL への接続を待つリクエストを接続 1 本あたり 3 件までにする。
 	concurrency := 4 * int(pool.Config().MaxConns)
-	addRoutes(mux, concurrency, &collect.Handler{Recorder: recorder, Origin: origin})
+	addRoutes(mux, concurrency, &collect.Handler{Recorder: recorder, Origin: origin}, images)
 	server, err := newServer(mux, os.Getenv)
 	if err != nil {
 		log.Fatal(err)

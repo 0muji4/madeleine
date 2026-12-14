@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -23,7 +24,7 @@ import (
 func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	mux := newMux(pool)
+	pages := NewPages(pool, jst)
 	form := url.Values{
 		"headline":     {"年末セール開催中"},
 		"body":         {"全品10%オフ。12月31日まで。"},
@@ -37,21 +38,25 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	wantStartsAt := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
 	wantEndsAt := time.Date(2026, 12, 31, 23, 59, 0, 0, jst)
 	wantListed := []string{"年末セール開催中", "/items/（前方一致）", "2026-12-20 00:00 〜 2026-12-31 23:59"}
+	rec := httptest.NewRecorder()
 
-	rec := post(mux, "/popups", form)
+	pages.Create(rec, formRequest("/popups", form))
 
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("POST /popups: status = %d, want %d\n%s", rec.Code, http.StatusSeeOther, rec.Body)
 	}
-	var startsAt, endsAt time.Time
-	if err := pool.QueryRow(t.Context(), "SELECT starts_at, ends_at FROM popups").Scan(&startsAt, &endsAt); err != nil {
-		t.Fatalf("reading the registered popup: %v", err)
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
 	}
-	if !startsAt.Equal(wantStartsAt) || !endsAt.Equal(wantEndsAt) {
-		t.Errorf("POST /popups: stored period = %v to %v, want %v to %v", startsAt, endsAt, wantStartsAt, wantEndsAt)
+	if len(popups) != 1 {
+		t.Fatalf("POST /popups: registered %d popups, want 1", len(popups))
+	}
+	if got := popups[0]; !got.StartsAt.Equal(wantStartsAt) || !got.EndsAt.Equal(wantEndsAt) {
+		t.Errorf("POST /popups: stored period = %v to %v, want %v to %v", got.StartsAt, got.EndsAt, wantStartsAt, wantEndsAt)
 	}
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	pages.List(rec, httptest.NewRequest(http.MethodGet, "/popups", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /popups: status = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -65,7 +70,7 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 func TestPagesRejectUnsafeButtonURLs(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	mux := newMux(pool)
+	pages := NewPages(pool, jst)
 	tests := []struct {
 		name      string
 		buttonURL string
@@ -77,60 +82,71 @@ func TestPagesRejectUnsafeButtonURLs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			form := validForm()
 			form.Set("button_url", tt.buttonURL)
+			rec := httptest.NewRecorder()
 
-			rec := post(mux, "/popups", form)
+			pages.Create(rec, formRequest("/popups", form))
 
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("POST /popups with button_url=%q: status = %d, want %d", tt.buttonURL, rec.Code, http.StatusBadRequest)
 			}
 		})
 	}
-	var n int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM popups").Scan(&n); err != nil {
-		t.Fatalf("counting popups: %v", err)
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
 	}
-	if n != 0 {
-		t.Errorf("POST /popups with unsafe button URLs registered %d popups, want 0", n)
+	if len(popups) != 0 {
+		t.Errorf("POST /popups with unsafe button URLs registered %d popups, want 0", len(popups))
 	}
 }
 
 func TestPagesKeepRegisteredAtWhenChangingAPopup(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	mux := newMux(pool)
+	pages := NewPages(pool, jst)
 	id := storePopup(t, pool, nil)
+	before, err := getPopup(t.Context(), pool, id)
+	if err != nil {
+		t.Fatalf("reading the stored popup: %v", err)
+	}
 	target := "/popups/" + id
 	form := validForm()
 	form.Set("ends_at", "2026-12-25T23:59")
 	wantEndsAt := time.Date(2026, 12, 25, 23, 59, 0, 0, jst)
-	wantRegisteredAt := storedRegisteredAt
+	wantRegisteredAt := before.RegisteredAt
+	req := formRequest(target, form)
+	req.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
 
-	rec := post(mux, target, form)
+	pages.Update(rec, req)
 
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("POST %s: status = %d, want %d\n%s", target, rec.Code, http.StatusSeeOther, rec.Body)
 	}
-	var endsAt, registeredAt time.Time
-	if err := pool.QueryRow(t.Context(), "SELECT ends_at, registered_at FROM popups").Scan(&endsAt, &registeredAt); err != nil {
+	after, err := getPopup(t.Context(), pool, id)
+	if err != nil {
 		t.Fatalf("reading the changed popup: %v", err)
 	}
-	if !endsAt.Equal(wantEndsAt) {
-		t.Errorf("POST %s: ends_at = %v, want %v", target, endsAt, wantEndsAt)
+	if !after.EndsAt.Equal(wantEndsAt) {
+		t.Errorf("POST %s: ends_at = %v, want %v", target, after.EndsAt, wantEndsAt)
 	}
-	if !registeredAt.Equal(wantRegisteredAt) {
-		t.Errorf("POST %s: registered_at = %v, want %v", target, registeredAt, wantRegisteredAt)
+	if !after.RegisteredAt.Equal(wantRegisteredAt) {
+		t.Errorf("POST %s: registered_at = %v, want %v", target, after.RegisteredAt, wantRegisteredAt)
 	}
 }
 
 func TestPagesShowTheFormOfAPopup(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	mux := newMux(pool)
-	target := "/popups/" + storePopup(t, pool, nil)
+	pages := NewPages(pool, jst)
+	id := storePopup(t, pool, nil)
+	target := "/popups/" + id
 	wantBody := `name="starts_at" value="2026-12-20T00:00"`
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.SetPathValue("id", id)
 	rec := httptest.NewRecorder()
 
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	pages.Edit(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET %s: status = %d, want %d", target, rec.Code, http.StatusOK)
@@ -142,62 +158,64 @@ func TestPagesShowTheFormOfAPopup(t *testing.T) {
 
 func TestPagesReturnNotFoundForUnknownPopups(t *testing.T) {
 	t.Parallel()
-	mux := newMux(pgtest.NewPool(t))
+	pages := NewPages(pgtest.NewPool(t), jst)
 	tests := []struct {
 		name   string
-		method string
-		target string
+		handle http.HandlerFunc
+		id     string
 	}{
-		{name: "get_unknown_id", method: http.MethodGet, target: "/popups/00000000-0000-4000-8000-000000000000"},
-		{name: "get_invalid_id", method: http.MethodGet, target: "/popups/not-a-uuid"},
-		{name: "post_unknown_id", method: http.MethodPost, target: "/popups/00000000-0000-4000-8000-000000000000"},
-		{name: "post_invalid_id", method: http.MethodPost, target: "/popups/not-a-uuid"},
+		{name: "edit_unknown_id", handle: pages.Edit, id: "00000000-0000-4000-8000-000000000000"},
+		{name: "edit_invalid_id", handle: pages.Edit, id: "not-a-uuid"},
+		{name: "update_unknown_id", handle: pages.Update, id: "00000000-0000-4000-8000-000000000000"},
+		{name: "update_invalid_id", handle: pages.Update, id: "not-a-uuid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(tt.method, tt.target, strings.NewReader(validForm().Encode()))
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req := formRequest("/popups/"+tt.id, validForm())
+			req.SetPathValue("id", tt.id)
 			rec := httptest.NewRecorder()
 
-			mux.ServeHTTP(rec, req)
+			tt.handle(rec, req)
 
 			if rec.Code != http.StatusNotFound {
-				t.Errorf("%s %s: status = %d, want %d", tt.method, tt.target, rec.Code, http.StatusNotFound)
+				t.Errorf("%s with id %q: status = %d, want %d", tt.name, tt.id, rec.Code, http.StatusNotFound)
 			}
 		})
 	}
 }
 
-func TestPagesStoreAnUploadedImageOnce(t *testing.T) {
+func TestPagesRegisterPopupsWithTheSameImage(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	mux := newMux(pool)
+	pages := NewPages(pool, jst)
 	img := encode(t, "png", 960, 540)
 	sum := sha256.Sum256(img)
-	wantImages, wantPopups := 1, 2
+	wantHash := hex.EncodeToString(sum[:])
 
 	for range 2 {
-		if rec := postMultipart(t, mux, "/popups", validForm(), img); rec.Code != http.StatusSeeOther {
+		rec := httptest.NewRecorder()
+		pages.Create(rec, multipartRequest(t, "/popups", validForm(), img))
+		if rec.Code != http.StatusSeeOther {
 			t.Fatalf("POST /popups with an image: status = %d, want %d\n%s", rec.Code, http.StatusSeeOther, rec.Body)
 		}
 	}
 
-	var images, popups int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM images").Scan(&images); err != nil {
-		t.Fatalf("counting images: %v", err)
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
 	}
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM popups WHERE image_hash = $1", sum[:]).Scan(&popups); err != nil {
-		t.Fatalf("counting popups: %v", err)
+	if len(popups) != 2 || popups[0].ImageHash != wantHash || popups[1].ImageHash != wantHash {
+		t.Errorf("POST /popups twice with the same image: popups = %+v, want 2 popups with image hash %s", popups, wantHash)
 	}
-	if images != wantImages || popups != wantPopups {
-		t.Errorf("POST /popups twice with the same image: stored %d images and %d popups with it, want %d and %d", images, popups, wantImages, wantPopups)
+	if _, err := getImage(t.Context(), pool, wantHash); err != nil {
+		t.Errorf("POST /popups twice with the same image: getting the image: %v", err)
 	}
 }
 
 func TestPagesRejectImagesOverTheLimits(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	mux := newMux(pool)
+	pages := NewPages(pool, jst)
 	tests := []struct {
 		name        string
 		content     []byte
@@ -221,7 +239,9 @@ func TestPagesRejectImagesOverTheLimits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postMultipart(t, mux, "/popups", validForm(), tt.content)
+			rec := httptest.NewRecorder()
+
+			pages.Create(rec, multipartRequest(t, "/popups", validForm(), tt.content))
 
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("POST /popups with a %s image: status = %d, want %d", tt.name, rec.Code, http.StatusBadRequest)
@@ -229,20 +249,24 @@ func TestPagesRejectImagesOverTheLimits(t *testing.T) {
 			if !strings.Contains(rec.Body.String(), tt.wantMessage) {
 				t.Errorf("POST /popups with a %s image: body does not contain %q:\n%s", tt.name, tt.wantMessage, rec.Body)
 			}
+			sum := sha256.Sum256(tt.content)
+			if _, err := getImage(t.Context(), pool, hex.EncodeToString(sum[:])); !errors.Is(err, errNotFound) {
+				t.Errorf("POST /popups with a %s image: getting the image: error = %v, want errNotFound", tt.name, err)
+			}
 		})
 	}
-	var n int
-	if err := pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM popups) + (SELECT count(*) FROM images)").Scan(&n); err != nil {
-		t.Fatalf("counting popups and images: %v", err)
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
 	}
-	if n != 0 {
-		t.Errorf("POST /popups with images over the limits stored %d popups and images, want 0", n)
+	if len(popups) != 0 {
+		t.Errorf("POST /popups with images over the limits registered %d popups, want 0", len(popups))
 	}
 }
 
 func TestPagesStopReadingFormsOverTheLimit(t *testing.T) {
 	t.Parallel()
-	mux := newMux(pgtest.NewPool(t))
+	pages := NewPages(pgtest.NewPool(t), jst)
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	file, err := w.CreateFormFile("image", "large.png")
@@ -260,7 +284,7 @@ func TestPagesStopReadingFormsOverTheLimit(t *testing.T) {
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	const wantMaxRead = 2 << 20
 
-	mux.ServeHTTP(httptest.NewRecorder(), req)
+	pages.Create(httptest.NewRecorder(), req)
 
 	if counter.n > wantMaxRead {
 		t.Errorf("POST /popups with an 8MiB form: read %d bytes, want at most %d", counter.n, wantMaxRead)
@@ -281,7 +305,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 func TestPagesChangeTheImage(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	mux := newMux(pool)
+	pages := NewPages(pool, jst)
 	oldImage, newImage := encode(t, "png", 960, 540), encode(t, "gif", 960, 540)
 	oldSum, newSum := sha256.Sum256(oldImage), sha256.Sum256(newImage)
 	oldHash, newHash := hex.EncodeToString(oldSum[:]), hex.EncodeToString(newSum[:])
@@ -303,70 +327,64 @@ func TestPagesChangeTheImage(t *testing.T) {
 			if tt.remove {
 				form.Set("remove_image", "on")
 			}
+			req := multipartRequest(t, target, form, tt.image)
+			req.SetPathValue("id", id)
+			rec := httptest.NewRecorder()
 
-			rec := postMultipart(t, mux, target, form, tt.image)
+			pages.Update(rec, req)
 
 			if rec.Code != http.StatusSeeOther {
 				t.Fatalf("POST %s (%s): status = %d, want %d\n%s", target, tt.name, rec.Code, http.StatusSeeOther, rec.Body)
 			}
-			var hash string
-			if err := pool.QueryRow(t.Context(), "SELECT coalesce(encode(image_hash, 'hex'), '') FROM popups WHERE popup_id = $1", id).Scan(&hash); err != nil {
+			got, err := getPopup(t.Context(), pool, id)
+			if err != nil {
 				t.Fatalf("reading the changed popup: %v", err)
 			}
-			if hash != tt.wantHash {
-				t.Errorf("POST %s (%s): image hash = %q, want %q", target, tt.name, hash, tt.wantHash)
+			if got.ImageHash != tt.wantHash {
+				t.Errorf("POST %s (%s): image hash = %q, want %q", target, tt.name, got.ImageHash, tt.wantHash)
 			}
 		})
 	}
 }
 
-func newMux(pool *pgxpool.Pool) *http.ServeMux {
-	pages := NewPages(pool, jst)
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /popups", pages.List)
-	mux.HandleFunc("GET /popups/new", pages.NewForm)
-	mux.HandleFunc("POST /popups", pages.Create)
-	mux.HandleFunc("GET /popups/{id}", pages.Edit)
-	mux.HandleFunc("POST /popups/{id}", pages.Update)
-	return mux
-}
-
-// storedRegisteredAt は、storePopup が保存するポップアップの登録日時である。
-var storedRegisteredAt = time.Date(2026, 12, 14, 12, 0, 0, 0, jst)
-
 // storePopup は、validForm と同じ値のポップアップを、image があればその画像とともに保存し、ID を返す。
 func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte) string {
 	t.Helper()
-	var hash []byte
-	if image != nil {
-		sum := sha256.Sum256(image)
-		hash = sum[:]
-		if _, err := pool.Exec(t.Context(), `INSERT INTO images VALUES ($1, 'image/png', $2, 960, 540) ON CONFLICT DO NOTHING`, hash, image); err != nil {
-			t.Fatalf("storing an image: %v", err)
-		}
+	p := Popup{
+		Headline:    "年末セール開催中",
+		Body:        "全品10%オフ。12月31日まで。",
+		ButtonLabel: "セール会場へ",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 	}
-	var id string
-	err := pool.QueryRow(t.Context(), `
-		INSERT INTO popups VALUES (
-			gen_random_uuid(), '年末セール開催中', '全品10%オフ。12月31日まで。', $1, NULL,
-			'セール会場へ', '/sale', '/items/', 'prefix', '2026-12-20 00:00+09', '2026-12-31 23:59+09', $2)
-		RETURNING popup_id::text`, hash, storedRegisteredAt).Scan(&id)
+	var img *uploadedImage
+	if image != nil {
+		checked, err := checkImage(image)
+		if err != nil {
+			t.Fatalf("checking an image: %v", err)
+		}
+		img = &checked
+		p.ImageHash = hex.EncodeToString(checked.hash[:])
+	}
+	id, err := insertPopup(t.Context(), pool, p, img)
 	if err != nil {
 		t.Fatalf("storing a popup: %v", err)
 	}
 	return id
 }
 
-func post(handler http.Handler, target string, form url.Values) *httptest.ResponseRecorder {
+// formRequest は、form を、ブラウザと同じく application/x-www-form-urlencoded で target に送るリクエストを返す。
+func formRequest(target string, form url.Values) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	return rec
+	return req
 }
 
-// postMultipart は、form と、image があれば画像のファイルを、ブラウザと同じく multipart/form-data で送る。
-func postMultipart(t *testing.T, handler http.Handler, target string, form url.Values, image []byte) *httptest.ResponseRecorder {
+// multipartRequest は、form と、image があれば画像のファイルを、ブラウザと同じく multipart/form-data で target に送るリクエストを返す。
+func multipartRequest(t *testing.T, target string, form url.Values, image []byte) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
@@ -396,7 +414,5 @@ func postMultipart(t *testing.T, handler http.Handler, target string, form url.V
 	}
 	req := httptest.NewRequest(http.MethodPost, target, &body)
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	return rec
+	return req
 }

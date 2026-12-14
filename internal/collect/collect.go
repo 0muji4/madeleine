@@ -3,6 +3,7 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -16,6 +17,10 @@ import (
 // Path は、配信サーバーがイベントを受けるパスである。
 // Web サイトのロードバランサーは、Web サイトと同じオリジンのこのパスへのリクエストを配信サーバーに転送する。
 const Path = "/madeleine/v1/events"
+
+// maxBodySize は、受け付けるリクエストボディの大きさの上限である。
+// SDK は keepalive の上限により 64KiB 以下のリクエストボディしか送らない。
+const maxBodySize = 64 << 10
 
 // maxAge は、SDK が再送をやめる 10 分に、時計の補正の誤差の 1 分を足した値である。
 // これより古いイベントは、record が重複を見逃しうるので記録しない。
@@ -54,7 +59,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodySize))
+	if errors.As(err, new(*http.MaxBytesError)) {
+		http.Error(w, "the request body is too large", http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil {
 		http.Error(w, "reading the request body failed", http.StatusBadRequest)
 		return

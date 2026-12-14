@@ -32,20 +32,15 @@ const (
 
 // LimitPerVisitor は、Cookie のビジター ID ごとに 1 分間のリクエストを数え、上限を超えたリクエストに 429 を返す。
 func LimitPerVisitor(next http.Handler) http.Handler {
-	return newVisitorLimiter(next, time.Now)
+	return &visitorLimiter{next: next, counts: map[string]int{}}
 }
 
 type visitorLimiter struct {
 	next http.Handler
-	now  func() time.Time
 
 	mu     sync.Mutex
 	minute time.Time
 	counts map[string]int
-}
-
-func newVisitorLimiter(next http.Handler, now func() time.Time) *visitorLimiter {
-	return &visitorLimiter{next: next, now: now, counts: map[string]int{}}
 }
 
 func (l *visitorLimiter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +61,7 @@ func (l *visitorLimiter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (l *visitorLimiter) count(visitorID string) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
+	now := time.Now()
 	if minute := now.Truncate(time.Minute); !minute.Equal(l.minute) {
 		l.minute = minute
 		clear(l.counts)

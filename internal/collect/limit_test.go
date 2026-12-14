@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -52,69 +53,73 @@ func TestLimitConcurrency(t *testing.T) {
 }
 
 func TestLimitPerVisitorRejectsRequestsOver120PerMinute(t *testing.T) {
-	now := time.Date(2026, 12, 13, 10, 0, 30, 0, time.UTC)
-	limiter := newVisitorLimiter(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}), func() time.Time { return now })
-	req := httptest.NewRequest(http.MethodPost, Path, nil)
-	req.AddCookie(&http.Cookie{Name: visitorCookie, Value: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"})
-	for i := range 120 {
+	synctest.Test(t, func(t *testing.T) {
+		limiter := LimitPerVisitor(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		req := httptest.NewRequest(http.MethodPost, Path, nil)
+		req.AddCookie(&http.Cookie{Name: visitorCookie, Value: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"})
+		// synctest.Test の中の時計は 0 時 0 分 0 秒から始まり、time.Sleep で進む。
+		time.Sleep(30 * time.Second)
+		for i := range 120 {
+			rec := httptest.NewRecorder()
+			limiter.ServeHTTP(rec, req)
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("request %d: status = %d, want %d", i+1, rec.Code, http.StatusNoContent)
+			}
+		}
+
 		rec := httptest.NewRecorder()
 		limiter.ServeHTTP(rec, req)
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("request %d: status = %d, want %d", i+1, rec.Code, http.StatusNoContent)
+		if rec.Code != http.StatusTooManyRequests {
+			t.Errorf("request 121: status = %d, want %d", rec.Code, http.StatusTooManyRequests)
 		}
-	}
+		if got := rec.Header().Get("Retry-After"); got != "30" {
+			t.Errorf("request 121: Retry-After = %q, want %q", got, "30")
+		}
 
-	rec := httptest.NewRecorder()
-	limiter.ServeHTTP(rec, req)
-	if rec.Code != http.StatusTooManyRequests {
-		t.Errorf("request 121: status = %d, want %d", rec.Code, http.StatusTooManyRequests)
-	}
-	if got := rec.Header().Get("Retry-After"); got != "30" {
-		t.Errorf("request 121: Retry-After = %q, want %q", got, "30")
-	}
-
-	now = time.Date(2026, 12, 13, 10, 1, 0, 0, time.UTC)
-	rec = httptest.NewRecorder()
-	limiter.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNoContent {
-		t.Errorf("request in the next minute: status = %d, want %d", rec.Code, http.StatusNoContent)
-	}
+		time.Sleep(30 * time.Second)
+		rec = httptest.NewRecorder()
+		limiter.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Errorf("request in the next minute: status = %d, want %d", rec.Code, http.StatusNoContent)
+		}
+	})
 }
 
 func TestLimitPerVisitorRejectsNewVisitorsAfter100000(t *testing.T) {
-	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
-	limiter := newVisitorLimiter(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}), func() time.Time { return now })
-	serve := func(visitorID string) int {
-		req := httptest.NewRequest(http.MethodPost, Path, nil)
-		req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitorID})
-		rec := httptest.NewRecorder()
-		limiter.ServeHTTP(rec, req)
-		return rec.Code
-	}
-	first := rand.Text()
-	if code := serve(first); code != http.StatusNoContent {
-		t.Fatalf("the first visitor: status = %d, want %d", code, http.StatusNoContent)
-	}
-	for range 99_999 {
-		if code := serve(rand.Text()); code != http.StatusNoContent {
-			t.Fatalf("status = %d, want %d", code, http.StatusNoContent)
+	synctest.Test(t, func(t *testing.T) {
+		limiter := LimitPerVisitor(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		serve := func(visitorID string) int {
+			req := httptest.NewRequest(http.MethodPost, Path, nil)
+			req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitorID})
+			rec := httptest.NewRecorder()
+			limiter.ServeHTTP(rec, req)
+			return rec.Code
 		}
-	}
+		first := rand.Text()
+		if code := serve(first); code != http.StatusNoContent {
+			t.Fatalf("the first visitor: status = %d, want %d", code, http.StatusNoContent)
+		}
+		for range 99_999 {
+			if code := serve(rand.Text()); code != http.StatusNoContent {
+				t.Fatalf("status = %d, want %d", code, http.StatusNoContent)
+			}
+		}
 
-	if code := serve(rand.Text()); code != http.StatusTooManyRequests {
-		t.Errorf("a new visitor after 100000 visitors: status = %d, want %d", code, http.StatusTooManyRequests)
-	}
-	if code := serve(first); code != http.StatusNoContent {
-		t.Errorf("a counted visitor after 100000 visitors: status = %d, want %d", code, http.StatusNoContent)
-	}
-	now = now.Add(time.Minute)
-	if code := serve(rand.Text()); code != http.StatusNoContent {
-		t.Errorf("a new visitor in the next minute: status = %d, want %d", code, http.StatusNoContent)
-	}
+		if code := serve(rand.Text()); code != http.StatusTooManyRequests {
+			t.Errorf("a new visitor after 100000 visitors: status = %d, want %d", code, http.StatusTooManyRequests)
+		}
+		if code := serve(first); code != http.StatusNoContent {
+			t.Errorf("a counted visitor after 100000 visitors: status = %d, want %d", code, http.StatusNoContent)
+		}
+		time.Sleep(time.Minute)
+		if code := serve(rand.Text()); code != http.StatusNoContent {
+			t.Errorf("a new visitor in the next minute: status = %d, want %d", code, http.StatusNoContent)
+		}
+	})
 }
 
 func TestLimitPerVisitorPassesRequestsWithoutVisitorID(t *testing.T) {

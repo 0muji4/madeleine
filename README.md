@@ -40,6 +40,8 @@ go test ./...
 
 配信サーバーは、運用者向けのページを `OPERATOR_ADDR`（既定は `127.0.0.1:8081`）で提供する。運用者向けのページには、記録したイベントを参照するページ（`/visitors`）と、担当者がポップアップを登録するページ（`/popups`）がある。参照のページで指定する日付と、ポップアップの配信期間の日時は、`TZ`（例：`TZ=Asia/Tokyo`）のタイムゾーンで扱う。これらのページには認証がないので、配信サーバーはループバックアドレスでだけ提供し、別のオリジンから送られたフォームを受け付けない。サーバーで動かすときは、SSH などのポートフォワーディングでこのポートを手元に転送して開く。
 
+ポップアップの画像は、アップロードする代わりに、メディアの配信先にある画像の `https` で始まる URL でも指定できる。URL で指定した画像を使う Web サイトが Content Security Policy で画像の読み込み元を制限しているときは、`img-src` にメディアの配信先のドメインを加える。アップロードした画像は、Web サイトと同じオリジンの `/madeleine/images/` から読み込まれるので、`img-src` に `'self'` があればよい。
+
 ```sh
 docker compose up -d
 DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine WEBSITE_ORIGIN=http://localhost:5173 go run ./cmd/madeleine-server

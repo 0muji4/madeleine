@@ -70,6 +70,7 @@ var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse
 <p><label>本文 <textarea name="body">{{.Popup.Body}}</textarea></label>
 <p><label>画像 <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"></label>
 JPEG、PNG、WebP、GIF のどれかで、幅 960 ピクセル以下、200KB 以下の画像
+<p><label>または、画像の URL <input type="url" name="image_url" value="{{.Popup.ImageURL}}" placeholder="https://"></label>
 {{with .Popup.ImageHash}}<p><img src="/madeleine/images/{{.}}" alt="登録した画像" width="240"><br>
 新しい画像を選ぶと置き換える。<label><input type="checkbox" name="remove_image"> 画像を外す</label>
 {{end}}<p><label>ボタンの文言 <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
@@ -151,7 +152,7 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	popup.ID = current.ID
 	// ブラウザはファイルの入力欄に登録した画像を入れられないので、担当者が画像を指定し直さなければ、登録した画像を残す。
-	if img == nil && r.PostFormValue("remove_image") == "" {
+	if img == nil && popup.ImageURL == "" && r.PostFormValue("remove_image") == "" {
 		popup.ImageHash = current.ImageHash
 	}
 	err = updatePopup(r.Context(), p.pool, popup, img)
@@ -210,6 +211,9 @@ func (p *Pages) readForm(w http.ResponseWriter, r *http.Request) (Popup, *upload
 	if r.MultipartForm == nil || len(r.MultipartForm.File["image"]) == 0 {
 		return popup, nil, nil
 	}
+	if popup.ImageURL != "" {
+		return Popup{}, nil, &formError{field: "image", message: "画像は、ファイルか URL のどちらか一方で指定してください。"}
+	}
 	content, err := readFile(r.MultipartForm.File["image"][0])
 	if err != nil {
 		return Popup{}, nil, &formError{field: "image", message: "画像を読めませんでした。もう一度選んでください。"}
@@ -244,6 +248,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 		Headline:    form.Get("headline"),
 		Body:        form.Get("body"),
 		ImageHash:   current.ImageHash,
+		ImageURL:    form.Get("image_url"),
 		ButtonLabel: form.Get("button_label"),
 		ButtonURL:   form.Get("button_url"),
 		Path:        form.Get("path"),

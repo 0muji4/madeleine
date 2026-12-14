@@ -20,15 +20,15 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		}
 		return tx.QueryRow(ctx, `
 			INSERT INTO popups (
-				popup_id, headline, body, image_hash, button_label, button_url,
+				popup_id, headline, body, image_hash, image_url, button_label, button_url,
 				path, path_match, starts_at, ends_at, registered_at
 			)
 			VALUES (
-				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), $4, $5,
-				$6, $7, $8, $9, now()
+				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
+				$7, $8, $9, $10, now()
 			)
 			RETURNING popup_id::text`,
-			p.Headline, p.Body, p.ImageHash, p.ButtonLabel, p.ButtonURL,
+			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
 			p.Path, p.PathMatch, p.StartsAt, p.EndsAt).Scan(&id)
 	})
 	return id, err
@@ -43,10 +43,10 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE popups
-			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'),
-				button_label = $5, button_url = $6, path = $7, path_match = $8, starts_at = $9, ends_at = $10
+			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
+				button_label = $6, button_url = $7, path = $8, path_match = $9, starts_at = $10, ends_at = $11
 			WHERE popup_id = $1`,
-			p.ID, p.Headline, p.Body, p.ImageHash,
+			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt)
 		if err != nil {
 			return err
@@ -76,7 +76,7 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 	rows, err := pool.Query(ctx, `
 		SELECT
 			popup_id::text AS popup_id, headline, body,
-			coalesce(encode(image_hash, 'hex'), '') AS image_hash,
+			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
 			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
 		FROM popups
 		WHERE popup_id = $1`, id)
@@ -95,7 +95,7 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT
 			popup_id::text AS popup_id, headline, body,
-			coalesce(encode(image_hash, 'hex'), '') AS image_hash,
+			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
 			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
 		FROM popups
 		ORDER BY registered_at DESC, popup_id`)

@@ -200,6 +200,7 @@ func TestHandlerStopsReadingLargeBodies(t *testing.T) {
 }
 
 // countingReader は、remaining バイトの 0 を返し、読まれたバイト数を数える。
+// ハンドラーがリクエストボディをどこまで読んだかを、テストで確かめるために使う。
 type countingReader struct {
 	remaining, read int
 }

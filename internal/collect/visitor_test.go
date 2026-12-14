@@ -27,7 +27,7 @@ func TestSetVisitorIDIssuesNewID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, Path, nil)
+			req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
 			req.Header["Cookie"] = tt.cookie
 			rec := httptest.NewRecorder()
 
@@ -46,7 +46,7 @@ func TestSetVisitorIDIssuesNewID(t *testing.T) {
 
 func TestSetVisitorIDKeepsExistingID(t *testing.T) {
 	const existing = "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"
-	req := httptest.NewRequest(http.MethodPost, Path, nil)
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
 	req.AddCookie(&http.Cookie{Name: visitorCookie, Value: existing})
 	rec := httptest.NewRecorder()
 

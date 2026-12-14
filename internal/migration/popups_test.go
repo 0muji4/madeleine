@@ -14,7 +14,7 @@ func TestPopupConstraints(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	hash := []byte(strings.Repeat("h", 32))
 	if _, err := pool.Exec(t.Context(), `INSERT INTO images VALUES ($1, 'image/png', '\x89504e47', 960, 540)`, hash); err != nil {
-		t.Fatal(err)
+		t.Fatalf("storing an image: %v", err)
 	}
 
 	tests := []struct {
@@ -23,22 +23,22 @@ func TestPopupConstraints(t *testing.T) {
 		args    []any
 		wantErr bool
 	}{
-		{name: "image hash", set: "image_hash = $1", args: []any{hash}, wantErr: false},
-		{name: "image URL", set: "image_url = 'https://cdn.example.com/sale.png'", wantErr: false},
-		{name: "image hash and URL", set: "image_hash = $1, image_url = 'https://cdn.example.com/sale.png'", args: []any{hash}, wantErr: true},
-		{name: "empty headline", set: "headline = ''", wantErr: true},
-		{name: "empty button label", set: "button_label = ''", wantErr: true},
-		{name: "empty button URL", set: "button_url = ''", wantErr: true},
-		{name: "empty body", set: "body = ''", wantErr: false},
-		{name: "path without leading slash", set: "path = 'items/'", wantErr: true},
-		{name: "unknown path match", set: "path_match = 'suffix'", wantErr: true},
-		{name: "period ending at its start", set: "ends_at = starts_at", wantErr: true},
+		{name: "image_hash", set: "image_hash = $1", args: []any{hash}, wantErr: false},
+		{name: "image_url", set: "image_url = 'https://cdn.example.com/sale.png'", wantErr: false},
+		{name: "image_hash_and_url", set: "image_hash = $1, image_url = 'https://cdn.example.com/sale.png'", args: []any{hash}, wantErr: true},
+		{name: "empty_headline", set: "headline = ''", wantErr: true},
+		{name: "empty_button_label", set: "button_label = ''", wantErr: true},
+		{name: "empty_button_url", set: "button_url = ''", wantErr: true},
+		{name: "empty_body", set: "body = ''", wantErr: false},
+		{name: "relative_path", set: "path = 'items/'", wantErr: true},
+		{name: "unknown_path_match", set: "path_match = 'suffix'", wantErr: true},
+		{name: "empty_period", set: "ends_at = starts_at", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tx, err := pool.Begin(t.Context())
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("beginning a transaction: %v", err)
 			}
 			defer tx.Rollback(t.Context())
 			if _, err := tx.Exec(t.Context(), `
@@ -46,13 +46,13 @@ func TestPopupConstraints(t *testing.T) {
 					'4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', '年末セール開催中', '全品10%オフ。', NULL, NULL,
 					'セール会場へ', '/sale', '/items/', 'prefix',
 					'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09')`); err != nil {
-				t.Fatal(err)
+				t.Fatalf("storing a popup: %v", err)
 			}
 
 			_, err = tx.Exec(t.Context(), "UPDATE popups SET "+tt.set, tt.args...)
 
 			if (err != nil) != tt.wantErr {
-				t.Errorf("UPDATE popups SET %s: err = %v, wantErr %v", tt.set, err, tt.wantErr)
+				t.Errorf("UPDATE popups SET %s: error = %v, wantErr %v", tt.set, err, tt.wantErr)
 			}
 		})
 	}

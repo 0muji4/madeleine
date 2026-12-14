@@ -41,21 +41,17 @@ type visitorsData struct {
 	PageSize   int
 }
 
-type visitorsHandler struct {
-	pool     *pgxpool.Pool
-	location *time.Location
-}
-
-func (h *visitorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// Visitors は、指定した期間にイベントを発生させたビジターの一覧を示す。
+func (p *Pages) Visitors(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	data := visitorsData{From: q.Get("from"), To: q.Get("to"), PageSize: pageSize}
 	if data.From != "" || data.To != "" {
-		start, err := time.ParseInLocation(time.DateOnly, data.From, h.location)
+		start, err := time.ParseInLocation(time.DateOnly, data.From, p.location)
 		if err != nil {
 			http.Error(w, "from is not a date", http.StatusBadRequest)
 			return
 		}
-		last, err := time.ParseInLocation(time.DateOnly, data.To, h.location)
+		last, err := time.ParseInLocation(time.DateOnly, data.To, p.location)
 		if err != nil {
 			http.Error(w, "to is not a date", http.StatusBadRequest)
 			return
@@ -64,7 +60,7 @@ func (h *visitorsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "to is before from", http.StatusBadRequest)
 			return
 		}
-		ids, more, err := listVisitors(r.Context(), h.pool, start, last.AddDate(0, 0, 1), q.Get("after"))
+		ids, more, err := listVisitors(r.Context(), p.pool, start, last.AddDate(0, 0, 1), q.Get("after"))
 		if err != nil {
 			log.Printf("reference: listing visitors: %v", err)
 			http.Error(w, "listing visitors failed", http.StatusInternalServerError)

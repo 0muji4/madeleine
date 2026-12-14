@@ -20,7 +20,7 @@ func TestVisitorsHandlerRejectsInvalidPeriods(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 
-			(&visitorsHandler{location: time.UTC}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/visitors?"+tt.query, nil))
+			(&Pages{location: time.UTC}).Visitors(rec, httptest.NewRequest(http.MethodGet, "/visitors?"+tt.query, nil))
 
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)

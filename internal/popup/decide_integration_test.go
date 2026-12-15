@@ -28,13 +28,14 @@ func TestDecideFollowsTheExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:    "年末セール開催中",
-		ButtonLabel: "セール会場へ",
-		ButtonURL:   "/sale",
-		Path:        "/items/",
-		PathMatch:   "prefix",
-		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Headline:      "年末セール開催中",
+		ButtonLabel:   "セール会場へ",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
 	})
 	decider := NewDecider(pool)
 
@@ -70,22 +71,24 @@ func TestDecideMatchesPaths(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	items := registerPopup(t, pool, Popup{
-		Headline:    "年末セール開催中",
-		ButtonLabel: "セール会場へ",
-		ButtonURL:   "/sale",
-		Path:        "/items/",
-		PathMatch:   "prefix",
-		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Headline:      "年末セール開催中",
+		ButtonLabel:   "セール会場へ",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
 	})
 	cart := registerPopup(t, pool, Popup{
-		Headline:    "送料無料まであと少し",
-		ButtonLabel: "商品を探す",
-		ButtonURL:   "/items/",
-		Path:        "/cart",
-		PathMatch:   "exact",
-		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Headline:      "送料無料まであと少し",
+		ButtonLabel:   "商品を探す",
+		ButtonURL:     "/items/",
+		Path:          "/cart",
+		PathMatch:     "exact",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
@@ -119,13 +122,14 @@ func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	register := func(headline string) string {
 		return registerPopup(t, pool, Popup{
-			Headline:    headline,
-			ButtonLabel: "セール会場へ",
-			ButtonURL:   "/sale",
-			Path:        "/items/",
-			PathMatch:   "prefix",
-			StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-			EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+			Headline:      headline,
+			ButtonLabel:   "セール会場へ",
+			ButtonURL:     "/sale",
+			Path:          "/items/",
+			PathMatch:     "prefix",
+			StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+			EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+			BehaviorMatch: "all",
 		})
 	}
 	older := register("年末セール開催中")
@@ -246,13 +250,14 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 			now := time.Now()
 			startsAt := now.Add(-time.Hour).Truncate(time.Minute)
 			id := registerPopup(t, pool, Popup{
-				Headline:    "年末セール開催中",
-				ButtonLabel: "セール会場へ",
-				ButtonURL:   "/sale",
-				Path:        "/items/",
-				PathMatch:   "prefix",
-				StartsAt:    startsAt,
-				EndsAt:      now.Add(time.Hour).Truncate(time.Minute),
+				Headline:      "年末セール開催中",
+				ButtonLabel:   "セール会場へ",
+				ButtonURL:     "/sale",
+				Path:          "/items/",
+				PathMatch:     "prefix",
+				StartsAt:      startsAt,
+				EndsAt:        now.Add(time.Hour).Truncate(time.Minute),
+				BehaviorMatch: "all",
 			})
 			recorder := &record.Recorder{Pool: pool}
 			if err := recorder.CreateEventPartitions(t.Context(), startsAt); err != nil {

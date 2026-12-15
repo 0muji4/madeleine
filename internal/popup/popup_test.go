@@ -10,40 +10,60 @@ import (
 
 var jst = time.FixedZone("JST", 9*60*60)
 
-// validForm は、どの検査も通るフォームを返す。
+// validForm は、どの検査も通るフォームを、ブラウザが送るとおりに返す。
+// 行動の条件の 5 行は空で、選択欄は先頭の選択肢の値を送る。
 func validForm() url.Values {
 	return url.Values{
-		"headline":     {"年末セール開催中"},
-		"body":         {"全品10%オフ。12月31日まで。"},
-		"button_label": {"セール会場へ"},
-		"button_url":   {"/sale"},
-		"path":         {"/items/"},
-		"path_match":   {"prefix"},
-		"starts_at":    {"2026-12-20T00:00"},
-		"ends_at":      {"2026-12-31T23:59"},
+		"headline":             {"年末セール開催中"},
+		"body":                 {"全品10%オフ。12月31日まで。"},
+		"image_url":            {""},
+		"button_label":         {"セール会場へ"},
+		"button_url":           {"/sale"},
+		"path":                 {"/items/"},
+		"path_match":           {"prefix"},
+		"starts_at":            {"2026-12-20T00:00"},
+		"ends_at":              {"2026-12-31T23:59"},
+		"behavior_match":       {"all"},
+		"condition_event_name": {"", "", "", "", ""},
+		"condition_path":       {"", "", "", "", ""},
+		"condition_path_match": {"exact", "exact", "exact", "exact", "exact"},
+		"condition_times":      {"", "", "", "", ""},
+		"condition_comparison": {"at_least", "at_least", "at_least", "at_least", "at_least"},
 	}
 }
 
 func TestParseForm(t *testing.T) {
 	form := url.Values{
-		"headline":     {"年末セール開催中"},
-		"body":         {"全品10%オフ。12月31日まで。"},
-		"button_label": {"セール会場へ"},
-		"button_url":   {"/sale"},
-		"path":         {"/items/"},
-		"path_match":   {"prefix"},
-		"starts_at":    {"2026-12-20T00:00"},
-		"ends_at":      {"2026-12-31T23:59"},
+		"headline":             {"年末セール開催中"},
+		"body":                 {"全品10%オフ。12月31日まで。"},
+		"image_url":            {""},
+		"button_label":         {"セール会場へ"},
+		"button_url":           {"/sale"},
+		"path":                 {"/items/"},
+		"path_match":           {"prefix"},
+		"starts_at":            {"2026-12-20T00:00"},
+		"ends_at":              {"2026-12-31T23:59"},
+		"behavior_match":       {"all"},
+		"condition_event_name": {"", "", " add_to_cart ", "", ""},
+		"condition_path":       {" /items/ ", "", "", "", ""},
+		"condition_path_match": {"prefix", "exact", "exact", "exact", "exact"},
+		"condition_times":      {"3", "", "1", "", ""},
+		"condition_comparison": {"at_least", "at_least", "less_than", "at_least", "at_least"},
 	}
 	want := Popup{
-		Headline:    "年末セール開催中",
-		Body:        "全品10%オフ。12月31日まで。",
-		ButtonLabel: "セール会場へ",
-		ButtonURL:   "/sale",
-		Path:        "/items/",
-		PathMatch:   "prefix",
-		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Headline:      "年末セール開催中",
+		Body:          "全品10%オフ。12月31日まで。",
+		ButtonLabel:   "セール会場へ",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
+			{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+		},
 	}
 
 	got, err := parseForm(form, jst)
@@ -91,6 +111,8 @@ func TestParseFormChecksValues(t *testing.T) {
 		{field: "starts_at", value: "2026-12-20", wantErr: true},
 		{field: "ends_at", value: "2026-12-20T00:01", wantErr: false},
 		{field: "ends_at", value: "2026-12-20T00:00", wantErr: true},
+		{field: "behavior_match", value: "any", wantErr: false},
+		{field: "behavior_match", value: "", wantErr: true},
 	}
 	for _, tt := range tests {
 		form := validForm()
@@ -100,6 +122,39 @@ func TestParseFormChecksValues(t *testing.T) {
 
 		if (err != nil) != tt.wantErr {
 			t.Errorf("parseForm(form with %s=%q) error = %v, wantErr %v", tt.field, tt.value, err, tt.wantErr)
+		}
+	}
+}
+
+func TestParseFormChecksBehaviorConditions(t *testing.T) {
+	tests := []struct {
+		name    string
+		row     map[string]string
+		wantErr bool
+	}{
+		{name: "custom_event", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "less_than"}},
+		{name: "page_view", row: map[string]string{"path": "/items/", "path_match": "prefix", "times": "3", "comparison": "at_least"}},
+		{name: "largest_times", row: map[string]string{"event_name": "add_to_cart", "times": "2147483647", "comparison": "at_least"}},
+		{name: "event_name_and_path", row: map[string]string{"event_name": "add_to_cart", "path": "/items/", "path_match": "prefix", "times": "1", "comparison": "at_least"}, wantErr: true},
+		{name: "times_only", row: map[string]string{"times": "1", "comparison": "at_least"}, wantErr: true},
+		{name: "relative_path", row: map[string]string{"path": "items/", "path_match": "prefix", "times": "1", "comparison": "at_least"}, wantErr: true},
+		{name: "unknown_path_match", row: map[string]string{"path": "/items/", "path_match": "suffix", "times": "1", "comparison": "at_least"}, wantErr: true},
+		{name: "zero_times", row: map[string]string{"event_name": "add_to_cart", "times": "0", "comparison": "at_least"}, wantErr: true},
+		{name: "empty_times", row: map[string]string{"event_name": "add_to_cart", "comparison": "at_least"}, wantErr: true},
+		{name: "fractional_times", row: map[string]string{"event_name": "add_to_cart", "times": "1.5", "comparison": "at_least"}, wantErr: true},
+		{name: "times_over_32_bits", row: map[string]string{"event_name": "add_to_cart", "times": "2147483648", "comparison": "at_least"}, wantErr: true},
+		{name: "unknown_comparison", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "equal"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		form := validForm()
+		for name, value := range tt.row {
+			form["condition_"+name][0] = value
+		}
+
+		_, err := parseForm(form, jst)
+
+		if (err != nil) != tt.wantErr {
+			t.Errorf("parseForm(form with the %s condition) error = %v, wantErr %v", tt.name, err, tt.wantErr)
 		}
 	}
 }

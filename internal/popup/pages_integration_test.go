@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/net/html"
 
 	"github.com/0muji4/madeleine/internal/pgtest"
 )
@@ -26,16 +27,7 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
-	form := url.Values{
-		"headline":     {"年末セール開催中"},
-		"body":         {"全品10%オフ。12月31日まで。"},
-		"button_label": {"セール会場へ"},
-		"button_url":   {"/sale"},
-		"path":         {"/items/"},
-		"path_match":   {"prefix"},
-		"starts_at":    {"2026-12-20T00:00"},
-		"ends_at":      {"2026-12-31T23:59"},
-	}
+	form := validForm()
 	wantStartsAt := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
 	wantEndsAt := time.Date(2026, 12, 31, 23, 59, 0, 0, jst)
 	wantListed := []string{"年末セール開催中", "/items/（前方一致）", "2026-12-20 00:00 〜 2026-12-31 23:59"}
@@ -65,6 +57,134 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("GET /popups: body does not contain %q:\n%s", want, rec.Body)
 		}
+	}
+}
+
+func TestPagesShowRegisteredBehaviorConditions(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	want := validForm()
+	want["condition_path"][0] = "/items/"
+	want["condition_path_match"][0] = "prefix"
+	want["condition_times"][0] = "3"
+	want["condition_event_name"][1] = "add_to_cart"
+	want["condition_times"][1] = "1"
+	want["condition_comparison"][1] = "less_than"
+	popup, err := parseForm(want, jst)
+	if err != nil {
+		t.Fatalf("parsing the form of table 1: %v", err)
+	}
+	id := registerPopup(t, pool, popup)
+	req := httptest.NewRequest(http.MethodGet, "/popups/"+id, nil)
+	req.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+
+	pages.Edit(rec, req)
+
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
+	}
+}
+
+func TestPagesChangeBehaviorConditions(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	registered := validForm()
+	registered["condition_event_name"][0] = "add_to_cart"
+	registered["condition_times"][0] = "1"
+	registered["condition_event_name"][1] = "view_item"
+	registered["condition_times"][1] = "3"
+	popup, err := parseForm(registered, jst)
+	if err != nil {
+		t.Fatalf("parsing the registered form: %v", err)
+	}
+	id := registerPopup(t, pool, popup)
+	target := "/popups/" + id
+	want := validForm()
+	want.Set("behavior_match", "any")
+	want["condition_path"][0] = "/cart"
+	want["condition_times"][0] = "1"
+	update := formRequest(target, want)
+	update.SetPathValue("id", id)
+	edit := httptest.NewRequest(http.MethodGet, target, nil)
+	edit.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+
+	pages.Update(httptest.NewRecorder(), update)
+	pages.Edit(rec, edit)
+
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
+	}
+}
+
+func TestPagesListBehaviorConditions(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	table1, err := parseForm(validForm(), jst)
+	if err != nil {
+		t.Fatalf("parsing a valid form: %v", err)
+	}
+	table1.BehaviorConditions = []BehaviorCondition{
+		{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
+		{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+	}
+	cart := table1
+	cart.BehaviorMatch = "any"
+	cart.BehaviorConditions = []BehaviorCondition{{Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "at_least"}}
+	registerPopup(t, pool, table1)
+	registerPopup(t, pool, cart)
+	want := []string{
+		"すべてに一致",
+		"パスが /items/ で始まるページのページビューが 3 回以上",
+		"add_to_cart が 1 回未満",
+		"いずれかに一致",
+		"パスが /cart のページのページビューが 1 回以上",
+	}
+	rec := httptest.NewRecorder()
+
+	pages.List(rec, httptest.NewRequest(http.MethodGet, "/popups", nil))
+
+	for _, w := range want {
+		if !strings.Contains(rec.Body.String(), w) {
+			t.Errorf("GET /popups: body does not contain %q:\n%s", w, rec.Body)
+		}
+	}
+}
+
+func TestPagesRejectZeroTimes(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	form := validForm()
+	form["condition_event_name"][0] = "add_to_cart"
+	form["condition_times"][0] = "0"
+	form["condition_comparison"][0] = "less_than"
+	wantBody := []string{
+		"行動の条件の回数には、1 以上の整数を入力してください。",
+		`name="condition_event_name" value="add_to_cart"`,
+	}
+	rec := httptest.NewRecorder()
+
+	pages.Create(rec, formRequest("/popups", form))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST /popups with times 0: status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	for _, want := range wantBody {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("POST /popups with times 0: body does not contain %q:\n%s", want, rec.Body)
+		}
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	if len(popups) != 0 {
+		t.Errorf("POST /popups with times 0 registered %d popups, want 0", len(popups))
 	}
 }
 
@@ -441,15 +561,16 @@ func TestPagesRejectAnImageFileWithAURL(t *testing.T) {
 func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string) string {
 	t.Helper()
 	p := Popup{
-		Headline:    "年末セール開催中",
-		Body:        "全品10%オフ。12月31日まで。",
-		ImageURL:    imageURL,
-		ButtonLabel: "セール会場へ",
-		ButtonURL:   "/sale",
-		Path:        "/items/",
-		PathMatch:   "prefix",
-		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Headline:      "年末セール開催中",
+		Body:          "全品10%オフ。12月31日まで。",
+		ImageURL:      imageURL,
+		ButtonLabel:   "セール会場へ",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
 	}
 	var img *uploadedImage
 	if image != nil {
@@ -465,6 +586,65 @@ func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string)
 		t.Fatalf("storing a popup: %v", err)
 	}
 	return id
+}
+
+// submittedValues は、ブラウザが body のフォームを何も変えずに送るときの値を返す。ファイルの入力欄の値は含めない。
+func submittedValues(t *testing.T, body io.Reader) url.Values {
+	t.Helper()
+	doc, err := html.Parse(body)
+	if err != nil {
+		t.Fatalf("parsing the page: %v", err)
+	}
+	values := url.Values{}
+	for n := range doc.Descendants() {
+		name, ok := attribute(n, "name")
+		if !ok {
+			continue
+		}
+		switch n.Data {
+		case "input":
+			if kind, _ := attribute(n, "type"); kind == "file" {
+				continue
+			}
+			value, _ := attribute(n, "value")
+			values.Add(name, value)
+		case "textarea":
+			var text string
+			if n.FirstChild != nil {
+				text = n.FirstChild.Data
+			}
+			values.Add(name, text)
+		case "select":
+			values.Add(name, selectedOption(n))
+		}
+	}
+	return values
+}
+
+// selectedOption は、選択欄 n が送る値を返す。選択済みの選択肢がなければ、ブラウザは先頭の選択肢の値を送る。
+func selectedOption(n *html.Node) string {
+	var values []string
+	for option := range n.ChildNodes() {
+		value, ok := attribute(option, "value")
+		if !ok {
+			continue
+		}
+		if _, selected := attribute(option, "selected"); selected {
+			return value
+		}
+		values = append(values, value)
+	}
+	return values[0]
+}
+
+// attribute は、要素 n の属性 key の値と、その属性があるかどうかを返す。
+func attribute(n *html.Node, key string) (string, bool) {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return a.Val, true
+		}
+	}
+	return "", false
 }
 
 // formRequest は、form を、ブラウザと同じく application/x-www-form-urlencoded で target に送るリクエストを返す。

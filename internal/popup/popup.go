@@ -3,6 +3,7 @@ package popup
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +26,20 @@ type Popup struct {
 	StartsAt     time.Time `db:"starts_at"`
 	EndsAt       time.Time `db:"ends_at"`
 	RegisteredAt time.Time `db:"registered_at"`
+	// BehaviorMatch は、行動の条件の組み合わせ方で、"all"（すべてに一致）か "any"（いずれかに一致）である。
+	BehaviorMatch      string              `db:"behavior_match"`
+	BehaviorConditions []BehaviorCondition `db:"behavior_conditions"`
+}
+
+// BehaviorCondition は、このセッションで起きたイベントの回数の条件である。
+// ページビューの条件は、EventName の代わりに、Path と PathMatch を持つ。
+type BehaviorCondition struct {
+	EventName string `json:"event_name"`
+	Path      string `json:"path"`
+	PathMatch string `json:"path_match"`
+	Times     int    `json:"times"`
+	// Comparison は、回数との比べ方で、"at_least"（以上）か "less_than"（未満）である。
+	Comparison string `json:"comparison"`
 }
 
 // formError は、担当者が入力した値を受け付けない理由である。
@@ -86,7 +101,64 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		return Popup{}, &formError{field: "ends_at", message: "配信期間の終了日時は、開始日時より後にしてください。"}
 	}
 	p.StartsAt, p.EndsAt = startsAt, endsAt
+	p.BehaviorMatch = form.Get("behavior_match")
+	if p.BehaviorMatch != "all" && p.BehaviorMatch != "any" {
+		return Popup{}, &formError{field: "behavior_match", message: "行動の条件の組み合わせ方を選んでください。"}
+	}
+	p.BehaviorConditions = behaviorConditionsInForm(form)
+	for _, c := range p.BehaviorConditions {
+		if err := checkBehaviorCondition(c); err != nil {
+			return Popup{}, err
+		}
+	}
 	return p, nil
+}
+
+// behaviorConditionsInForm は、フォームの行動の条件の行のうち、空でない行を返す。値は検査しない。
+// ブラウザは、行動の条件の各項目を、行の順に 1 行に 1 つずつ送る。
+func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
+	var conditions []BehaviorCondition
+	for i, eventName := range form["condition_event_name"] {
+		c := BehaviorCondition{
+			EventName:  strings.TrimSpace(eventName),
+			Path:       strings.TrimSpace(form["condition_path"][i]),
+			Comparison: form["condition_comparison"][i],
+		}
+		times := strings.TrimSpace(form["condition_times"][i])
+		if c.EventName == "" && c.Path == "" && times == "" {
+			continue
+		}
+		// ブラウザは、イベント名の行でも一致の仕方の選択欄の値を送るので、パスのある行でだけ読む。
+		if c.Path != "" {
+			c.PathMatch = form["condition_path_match"][i]
+		}
+		// 回数の列は integer なので、32 ビットに収まらない回数は、解釈できない回数と同じく 0 にする。
+		if n, err := strconv.ParseInt(times, 10, 32); err == nil {
+			c.Times = int(n)
+		}
+		conditions = append(conditions, c)
+	}
+	return conditions
+}
+
+// checkBehaviorCondition は、c が登録できる行動の条件でなければ、formError を返す。
+func checkBehaviorCondition(c BehaviorCondition) error {
+	if (c.EventName == "") == (c.Path == "") {
+		return &formError{field: "behavior_conditions", message: "行動の条件には、イベント名とページビューのパスのどちらか一方を入力してください。"}
+	}
+	if c.Path != "" && !isPath(c.Path) {
+		return &formError{field: "behavior_conditions", message: "行動の条件のページビューのパスには、/ で始まるパスを入力してください。"}
+	}
+	if c.Path != "" && c.PathMatch != "exact" && c.PathMatch != "prefix" {
+		return &formError{field: "behavior_conditions", message: "行動の条件のパスの一致の仕方を選んでください。"}
+	}
+	if c.Times < 1 {
+		return &formError{field: "behavior_conditions", message: "行動の条件の回数には、1 以上の整数を入力してください。"}
+	}
+	if c.Comparison != "at_least" && c.Comparison != "less_than" {
+		return &formError{field: "behavior_conditions", message: "行動の条件の回数を「以上」と「未満」のどちらで比べるかを選んでください。"}
+	}
+	return nil
 }
 
 // isHTTPSURL は、s がホストのある https の URL のときに true を返す。

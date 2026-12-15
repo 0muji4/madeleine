@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/pgtest"
@@ -64,6 +65,27 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("GET /popups: body does not contain %q:\n%s", want, rec.Body)
 		}
+	}
+}
+
+func TestListPopupsPutsTheNewestFirst(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	older := storePopup(t, pool, nil, "")
+	newer := storePopup(t, pool, nil, "")
+	want := []string{newer, older}
+
+	popups, err := listPopups(t.Context(), pool)
+
+	if err != nil {
+		t.Fatalf("listPopups() failed: %v", err)
+	}
+	var got []string
+	for _, p := range popups {
+		got = append(got, p.ID)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("listPopups() IDs mismatch (-want +got):\n%s", diff)
 	}
 }
 

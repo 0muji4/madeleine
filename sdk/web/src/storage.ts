@@ -38,3 +38,25 @@ export function saveEvents(events: readonly Event[]): void {
     // sessionStorage を使えないときと容量を超えたときは、イベントをメモリだけに保持する。
   }
 }
+
+const shownPopupsKey = 'madeleine_shown_popups';
+
+/** このタブで表示したポップアップの ID を sessionStorage から読み込む。読み込めなければ空の配列を返す。 */
+export function loadShownPopupIDs(): string[] {
+  try {
+    return JSON.parse(
+      sessionStorage.getItem(shownPopupsKey) ?? '[]',
+    ) as string[];
+  } catch {
+    return [];
+  }
+}
+
+/** このタブで表示したポップアップの ID を sessionStorage に保存する。保存できなくても例外を投げない。 */
+export function saveShownPopupIDs(ids: readonly string[]): void {
+  try {
+    sessionStorage.setItem(shownPopupsKey, JSON.stringify(ids));
+  } catch {
+    // sessionStorage を使えないときは、表示したポップアップの ID をメモリだけに保つ。
+  }
+}

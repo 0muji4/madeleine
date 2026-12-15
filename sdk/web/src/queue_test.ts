@@ -5,7 +5,6 @@ import {createEvent} from './event.js';
 import {
   CollectRequestSchema,
   CollectResponseSchema,
-  type CollectResponse,
 } from './gen/madeleine/v1/collect_pb.js';
 import {EventQueue} from './queue.js';
 import {loadEvents, saveEvents} from './storage.js';
@@ -280,7 +279,7 @@ describe('EventQueue', () => {
 
   it('passes a CollectResponse without decisions to onResponse when the body is empty', async () => {
     fetch.mockResolvedValueOnce(new Response(new Uint8Array(0), {status: 200}));
-    const onResponse = vi.fn<(response: CollectResponse) => void>();
+    const onResponse = vi.fn();
     const queue = new EventQueue(onResponse);
     const want = create(CollectResponseSchema);
 
@@ -307,7 +306,7 @@ describe('EventQueue', () => {
     fetch.mockResolvedValueOnce(
       new Response(toBinary(CollectResponseSchema, want), {status: 200}),
     );
-    const onResponse = vi.fn<(response: CollectResponse) => void>();
+    const onResponse = vi.fn();
     const queue = new EventQueue(onResponse);
 
     queue.add(createEvent('page_view', {}, '/items/123'));
@@ -328,7 +327,7 @@ describe('EventQueue', () => {
     },
   ])('does not call onResponse when $name', async ({respond}) => {
     fetch.mockImplementationOnce(respond);
-    const onResponse = vi.fn<(response: CollectResponse) => void>();
+    const onResponse = vi.fn();
     const queue = new EventQueue(onResponse);
 
     queue.add(createEvent('page_view', {}, '/items/123'));

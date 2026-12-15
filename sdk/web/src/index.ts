@@ -16,13 +16,17 @@ export interface InitOptions {
   queryParams?: string[];
 }
 
-const popups = new PopupScheduler();
+const popups = new PopupScheduler(addEvent);
 const queue = new EventQueue(response => popups.receive(response));
 let queryParams: readonly string[] = [];
 
-/** カスタムイベントを計測する。 */
+/** カスタムイベントを計測する。popup_ で始まる名前は、SDK がポップアップの操作に使うので受け付けない。 */
 export function track(name: string, params: Params = {}): void {
-  queue.add(createEvent(name, params, recordedURL(location, queryParams)));
+  if (name.startsWith('popup_')) {
+    console.warn(`madeleine: the event name ${name} is reserved for popups`);
+    return;
+  }
+  addEvent(name, params);
 }
 
 /**
@@ -55,4 +59,8 @@ function trackPageView(): void {
   );
   popups.pageViewed(event);
   queue.add(event);
+}
+
+function addEvent(name: string, params: Params): void {
+  queue.add(createEvent(name, params, recordedURL(location, queryParams)));
 }

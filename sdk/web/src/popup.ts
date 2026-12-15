@@ -1,8 +1,10 @@
+import type {Params} from './event.js';
 import type {
   CollectResponse,
   Event,
   Popup,
 } from './gen/madeleine/v1/collect_pb.js';
+import {loadShownPopupIDs, saveShownPopupIDs} from './storage.js';
 
 const delayMs = 5000;
 
@@ -71,6 +73,11 @@ dialog::backdrop {
 export class PopupScheduler {
   private pageView: Event | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  // 配信サーバーが popup_impression を記録するより先に、同じタブの次のページに同じポップアップが届くことがあるので、表示した ID をタブで覚える。
+  private readonly shown = new Set(loadShownPopupIDs());
+
+  /** track は、ポップアップの表示、クリック、閉じる操作をイベントとして送る。 */
+  constructor(private readonly track: (name: string, params: Params) => void) {}
 
   /** ユーザーが開いたページのページビューを受け取る。前のページのポップアップは捨てる。 */
   pageViewed(event: Event): void {
@@ -84,10 +91,13 @@ export class PopupScheduler {
    */
   receive(response: CollectResponse): void {
     const pageView = this.pageView;
+    if (pageView === undefined) {
+      return;
+    }
     const popup = response.decisions.find(
-      decision => decision.pageViewEventId === pageView?.eventId,
+      decision => decision.pageViewEventId === pageView.eventId,
     )?.popup;
-    if (pageView === undefined || popup === undefined) {
+    if (popup === undefined || this.shown.has(popup.popupId)) {
       return;
     }
     clearTimeout(this.timer);
@@ -95,14 +105,16 @@ export class PopupScheduler {
       () => {
         // 1 つのページビューにつき 1 回だけ表示するために、表示したページビューを忘れる。
         this.pageView = undefined;
-        showPopup(popup);
+        this.shown.add(popup.popupId);
+        saveShownPopupIDs([...this.shown]);
+        showPopup(popup, name => this.track(name, {popup_id: popup.popupId}));
       },
       Number(pageView.occurredAtMs) + delayMs - Date.now(),
     );
   }
 }
 
-function showPopup(popup: Popup): void {
+function showPopup(popup: Popup, track: (name: string) => void): void {
   const host = document.createElement('madeleine-popup');
   const root = host.attachShadow({mode: 'open'});
   const css = document.createElement('style');
@@ -131,6 +143,7 @@ function showPopup(popup: Popup): void {
   const action = document.createElement('a');
   action.href = popup.buttonUrl;
   action.textContent = popup.buttonLabel;
+  action.addEventListener('click', () => track('popup_click'));
   const close = document.createElement('button');
   close.type = 'button';
   close.autofocus = true;
@@ -140,9 +153,13 @@ function showPopup(popup: Popup): void {
   content.append(action, close);
   dialog.append(content);
   // showModal で開いた dialog は、Escape キーで閉じ、閉じると開く前にフォーカスがあった要素にフォーカスを戻す。
-  dialog.addEventListener('close', () => host.remove());
+  dialog.addEventListener('close', () => {
+    track('popup_close');
+    host.remove();
+  });
 
   root.append(css, dialog);
   document.body.append(host);
   dialog.showModal();
+  track('popup_impression');
 }

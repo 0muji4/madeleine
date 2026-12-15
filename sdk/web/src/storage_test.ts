@@ -1,7 +1,12 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {createEvent} from './event.js';
-import {loadEvents, saveEvents} from './storage.js';
+import {
+  loadEvents,
+  loadShownPopupIDs,
+  saveEvents,
+  saveShownPopupIDs,
+} from './storage.js';
 
 describe('storage', () => {
   afterEach(() => {
@@ -51,7 +56,7 @@ describe('storage', () => {
   it('keeps the saved events when sessionStorage is full', () => {
     const saved = createEvent('page_view', {}, '/items/123');
     saveEvents([saved]);
-    vi.spyOn(sessionStorage, 'setItem').mockImplementation(() => {
+    vi.spyOn(sessionStorage, 'setItem').mockImplementationOnce(() => {
       throw new DOMException(
         'The quota has been exceeded.',
         'QuotaExceededError',
@@ -62,5 +67,33 @@ describe('storage', () => {
       saveEvents([saved, createEvent('page_view', {}, '/items/456')]),
     ).not.toThrow();
     expect(loadEvents()).toEqual([saved]);
+  });
+
+  it('loads the IDs of the popups shown in this tab', () => {
+    const ids = ['0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21'];
+
+    saveShownPopupIDs(ids);
+
+    expect(loadShownPopupIDs()).toEqual(ids);
+  });
+
+  it.each([
+    {name: 'nothing is saved', saved: null},
+    {name: 'the saved value is not JSON', saved: '[{'},
+  ])('loads no popup IDs when $name', ({saved}) => {
+    if (saved !== null) {
+      sessionStorage.setItem('madeleine_shown_popups', saved);
+    }
+
+    expect(loadShownPopupIDs()).toEqual([]);
+  });
+
+  it('loads no popup IDs and saves nothing when sessionStorage is unavailable', () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+
+    expect(loadShownPopupIDs()).toEqual([]);
+    expect(() => saveShownPopupIDs(['0193b6e2'])).not.toThrow();
   });
 });

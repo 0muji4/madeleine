@@ -112,6 +112,39 @@ describe('init', () => {
     expect(document.querySelector('madeleine-popup')).toBeNull();
   });
 
+  it('sends the impression and the click when the button of the popup is pressed', async () => {
+    respondWithPopupOnce();
+    const sdk = await loadSDK();
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(5000);
+    const action = document
+      .querySelector('madeleine-popup')!
+      .shadowRoot!.querySelector('a')!;
+    // テストのページがリンク先に移らないようにする。
+    action.addEventListener('click', event => event.preventDefault());
+
+    action.click();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentEvents()).toEqual([
+      ['page_view /items'],
+      ['popup_impression /items', 'popup_click /items'],
+    ]);
+  });
+
+  it('does not send a custom event whose name starts with popup_', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const sdk = await loadSDK();
+    sdk.init();
+
+    sdk.track('popup_click', {
+      popup_id: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentEvents()).toEqual([['page_view /items']]);
+  });
+
   it('sends a page view with only the allowed query parameters', async () => {
     const sdk = await loadSDK();
 

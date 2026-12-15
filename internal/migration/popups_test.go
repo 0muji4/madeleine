@@ -16,6 +16,13 @@ func TestPopupConstraints(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `INSERT INTO images VALUES ($1, 'image/png', '\x89504e47', 960, 540)`, hash); err != nil {
 		t.Fatalf("storing an image: %v", err)
 	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO popups VALUES (
+			'4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', '年末セール開催中', '全品10%オフ。', NULL, NULL,
+			'セール会場へ', '/sale', '/items/', 'prefix',
+			'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09')`); err != nil {
+		t.Fatalf("storing a popup: %v", err)
+	}
 
 	tests := []struct {
 		name    string
@@ -33,6 +40,8 @@ func TestPopupConstraints(t *testing.T) {
 		{name: "relative_path", set: "path = 'items/'", wantErr: true},
 		{name: "unknown_path_match", set: "path_match = 'suffix'", wantErr: true},
 		{name: "empty_period", set: "ends_at = starts_at", wantErr: true},
+		{name: "any_behavior_match", set: "behavior_match = 'any'", wantErr: false},
+		{name: "unknown_behavior_match", set: "behavior_match = 'none'", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -41,13 +50,6 @@ func TestPopupConstraints(t *testing.T) {
 				t.Fatalf("beginning a transaction: %v", err)
 			}
 			defer tx.Rollback(t.Context())
-			if _, err := tx.Exec(t.Context(), `
-				INSERT INTO popups VALUES (
-					'4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', '年末セール開催中', '全品10%オフ。', NULL, NULL,
-					'セール会場へ', '/sale', '/items/', 'prefix',
-					'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09')`); err != nil {
-				t.Fatalf("storing a popup: %v", err)
-			}
 
 			_, err = tx.Exec(t.Context(), "UPDATE popups SET "+tt.set, tt.args...)
 

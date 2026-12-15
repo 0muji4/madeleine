@@ -1,0 +1,80 @@
+//go:build integration
+
+package migration_test
+
+import (
+	"testing"
+
+	"github.com/0muji4/madeleine/internal/pgtest"
+)
+
+func TestPopupBehaviorConditionConstraints(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO popups VALUES (
+			'4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', '年末セール開催中', '全品10%オフ。', NULL, NULL,
+			'セール会場へ', '/sale', '/items/', 'prefix',
+			'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09')`); err != nil {
+		t.Fatalf("storing a popup: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		values  string
+		wantErr bool
+	}{
+		{name: "custom_event", values: "'add_to_cart', NULL, NULL, 1, 'less_than'", wantErr: false},
+		{name: "page_view", values: "NULL, '/items/', 'prefix', 3, 'at_least'", wantErr: false},
+		{name: "event_name_and_path", values: "'add_to_cart', '/items/', 'prefix', 1, 'at_least'", wantErr: true},
+		{name: "neither_event_name_nor_path", values: "NULL, NULL, NULL, 1, 'at_least'", wantErr: true},
+		{name: "zero_times", values: "'add_to_cart', NULL, NULL, 0, 'at_least'", wantErr: true},
+		{name: "empty_event_name", values: "'', NULL, NULL, 1, 'at_least'", wantErr: true},
+		{name: "path_without_path_match", values: "NULL, '/items/', NULL, 3, 'at_least'", wantErr: true},
+		{name: "relative_path", values: "NULL, 'items/', 'prefix', 3, 'at_least'", wantErr: true},
+		{name: "unknown_path_match", values: "NULL, '/items/', 'suffix', 3, 'at_least'", wantErr: true},
+		{name: "unknown_comparison", values: "'add_to_cart', NULL, NULL, 1, 'equal'", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tx, err := pool.Begin(t.Context())
+			if err != nil {
+				t.Fatalf("beginning a transaction: %v", err)
+			}
+			defer tx.Rollback(t.Context())
+
+			_, err = tx.Exec(t.Context(), "INSERT INTO popup_behavior_conditions VALUES ('4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', 1, "+tt.values+")")
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("INSERT INTO popup_behavior_conditions VALUES (..., %s): error = %v, wantErr %v", tt.values, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestPopupsRegisteredBeforeBehaviorConditionsMatchAll(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// マイグレーションの前の配信サーバーと同じく、behavior_match を指定せずに登録する。
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO popups (popup_id, headline, body, button_label, button_url, path, path_match, starts_at, ends_at, registered_at)
+		VALUES ('4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', '年末セール開催中', '', 'セール会場へ', '/sale', '/items/', 'prefix',
+			'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09')`); err != nil {
+		t.Fatalf("storing a popup: %v", err)
+	}
+	const wantMatch = "all"
+	const wantConditions = 0
+
+	var gotMatch string
+	var gotConditions int
+	err := pool.QueryRow(t.Context(), `
+		SELECT behavior_match, (SELECT count(*) FROM popup_behavior_conditions c WHERE c.popup_id = p.popup_id)
+		FROM popups p`).Scan(&gotMatch, &gotConditions)
+
+	if err != nil {
+		t.Fatalf("reading the popup: %v", err)
+	}
+	if gotMatch != wantMatch || gotConditions != wantConditions {
+		t.Errorf("popup registered without behavior_match = (%q, %d conditions), want (%q, %d conditions)", gotMatch, gotConditions, wantMatch, wantConditions)
+	}
+}

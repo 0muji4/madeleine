@@ -105,6 +105,8 @@ GitHub Actions は PR と main への push のたびにこれらのコマンド�
 5. ポップアップ
    - [PRD: ポップアップの登録](docs/popup/prd-registration.md)、[DD: ポップアップの登録](docs/popup/dd-registration.md)
    - [PRD: ポップアップの表示](docs/popup/prd-display.md)、[DD: ポップアップの表示](docs/popup/dd-display.md)
+6. 配信条件
+   - [PRD: セッション内の配信条件](docs/delivery-conditions/prd-in-session.md)、[DD: セッション内の配信条件](docs/delivery-conditions/dd-in-session.md)
 
 ## Issue、ブランチ、PR、コミットメッセージ
 

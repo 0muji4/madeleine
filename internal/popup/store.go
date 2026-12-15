@@ -3,6 +3,7 @@ package popup
 import (
 	"context"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -138,8 +139,8 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
 }
 
-// popupToShow は、表示するポップアップがなければ errNotFound を返す。
-func popupToShow(ctx context.Context, pool *pgxpool.Pool, visitorID, path string, at time.Time) (Popup, error) {
+// popupsNotShown は、at が配信期間に入り、visitorID のビジターにまだ表示していないポップアップを、登録日時の新しい順に返す。
+func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, error) {
 	// 担当者は配信期間を分の単位で入力するので、終了日時の分の終わりまでを配信期間とする。
 	// LATERAL にすると、PostgreSQL は、ポップアップごとに、配信期間の開始以降の月の部分インデックスだけを引く。
 	rows, err := pool.Query(ctx, `
@@ -160,19 +161,56 @@ func popupToShow(ctx context.Context, pool *pgxpool.Pool, visitorID, path string
 				AND params ->> 'popup_id' = popups.popup_id::text AND occurred_at >= popups.starts_at
 			LIMIT 1
 		) AS impression ON true
-		WHERE (path_match = 'exact' AND path = $2 OR path_match = 'prefix' AND starts_with($2, path))
-			AND starts_at <= $3 AND $3 < ends_at + interval '1 minute'
-			AND impression.shown IS NULL
-		ORDER BY registered_at DESC, popup_id
-		LIMIT 1`, visitorID, path, at)
+		WHERE starts_at <= $2 AND $2 < ends_at + interval '1 minute' AND impression.shown IS NULL
+		ORDER BY registered_at DESC, popup_id`, visitorID, at)
 	if err != nil {
-		return Popup{}, err
+		return nil, err
 	}
-	p, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Popup])
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Popup{}, errNotFound
+	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
+}
+
+// sessionEvent は、セッションの 1 件のイベントの名前と URL のパスである。
+type sessionEvent struct {
+	name string
+	path string
+}
+
+// sessionEvents は、visitorID のビジターが at に起こしたイベントを含むセッションのうち、at までに起きたイベントを返す。
+func sessionEvents(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]sessionEvent, error) {
+	// 直前のイベントとの間が 30 分未満のあいだ、イベントの発生日時を 1 つずつさかのぼり、
+	// たどり着いた最も古い発生日時をセッションの始まりとする。
+	rows, err := pool.Query(ctx, `
+		WITH RECURSIVE session (occurred_at) AS (
+			SELECT $2::timestamptz
+			UNION ALL
+			SELECT previous.occurred_at
+			FROM session, LATERAL (
+				SELECT occurred_at
+				FROM events
+				WHERE visitor_id = $1 AND occurred_at < session.occurred_at
+				ORDER BY occurred_at DESC
+				LIMIT 1
+			) AS previous
+			WHERE session.occurred_at - previous.occurred_at < interval '30 minutes'
+		)
+		SELECT name, url
+		FROM events
+		WHERE visitor_id = $1 AND occurred_at BETWEEN (SELECT min(occurred_at) FROM session) AND $2`, visitorID, at)
+	if err != nil {
+		return nil, err
 	}
-	return p, err
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (sessionEvent, error) {
+		var name, rawURL string
+		if err := row.Scan(&name, &rawURL); err != nil {
+			return sessionEvent{}, err
+		}
+		// collect は、解釈できない URL のイベントも記録するので、そのイベントのパスは空とする。
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return sessionEvent{name: name}, nil
+		}
+		return sessionEvent{name: name, path: u.Path}, nil
+	})
 }
 
 // getImage は、ハッシュが hash の画像を返す。画像がなければ errNotFound を返す。

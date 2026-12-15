@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -22,6 +23,13 @@ import (
 
 func main() {
 	ctx := context.Background()
+	if v := os.Getenv("LOG_LEVEL"); v != "" {
+		var level slog.Level
+		if err := level.UnmarshalText([]byte(v)); err != nil {
+			log.Fatalf("LOG_LEVEL must be DEBUG, INFO, WARN or ERROR: %v", err)
+		}
+		slog.SetLogLoggerLevel(level)
+	}
 	origin := os.Getenv("WEBSITE_ORIGIN")
 	if origin == "" {
 		log.Fatal("WEBSITE_ORIGIN is not set")

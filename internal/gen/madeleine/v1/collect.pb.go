@@ -274,10 +274,12 @@ func (*Value_BoolValue) isValue_Kind() {}
 // 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
 type CollectResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ポップアップを表示するページビューの分だけ並ぶ。
-	Decisions     []*PopupDecision `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// ポップアップを表示する契機のイベントの分だけ並ぶ。
+	Decisions []*PopupDecision `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
+	// 配信期間中のポップアップの行動の条件に使われているイベント名。
+	ConditionEventNames []string `protobuf:"bytes,2,rep,name=condition_event_names,json=conditionEventNames,proto3" json:"condition_event_names,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CollectResponse) Reset() {
@@ -317,14 +319,23 @@ func (x *CollectResponse) GetDecisions() []*PopupDecision {
 	return nil
 }
 
-// 1 件のページビューで表示するポップアップ。
+func (x *CollectResponse) GetConditionEventNames() []string {
+	if x != nil {
+		return x.ConditionEventNames
+	}
+	return nil
+}
+
+// 1 件のイベントを契機に表示するポップアップ。
 type PopupDecision struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ポップアップを決めたページビューのイベント ID。
-	PageViewEventId string `protobuf:"bytes,1,opt,name=page_view_event_id,json=pageViewEventId,proto3" json:"page_view_event_id,omitempty"`
-	Popup           *Popup `protobuf:"bytes,2,opt,name=popup,proto3" json:"popup,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// ポップアップを決めた契機のイベントの ID。
+	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	Popup   *Popup `protobuf:"bytes,2,opt,name=popup,proto3" json:"popup,omitempty"`
+	// 契機のイベントの発生から表示までの待ち時間（ミリ秒）。
+	DelayMs       uint32 `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3" json:"delay_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PopupDecision) Reset() {
@@ -357,9 +368,9 @@ func (*PopupDecision) Descriptor() ([]byte, []int) {
 	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *PopupDecision) GetPageViewEventId() string {
+func (x *PopupDecision) GetEventId() string {
 	if x != nil {
-		return x.PageViewEventId
+		return x.EventId
 	}
 	return ""
 }
@@ -369,6 +380,13 @@ func (x *PopupDecision) GetPopup() *Popup {
 		return x.Popup
 	}
 	return nil
+}
+
+func (x *PopupDecision) GetDelayMs() uint32 {
+	if x != nil {
+		return x.DelayMs
+	}
+	return 0
 }
 
 // SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。
@@ -482,12 +500,14 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\fdouble_value\x18\x03 \x01(\x01H\x00R\vdoubleValue\x12\x1f\n" +
 	"\n" +
 	"bool_value\x18\x04 \x01(\bH\x00R\tboolValueB\x06\n" +
-	"\x04kind\"L\n" +
+	"\x04kind\"\x80\x01\n" +
 	"\x0fCollectResponse\x129\n" +
-	"\tdecisions\x18\x01 \x03(\v2\x1b.madeleine.v1.PopupDecisionR\tdecisions\"g\n" +
-	"\rPopupDecision\x12+\n" +
-	"\x12page_view_event_id\x18\x01 \x01(\tR\x0fpageViewEventId\x12)\n" +
-	"\x05popup\x18\x02 \x01(\v2\x13.madeleine.v1.PopupR\x05popup\"\xb1\x01\n" +
+	"\tdecisions\x18\x01 \x03(\v2\x1b.madeleine.v1.PopupDecisionR\tdecisions\x122\n" +
+	"\x15condition_event_names\x18\x02 \x03(\tR\x13conditionEventNames\"p\n" +
+	"\rPopupDecision\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12)\n" +
+	"\x05popup\x18\x02 \x01(\v2\x13.madeleine.v1.PopupR\x05popup\x12\x19\n" +
+	"\bdelay_ms\x18\x03 \x01(\rR\adelayMs\"\xb1\x01\n" +
 	"\x05Popup\x12\x19\n" +
 	"\bpopup_id\x18\x01 \x01(\tR\apopupId\x12\x1a\n" +
 	"\bheadline\x18\x02 \x01(\tR\bheadline\x12\x12\n" +

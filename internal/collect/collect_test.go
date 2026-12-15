@@ -74,6 +74,7 @@ func (f *fakeRecorder) Record(_ context.Context, events []Event) error {
 
 type fakeDecider struct {
 	popups map[string]*madeleinev1.Popup
+	delay  time.Duration
 	err    error
 	calls  []decideCall
 }
@@ -83,9 +84,9 @@ type decideCall struct {
 	at              time.Time
 }
 
-func (f *fakeDecider) Decide(_ context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, error) {
+func (f *fakeDecider) Decide(_ context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, time.Duration, error) {
 	f.calls = append(f.calls, decideCall{visitorID: visitorID, path: path, at: at})
-	return f.popups[path], f.err
+	return f.popups[path], f.delay, f.err
 }
 
 func TestHandler(t *testing.T) {
@@ -220,9 +221,9 @@ func TestHandlerReturnsDecisionsForPageViews(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitor})
 	req.Header.Set("Origin", website)
 	sale := &madeleinev1.Popup{PopupId: "sale", Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"}
-	decider := &fakeDecider{popups: map[string]*madeleinev1.Popup{"/items/123": sale}}
+	decider := &fakeDecider{popups: map[string]*madeleinev1.Popup{"/items/123": sale}, delay: 5 * time.Second}
 	want := &madeleinev1.CollectResponse{
-		Decisions: []*madeleinev1.PopupDecision{{PageViewEventId: "page-view-items", Popup: sale}},
+		Decisions: []*madeleinev1.PopupDecision{{EventId: "page-view-items", Popup: sale, DelayMs: 5000}},
 	}
 	wantPaths := []string{"/items/123", "/cart"}
 	const wantContentType = "application/protobuf"

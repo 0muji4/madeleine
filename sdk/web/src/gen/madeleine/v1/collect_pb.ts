@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file madeleine/v1/collect.proto.
  */
 export const file_madeleine_v1_collect: GenFile = /*@__PURE__*/
-  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIkkKDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50IsEBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMaQgoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEiIKBXZhbHVlGAIgASgLMhMubWFkZWxlaW5lLnYxLlZhbHVlOgI4ASJqCgVWYWx1ZRIWCgxzdHJpbmdfdmFsdWUYASABKAlIABITCglpbnRfdmFsdWUYAiABKANIABIWCgxkb3VibGVfdmFsdWUYAyABKAFIABIUCgpib29sX3ZhbHVlGAQgASgISABCBgoEa2luZCJBCg9Db2xsZWN0UmVzcG9uc2USLgoJZGVjaXNpb25zGAEgAygLMhsubWFkZWxlaW5lLnYxLlBvcHVwRGVjaXNpb24iTwoNUG9wdXBEZWNpc2lvbhIaChJwYWdlX3ZpZXdfZXZlbnRfaWQYASABKAkSIgoFcG9wdXAYAiABKAsyEy5tYWRlbGVpbmUudjEuUG9wdXAidgoFUG9wdXASEAoIcG9wdXBfaWQYASABKAkSEAoIaGVhZGxpbmUYAiABKAkSDAoEYm9keRgDIAEoCRIRCglpbWFnZV91cmwYBCABKAkSFAoMYnV0dG9uX2xhYmVsGAUgASgJEhIKCmJ1dHRvbl91cmwYBiABKAlCQ1pBZ2l0aHViLmNvbS8wbXVqaTQvbWFkZWxlaW5lL2ludGVybmFsL2dlbi9tYWRlbGVpbmUvdjE7bWFkZWxlaW5ldjFiBnByb3RvMw");
+  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIkkKDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50IsEBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMaQgoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEiIKBXZhbHVlGAIgASgLMhMubWFkZWxlaW5lLnYxLlZhbHVlOgI4ASJqCgVWYWx1ZRIWCgxzdHJpbmdfdmFsdWUYASABKAlIABITCglpbnRfdmFsdWUYAiABKANIABIWCgxkb3VibGVfdmFsdWUYAyABKAFIABIUCgpib29sX3ZhbHVlGAQgASgISABCBgoEa2luZCJgCg9Db2xsZWN0UmVzcG9uc2USLgoJZGVjaXNpb25zGAEgAygLMhsubWFkZWxlaW5lLnYxLlBvcHVwRGVjaXNpb24SHQoVY29uZGl0aW9uX2V2ZW50X25hbWVzGAIgAygJIlcKDVBvcHVwRGVjaXNpb24SEAoIZXZlbnRfaWQYASABKAkSIgoFcG9wdXAYAiABKAsyEy5tYWRlbGVpbmUudjEuUG9wdXASEAoIZGVsYXlfbXMYAyABKA0idgoFUG9wdXASEAoIcG9wdXBfaWQYASABKAkSEAoIaGVhZGxpbmUYAiABKAkSDAoEYm9keRgDIAEoCRIRCglpbWFnZV91cmwYBCABKAkSFAoMYnV0dG9uX2xhYmVsGAUgASgJEhIKCmJ1dHRvbl91cmwYBiABKAlCQ1pBZ2l0aHViLmNvbS8wbXVqaTQvbWFkZWxlaW5lL2ludGVybmFsL2dlbi9tYWRlbGVpbmUvdjE7bWFkZWxlaW5ldjFiBnByb3RvMw");
 
 /**
  * SDK が 1 回のリクエストで送るイベントのまとまり。
@@ -135,11 +135,18 @@ export const ValueSchema: GenMessage<Value> = /*@__PURE__*/
  */
 export type CollectResponse = Message<"madeleine.v1.CollectResponse"> & {
   /**
-   * ポップアップを表示するページビューの分だけ並ぶ。
+   * ポップアップを表示する契機のイベントの分だけ並ぶ。
    *
    * @generated from field: repeated madeleine.v1.PopupDecision decisions = 1;
    */
   decisions: PopupDecision[];
+
+  /**
+   * 配信期間中のポップアップの行動の条件に使われているイベント名。
+   *
+   * @generated from field: repeated string condition_event_names = 2;
+   */
+  conditionEventNames: string[];
 };
 
 /**
@@ -150,22 +157,29 @@ export const CollectResponseSchema: GenMessage<CollectResponse> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 3);
 
 /**
- * 1 件のページビューで表示するポップアップ。
+ * 1 件のイベントを契機に表示するポップアップ。
  *
  * @generated from message madeleine.v1.PopupDecision
  */
 export type PopupDecision = Message<"madeleine.v1.PopupDecision"> & {
   /**
-   * ポップアップを決めたページビューのイベント ID。
+   * ポップアップを決めた契機のイベントの ID。
    *
-   * @generated from field: string page_view_event_id = 1;
+   * @generated from field: string event_id = 1;
    */
-  pageViewEventId: string;
+  eventId: string;
 
   /**
    * @generated from field: madeleine.v1.Popup popup = 2;
    */
   popup?: Popup | undefined;
+
+  /**
+   * 契機のイベントの発生から表示までの待ち時間（ミリ秒）。
+   *
+   * @generated from field: uint32 delay_ms = 3;
+   */
+  delayMs: number;
 };
 
 /**

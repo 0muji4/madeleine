@@ -20,16 +20,20 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 	return &Decider{pool: pool}
 }
 
-// Decide は、配信条件に当てはまり、visitorID のビジターにまだ表示していないポップアップのうち、登録日時が最も新しいものを返す。
-// なければ nil を返す。
-func (d *Decider) Decide(ctx context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, error) {
+// displayDelay は、ページビューの発生からポップアップの表示までの待ち時間である。
+// 開いた直後のページをポップアップが覆うと、ユーザーは見ようとした内容をすぐに見られない。
+const displayDelay = 5 * time.Second
+
+// Decide は、配信条件に当てはまり、visitorID のビジターにまだ表示していないポップアップのうち、登録日時が最も新しいものと、
+// 表示までの待ち時間を返す。なければ nil を返す。
+func (d *Decider) Decide(ctx context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, time.Duration, error) {
 	// 担当者の登録や変更を次のページビューから反映するために、毎回 PostgreSQL から引く。
 	p, err := popupToShow(ctx, d.pool, visitorID, path, at)
 	if errors.Is(err, errNotFound) {
-		return nil, nil
+		return nil, 0, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	imageURL := p.ImageURL
 	if p.ImageHash != "" {
@@ -42,5 +46,5 @@ func (d *Decider) Decide(ctx context.Context, visitorID, path string, at time.Ti
 		ImageUrl:    imageURL,
 		ButtonLabel: p.ButtonLabel,
 		ButtonUrl:   p.ButtonURL,
-	}, nil
+	}, displayDelay, nil
 }

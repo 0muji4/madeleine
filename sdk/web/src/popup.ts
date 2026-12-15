@@ -6,8 +6,6 @@ import type {
 } from './gen/madeleine/v1/collect_pb.js';
 import {loadShownPopupIDs, saveShownPopupIDs} from './storage.js';
 
-const delayMs = 5000;
-
 const style = `
 .popup {
   all: initial;
@@ -69,9 +67,14 @@ dialog::backdrop {
 }
 `;
 
-/** 配信サーバーがページビューごとに決めたポップアップを、ページビューの発生から 5 秒後に表示する。 */
+/**
+ * 配信サーバーがイベントごとに決めたポップアップを、そのイベントの発生から決められた時間がたった時点で表示する。
+ * 1 つのページに表示するポップアップは 1 つまでである。
+ */
 export class PopupScheduler {
-  private pageView: Event | undefined;
+  // 今いるページで発生したイベントの発生日時（UNIX 時間のミリ秒）を、イベント ID ごとに覚える。
+  private pageEvents = new Map<string, number>();
+  private shownOnPage = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   // 配信サーバーが popup_impression を記録するより先に、同じタブの次のページに同じポップアップが届くことがあるので、表示した ID をタブで覚える。
   private readonly shown = new Set(loadShownPopupIDs());
@@ -79,38 +82,44 @@ export class PopupScheduler {
   /** track は、ポップアップの表示、クリック、閉じる操作をイベントとして送る。 */
   constructor(private readonly track: (name: string, params: Params) => void) {}
 
-  /** ユーザーが開いたページのページビューを受け取る。前のページのポップアップは捨てる。 */
-  pageViewed(event: Event): void {
-    clearTimeout(this.timer);
-    this.pageView = event;
+  /** ユーザーが今いるページで発生したイベントを受け取る。ページビューを受け取ると、前のページのポップアップを捨てる。 */
+  eventOccurred(event: Event): void {
+    if (event.name === 'page_view') {
+      clearTimeout(this.timer);
+      this.pageEvents = new Map();
+      this.shownOnPage = false;
+    }
+    this.pageEvents.set(event.eventId, Number(event.occurredAtMs));
   }
 
   /**
-   * response のうち、ユーザーが今いるページのポップアップを、ページビューから 5 秒たった時点で表示する。
-   * 5 秒より後に届いたときは、すぐに表示する。
+   * response のうち、今いるページのイベントを契機とするポップアップを、契機のイベントの発生から delayMs たった時点で表示する。
+   * その時点より後に届いたときは、すぐに表示する。表示を待つポップアップがあれば、後から届いたものに替える。
    */
   receive(response: CollectResponse): void {
-    const pageView = this.pageView;
-    if (pageView === undefined) {
-      return;
+    for (const {eventId, popup, delayMs} of response.decisions) {
+      const occurredAtMs = this.pageEvents.get(eventId);
+      if (
+        this.shownOnPage ||
+        occurredAtMs === undefined ||
+        popup === undefined ||
+        this.shown.has(popup.popupId)
+      ) {
+        continue;
+      }
+      clearTimeout(this.timer);
+      this.timer = setTimeout(
+        () => this.show(popup),
+        occurredAtMs + delayMs - Date.now(),
+      );
     }
-    const popup = response.decisions.find(
-      decision => decision.pageViewEventId === pageView.eventId,
-    )?.popup;
-    if (popup === undefined || this.shown.has(popup.popupId)) {
-      return;
-    }
-    clearTimeout(this.timer);
-    this.timer = setTimeout(
-      () => {
-        // 1 つのページビューにつき 1 回だけ表示するために、表示したページビューを忘れる。
-        this.pageView = undefined;
-        this.shown.add(popup.popupId);
-        saveShownPopupIDs([...this.shown]);
-        showPopup(popup, name => this.track(name, {popup_id: popup.popupId}));
-      },
-      Number(pageView.occurredAtMs) + delayMs - Date.now(),
-    );
+  }
+
+  private show(popup: Popup): void {
+    this.shownOnPage = true;
+    this.shown.add(popup.popupId);
+    saveShownPopupIDs([...this.shown]);
+    showPopup(popup, name => this.track(name, {popup_id: popup.popupId}));
   }
 }
 

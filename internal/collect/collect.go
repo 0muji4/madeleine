@@ -46,8 +46,9 @@ type Recorder interface {
 
 // Decider は、ページビューごとに、ビジターに表示するポップアップを決める。
 type Decider interface {
-	// Decide は、visitorID のビジターが at に path のページを開いたときに表示するポップアップを返す。なければ nil を返す。
-	Decide(ctx context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, error)
+	// Decide は、visitorID のビジターが at に path のページを開いたときに表示するポップアップと、
+	// ページビューの発生から表示までの待ち時間を返す。表示するポップアップがなければ nil を返す。
+	Decide(ctx context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, time.Duration, error)
 }
 
 // Handler は、SDK が POST した CollectRequest を受け取り、Recorder に渡して、CollectResponse を返す。
@@ -135,12 +136,12 @@ func (h *Handler) decide(ctx context.Context, visitorID string, events []Event, 
 		if err != nil {
 			continue
 		}
-		p, err := h.Decider.Decide(ctx, visitorID, u.Path, at)
+		p, delay, err := h.Decider.Decide(ctx, visitorID, u.Path, at)
 		if err != nil {
 			return nil, err
 		}
 		if p != nil {
-			decisions = append(decisions, &madeleinev1.PopupDecision{PageViewEventId: e.ID, Popup: p})
+			decisions = append(decisions, &madeleinev1.PopupDecision{EventId: e.ID, Popup: p, DelayMs: uint32(delay.Milliseconds())})
 		}
 	}
 	return decisions, nil

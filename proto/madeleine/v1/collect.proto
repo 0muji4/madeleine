@@ -36,15 +36,19 @@ message Value {
 
 // 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
 message CollectResponse {
-  // ポップアップを表示するページビューの分だけ並ぶ。
+  // ポップアップを表示する契機のイベントの分だけ並ぶ。
   repeated PopupDecision decisions = 1;
+  // 配信期間中のポップアップの行動の条件に使われているイベント名。
+  repeated string condition_event_names = 2;
 }
 
-// 1 件のページビューで表示するポップアップ。
+// 1 件のイベントを契機に表示するポップアップ。
 message PopupDecision {
-  // ポップアップを決めたページビューのイベント ID。
-  string page_view_event_id = 1;
+  // ポップアップを決めた契機のイベントの ID。
+  string event_id = 1;
   Popup popup = 2;
+  // 契機のイベントの発生から表示までの待ち時間（ミリ秒）。
+  uint32 delay_ms = 3;
 }
 
 // SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。

@@ -3,6 +3,7 @@ package popup
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"image"
 	"image/gif"
 	"image/jpeg"
@@ -53,27 +54,34 @@ func TestCheckImageAcceptsImages(t *testing.T) {
 }
 
 func TestCheckImageRejectsImages(t *testing.T) {
+	const tooWide = "画像の幅は 960 ピクセル以下にしてください。この画像の幅は 961 ピクセルです。"
+	const unknownFormat = "画像は、JPEG、PNG、WebP、GIF のどれかにしてください。"
 	tests := []struct {
-		name    string
-		content []byte
+		name        string
+		content     []byte
+		wantMessage string
 	}{
-		{name: "png_961_wide", content: encode(t, "png", 961, 540)},
-		{name: "jpeg_961_wide", content: encode(t, "jpeg", 961, 540)},
-		{name: "lossless_webp_961_wide", content: read(t, "testdata/lossless-961x540.webp")},
-		{name: "animated_webp_961_wide", content: read(t, "testdata/animated-961x3.webp")},
-		{name: "lossy_webp_without_start_code", content: setBits(read(t, "testdata/lossy-960x540.webp"), map[int]byte{23: 0xff})},
-		{name: "lossless_webp_without_signature", content: setBits(read(t, "testdata/lossless-960x540.webp"), map[int]byte{20: 0xff})},
-		{name: "truncated_webp", content: read(t, "testdata/lossy-960x540.webp")[:24]},
-		{name: "200001_bytes", content: pad(encode(t, "png", 10, 10), 200_001)},
-		{name: "bmp", content: append([]byte("BM"), make([]byte, 60)...)},
-		{name: "svg", content: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>`)},
+		{name: "png_961_wide", content: encode(t, "png", 961, 540), wantMessage: tooWide},
+		{name: "jpeg_961_wide", content: encode(t, "jpeg", 961, 540), wantMessage: tooWide},
+		{name: "lossless_webp_961_wide", content: read(t, "testdata/lossless-961x540.webp"), wantMessage: tooWide},
+		{name: "animated_webp_961_wide", content: read(t, "testdata/animated-961x3.webp"), wantMessage: tooWide},
+		{name: "lossy_webp_without_start_code", content: setBits(read(t, "testdata/lossy-960x540.webp"), map[int]byte{23: 0xff}), wantMessage: unknownFormat},
+		{name: "lossless_webp_without_signature", content: setBits(read(t, "testdata/lossless-960x540.webp"), map[int]byte{20: 0xff}), wantMessage: unknownFormat},
+		{name: "truncated_webp", content: read(t, "testdata/lossy-960x540.webp")[:24], wantMessage: unknownFormat},
+		{name: "200001_bytes", content: pad(encode(t, "png", 10, 10), 200_001), wantMessage: "画像のバイト数は 200KB（200000 バイト）以下にしてください。写真は JPEG か WebP で保存すると小さくなります。この画像は 200001 バイトです。"},
+		{name: "bmp", content: append([]byte("BM"), make([]byte, 60)...), wantMessage: unknownFormat},
+		{name: "svg", content: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>`), wantMessage: unknownFormat},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := checkImage(tt.content)
 
-			if err == nil {
-				t.Errorf("checkImage(%s) succeeded, want an error", tt.name)
+			got, ok := errors.AsType[*formError](err)
+			if !ok {
+				t.Fatalf("checkImage(%s) = %v, want a form error", tt.name, err)
+			}
+			if got.message != tt.wantMessage {
+				t.Errorf("checkImage(%s) message = %q, want %q", tt.name, got.message, tt.wantMessage)
 			}
 		})
 	}

@@ -46,14 +46,18 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <h1>ポップアップ</h1>
 <p><a href="/popups/new">ポップアップを登録する</a></p>
 <table>
-<tr><th>見出し</th><th>表示するページ</th><th>配信期間</th><th>登録日時</th></tr>
+<tr><th>見出し</th><th>表示するページ</th><th>配信期間</th><th>行動の条件</th><th>登録日時</th></tr>
 {{range .Popups}}<tr>
 <td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
 <td>{{.Path}}（{{if eq .PathMatch "exact"}}完全一致{{else}}前方一致{{end}}）</td>
 <td>{{datetime .StartsAt $.Location}} 〜 {{datetime .EndsAt $.Location}}</td>
+<td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}すべてに一致{{else}}いずれかに一致{{end}}
+<ul>
+{{range .BehaviorConditions}}<li>{{if .EventName}}{{.EventName}} {{else}}パスが {{.Path}} {{if eq .PathMatch "exact"}}の{{else}}で始まる{{end}}ページのページビュー{{end}}が {{.Times}} 回{{if eq .Comparison "at_least"}}以上{{else}}未満{{end}}
+{{end}}</ul>{{else}}なし{{end}}</td>
 <td>{{datetime .RegisteredAt $.Location}}</td>
 </tr>
-{{else}}<tr><td colspan="4">登録したポップアップはない。</td></tr>
+{{else}}<tr><td colspan="5">登録したポップアップはない。</td></tr>
 {{end}}</table>
 `))
 
@@ -82,6 +86,24 @@ JPEG、PNG、WebP、GIF のどれかで、幅 960 ピクセル以下、200KB 以
 </select></label>
 <p><label>配信期間の開始日時 <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required></label>
 <p><label>配信期間の終了日時 <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
+<fieldset>
+<legend>行動の条件</legend>
+<p>このセッションで起きたイベントの回数の条件。各行には、イベント名か、ページビューのパスのどちらか一方を入力する。空の行は登録しない。
+<p><label>組み合わせ方 <select name="behavior_match">
+<option value="all"{{if eq .Popup.BehaviorMatch "all"}} selected{{end}}>すべてに一致</option>
+<option value="any"{{if eq .Popup.BehaviorMatch "any"}} selected{{end}}>いずれかに一致</option>
+</select></label>
+<table>
+<tr><th>イベント名</th><th>ページビューのパス</th><th>パスの一致の仕方</th><th>回数</th><th>比べ方</th></tr>
+{{range .ConditionRows}}<tr>
+<td><input name="condition_event_name" value="{{.EventName}}" placeholder="add_to_cart"></td>
+<td><input name="condition_path" value="{{.Path}}" placeholder="/items/"></td>
+<td><select name="condition_path_match"><option value="exact"{{if eq .PathMatch "exact"}} selected{{end}}>完全一致</option><option value="prefix"{{if eq .PathMatch "prefix"}} selected{{end}}>前方一致</option></select></td>
+<td><input type="number" name="condition_times" value="{{with .Times}}{{.}}{{end}}" min="1"> 回</td>
+<td><select name="condition_comparison"><option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>以上</option><option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>未満</option></select></td>
+</tr>
+{{end}}</table>
+</fieldset>
 <p><button>{{if .Popup.ID}}変更する{{else}}登録する{{end}}</button>
 </form>
 <p><a href="/popups">一覧に戻る</a></p>
@@ -99,6 +121,16 @@ type formData struct {
 	Location *time.Location
 }
 
+// conditionRowCount は、フォームに並べる行動の条件の行の数である。
+const conditionRowCount = 5
+
+// ConditionRows は、フォームに並べる行動の条件の行を、ポップアップの条件の後に空の行を足して返す。
+func (d formData) ConditionRows() []BehaviorCondition {
+	rows := make([]BehaviorCondition, conditionRowCount)
+	copy(rows, d.Popup.BehaviorConditions)
+	return rows
+}
+
 // List は、登録したポップアップの一覧を、登録日時の新しい順に示す。
 func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 	popups, err := listPopups(r.Context(), p.pool)
@@ -112,7 +144,7 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 
 // NewForm は、ポップアップを登録するフォームを示す。
 func (p *Pages) NewForm(w http.ResponseWriter, r *http.Request) {
-	render(w, http.StatusOK, formTemplate, formData{Popup: Popup{PathMatch: "exact"}, Location: p.location})
+	render(w, http.StatusOK, formTemplate, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all"}, Location: p.location})
 }
 
 // Create は、フォームの値のポップアップを登録し、一覧に移る。
@@ -244,15 +276,17 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	}
 	form := r.PostForm
 	popup := Popup{
-		ID:          current.ID,
-		Headline:    form.Get("headline"),
-		Body:        form.Get("body"),
-		ImageHash:   current.ImageHash,
-		ImageURL:    form.Get("image_url"),
-		ButtonLabel: form.Get("button_label"),
-		ButtonURL:   form.Get("button_url"),
-		Path:        form.Get("path"),
-		PathMatch:   form.Get("path_match"),
+		ID:                 current.ID,
+		Headline:           form.Get("headline"),
+		Body:               form.Get("body"),
+		ImageHash:          current.ImageHash,
+		ImageURL:           form.Get("image_url"),
+		ButtonLabel:        form.Get("button_label"),
+		ButtonURL:          form.Get("button_url"),
+		Path:               form.Get("path"),
+		PathMatch:          form.Get("path_match"),
+		BehaviorMatch:      form.Get("behavior_match"),
+		BehaviorConditions: behaviorConditionsInForm(form),
 	}
 	// 解釈できない日時は、入力欄を空にして示す。
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)

@@ -11,7 +11,7 @@ import (
 
 var errNotFound = errors.New("not found")
 
-// insertPopup は、p を新しいポップアップとして登録し、配信サーバーが付けた ID を返す。
+// insertPopup は、p を行動の条件とともに新しいポップアップとして登録し、配信サーバーが付けた ID を返す。
 // img があれば、p.ImageHash が指す画像として保存する。
 func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) (string, error) {
 	var id string
@@ -19,23 +19,27 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		if err := insertImage(ctx, tx, img); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
-				path, path_match, starts_at, ends_at, registered_at
+				path, path_match, starts_at, ends_at, registered_at, behavior_match
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
-				$7, $8, $9, $10, now()
+				$7, $8, $9, $10, now(), $11
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
-			p.Path, p.PathMatch, p.StartsAt, p.EndsAt).Scan(&id)
+			p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return insertBehaviorConditions(ctx, tx, id, p.BehaviorConditions)
 	})
 	return id, err
 }
 
-// updatePopup は、ID が p.ID のポップアップを p の値に変える。登録日時は変えない。
+// updatePopup は、ID が p.ID のポップアップを、行動の条件も含めて p の値に変える。登録日時は変えない。
 // img があれば、p.ImageHash が指す画像として保存する。ポップアップがなければ errNotFound を返す。
 func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -45,18 +49,36 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		tag, err := tx.Exec(ctx, `
 			UPDATE popups
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
-				button_label = $6, button_url = $7, path = $8, path_match = $9, starts_at = $10, ends_at = $11
+				button_label = $6, button_url = $7, path = $8, path_match = $9, starts_at = $10, ends_at = $11,
+				behavior_match = $12
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
-			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt)
+			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return errNotFound
 		}
-		return nil
+		if _, err := tx.Exec(ctx, `DELETE FROM popup_behavior_conditions WHERE popup_id = $1`, p.ID); err != nil {
+			return err
+		}
+		return insertBehaviorConditions(ctx, tx, p.ID, p.BehaviorConditions)
 	})
+}
+
+// insertBehaviorConditions は、conditions を、ID が popupID のポップアップの行動の条件として、並びの順に保存する。
+func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, conditions []BehaviorCondition) error {
+	for i, c := range conditions {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO popup_behavior_conditions (popup_id, ordinal, event_name, path, path_match, times, comparison)
+			VALUES ($1, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), $6, $7)`,
+			popupID, i+1, c.EventName, c.Path, c.PathMatch, c.Times, c.Comparison)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // insertImage は、img がまだなければ保存する。img が nil なら何もしない。
@@ -78,7 +100,12 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
+			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match,
+			(
+				SELECT json_agg(c ORDER BY c.ordinal)
+				FROM popup_behavior_conditions AS c
+				WHERE c.popup_id = popups.popup_id
+			) AS behavior_conditions
 		FROM popups
 		WHERE popup_id = $1`, id)
 	if err != nil {
@@ -97,7 +124,12 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
+			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match,
+			(
+				SELECT json_agg(c ORDER BY c.ordinal)
+				FROM popup_behavior_conditions AS c
+				WHERE c.popup_id = popups.popup_id
+			) AS behavior_conditions
 		FROM popups
 		ORDER BY registered_at DESC, popup_id`)
 	if err != nil {
@@ -114,7 +146,12 @@ func popupToShow(ctx context.Context, pool *pgxpool.Pool, visitorID, path string
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at
+			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match,
+			(
+				SELECT json_agg(c ORDER BY c.ordinal)
+				FROM popup_behavior_conditions AS c
+				WHERE c.popup_id = popups.popup_id
+			) AS behavior_conditions
 		FROM popups
 		LEFT JOIN LATERAL (
 			SELECT true AS shown

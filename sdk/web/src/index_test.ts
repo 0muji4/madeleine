@@ -72,13 +72,14 @@ describe('init', () => {
         decisions: events
           .filter(event => event.name === 'page_view')
           .map(pageView => ({
-            pageViewEventId: pageView.eventId,
+            eventId: pageView.eventId,
             popup: {
               popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
               headline: '年末セール開催中',
               buttonLabel: 'セール会場へ',
               buttonUrl: '/sale',
             },
+            delayMs: 5000,
           })),
       });
       return Promise.resolve(

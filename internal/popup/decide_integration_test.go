@@ -56,7 +56,7 @@ func TestDecideFollowsTheExampleInThePRD(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := decider.Decide(t.Context(), tt.visitorID, tt.path, tt.at)
+			got, _, err := decider.Decide(t.Context(), tt.visitorID, tt.path, tt.at)
 			if err != nil {
 				t.Fatalf("Decide(%q, %q, %v) failed: %v", tt.visitorID, tt.path, tt.at, err)
 			}
@@ -106,7 +106,7 @@ func TestDecideMatchesPaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
-			got, err := decider.Decide(t.Context(), "v-7f3a", tt.path, at)
+			got, _, err := decider.Decide(t.Context(), "v-7f3a", tt.path, at)
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.path, err)
 			}
@@ -178,7 +178,7 @@ func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			recordEvents(t, pool, tt.impressions)
 
-			got, err := decider.Decide(t.Context(), tt.visitorID, "/items/123", at)
+			got, _, err := decider.Decide(t.Context(), tt.visitorID, "/items/123", at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -219,7 +219,7 @@ func TestDecideReturnsTheTemplateValues(t *testing.T) {
 			}
 			at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 
-			got, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", "/items/123", at)
+			got, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", "/items/123", at)
 
 			if err != nil {
 				t.Fatalf("Decide() failed: %v", err)
@@ -228,6 +228,23 @@ func TestDecideReturnsTheTemplateValues(t *testing.T) {
 				t.Errorf("Decide() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestDecideWaitsFiveSecondsForPopupsWithoutBehaviorConditions(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	storePopup(t, pool, nil, "")
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	const want = 5 * time.Second
+
+	_, got, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", "/items/123", at)
+
+	if err != nil {
+		t.Fatalf("Decide() failed: %v", err)
+	}
+	if got != want {
+		t.Errorf("Decide() delay = %v, want %v", got, want)
 	}
 }
 
@@ -284,8 +301,9 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 			want := &madeleinev1.CollectResponse{}
 			if tt.wantDecision {
 				want.Decisions = []*madeleinev1.PopupDecision{{
-					PageViewEventId: pageViewID,
-					Popup:           &madeleinev1.Popup{PopupId: id, Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"},
+					EventId: pageViewID,
+					Popup:   &madeleinev1.Popup{PopupId: id, Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"},
+					DelayMs: 5000,
 				}}
 			}
 			rec := httptest.NewRecorder()

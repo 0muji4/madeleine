@@ -10,12 +10,13 @@ import {
 import {PopupScheduler} from './popup.js';
 
 describe('PopupScheduler', () => {
-  /** 配信サーバーが pageView に年末セールのポップアップを決めたレスポンスを返す。 */
+  /** 配信サーバーが、行動の条件を持たない年末セールのポップアップを pageView に決めたレスポンスを返す。 */
   function responseFor(pageView: Event): CollectResponse {
     return create(CollectResponseSchema, {
       decisions: [
         {
-          pageViewEventId: pageView.eventId,
+          eventId: pageView.eventId,
+          delayMs: 5000,
           popup: {
             popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
             headline: '年末セール開催中',
@@ -23,6 +24,24 @@ describe('PopupScheduler', () => {
             imageUrl: '/madeleine/images/sale',
             buttonLabel: 'セール会場へ',
             buttonUrl: '/sale',
+          },
+        },
+      ],
+    });
+  }
+
+  /** 配信サーバーが、行動の条件を持つクーポンのポップアップを trigger に決めたレスポンスを返す。 */
+  function couponFor(trigger: Event): CollectResponse {
+    return create(CollectResponseSchema, {
+      decisions: [
+        {
+          eventId: trigger.eventId,
+          delayMs: 0,
+          popup: {
+            popupId: '0193b6e3-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
+            headline: 'カートの商品に使えるクーポン',
+            buttonLabel: 'クーポンを受け取る',
+            buttonUrl: '/coupons/cart',
           },
         },
       ],
@@ -50,7 +69,7 @@ describe('PopupScheduler', () => {
   it('shows the popup 5 seconds after the page view when the decision arrives in 1 second', async () => {
     const scheduler = new PopupScheduler(vi.fn());
     const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(pageView);
+    scheduler.eventOccurred(pageView);
 
     await vi.advanceTimersByTimeAsync(1000);
     scheduler.receive(responseFor(pageView));
@@ -64,7 +83,7 @@ describe('PopupScheduler', () => {
   it('shows the popup right away when the decision arrives after 5 seconds', async () => {
     const scheduler = new PopupScheduler(vi.fn());
     const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(pageView);
+    scheduler.eventOccurred(pageView);
 
     await vi.advanceTimersByTimeAsync(6000);
     scheduler.receive(responseFor(pageView));
@@ -76,12 +95,12 @@ describe('PopupScheduler', () => {
   it('drops the popup when the user moves to another page within 5 seconds', async () => {
     const scheduler = new PopupScheduler(vi.fn());
     const first = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(first);
+    scheduler.eventOccurred(first);
     await vi.advanceTimersByTimeAsync(1000);
     scheduler.receive(responseFor(first));
 
     await vi.advanceTimersByTimeAsync(2000);
-    scheduler.pageViewed(createEvent('page_view', {}, '/cart'));
+    scheduler.eventOccurred(createEvent('page_view', {}, '/cart'));
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(shownPopups()).toHaveLength(0);
@@ -90,13 +109,80 @@ describe('PopupScheduler', () => {
   it('drops the popup decided for a page the user has left', async () => {
     const scheduler = new PopupScheduler(vi.fn());
     const first = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(first);
-    scheduler.pageViewed(createEvent('page_view', {}, '/cart'));
+    scheduler.eventOccurred(first);
+    scheduler.eventOccurred(createEvent('page_view', {}, '/cart'));
 
     scheduler.receive(responseFor(first));
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(shownPopups()).toHaveLength(0);
+  });
+
+  it('shows a popup with no delay as soon as it arrives', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    scheduler.eventOccurred(createEvent('page_view', {}, '/items/123'));
+    const addToCart = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(addToCart);
+
+    await vi.advanceTimersByTimeAsync(300);
+    scheduler.receive(couponFor(addToCart));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shownPopups()).toHaveLength(1);
+  });
+
+  it('shows only the popup with no delay when it arrives while another waits for 5 seconds', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/items/123');
+    scheduler.eventOccurred(pageView);
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(1000);
+    const addToCart = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(addToCart);
+
+    await vi.advanceTimersByTimeAsync(300);
+    scheduler.receive(couponFor(addToCart));
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(
+      shownPopups().map(root => root.querySelector('h2')?.textContent),
+    ).toEqual(['カートの商品に使えるクーポン']);
+  });
+
+  it('drops a popup that arrives after another is shown on the page', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/items/123');
+    scheduler.eventOccurred(pageView);
+    const addToCart = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(addToCart);
+    scheduler.receive(couponFor(addToCart));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(
+      shownPopups().map(root => root.querySelector('h2')?.textContent),
+    ).toEqual(['カートの商品に使えるクーポン']);
+  });
+
+  it('shows a popup on the next page after another is shown', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    scheduler.eventOccurred(createEvent('page_view', {}, '/items/123'));
+    const addToCart = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(addToCart);
+    scheduler.receive(couponFor(addToCart));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const pageView = createEvent('page_view', {}, '/cart');
+    scheduler.eventOccurred(pageView);
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(
+      shownPopups().map(root => root.querySelector('h2')?.textContent),
+    ).toEqual(['カートの商品に使えるクーポン', '年末セール開催中']);
   });
 
   it.each([
@@ -107,7 +193,7 @@ describe('PopupScheduler', () => {
     async ({secondAtMs}) => {
       const scheduler = new PopupScheduler(vi.fn());
       const pageView = createEvent('page_view', {}, '/items/123');
-      scheduler.pageViewed(pageView);
+      scheduler.eventOccurred(pageView);
 
       await vi.advanceTimersByTimeAsync(1000);
       scheduler.receive(responseFor(pageView));
@@ -122,7 +208,7 @@ describe('PopupScheduler', () => {
   it('draws the template values in a modal dialog named by the headline', async () => {
     const scheduler = new PopupScheduler(vi.fn());
     const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(pageView);
+    scheduler.eventOccurred(pageView);
 
     scheduler.receive(responseFor(pageView));
     await vi.advanceTimersByTimeAsync(5000);
@@ -153,11 +239,12 @@ describe('PopupScheduler', () => {
   it('draws no body and no image when they are empty', async () => {
     const scheduler = new PopupScheduler(vi.fn());
     const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(pageView);
+    scheduler.eventOccurred(pageView);
     const response = create(CollectResponseSchema, {
       decisions: [
         {
-          pageViewEventId: pageView.eventId,
+          eventId: pageView.eventId,
+          delayMs: 5000,
           popup: {
             popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
             headline: '年末セール開催中',
@@ -183,7 +270,7 @@ describe('PopupScheduler', () => {
     document.head.append(website);
     const scheduler = new PopupScheduler(vi.fn());
     const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(pageView);
+    scheduler.eventOccurred(pageView);
 
     scheduler.receive(responseFor(pageView));
     await vi.advanceTimersByTimeAsync(5000);
@@ -198,7 +285,7 @@ describe('PopupScheduler', () => {
   it('removes the popup when the close button is pressed', async () => {
     const scheduler = new PopupScheduler(vi.fn());
     const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(pageView);
+    scheduler.eventOccurred(pageView);
     scheduler.receive(responseFor(pageView));
     await vi.advanceTimersByTimeAsync(5000);
 
@@ -212,7 +299,7 @@ describe('PopupScheduler', () => {
     const track = vi.fn();
     const scheduler = new PopupScheduler(track);
     const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.pageViewed(pageView);
+    scheduler.eventOccurred(pageView);
     const params = {popup_id: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21'};
     const want = [
       ['popup_impression', params],
@@ -241,7 +328,7 @@ describe('PopupScheduler', () => {
     async ({reload}) => {
       const first = new PopupScheduler(vi.fn());
       const pageView = createEvent('page_view', {}, '/items/123');
-      first.pageViewed(pageView);
+      first.eventOccurred(pageView);
       first.receive(responseFor(pageView));
       await vi.advanceTimersByTimeAsync(5000);
       shownPopups()[0].querySelector('button')!.click();
@@ -249,7 +336,7 @@ describe('PopupScheduler', () => {
 
       const next = reload ? new PopupScheduler(vi.fn()) : first;
       const nextPageView = createEvent('page_view', {}, '/items/456');
-      next.pageViewed(nextPageView);
+      next.eventOccurred(nextPageView);
       next.receive(responseFor(nextPageView));
       await vi.advanceTimersByTimeAsync(10_000);
 

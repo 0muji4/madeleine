@@ -52,15 +52,11 @@ export function init(options: InitOptions = {}): void {
 }
 
 function trackPageView(): void {
-  const event = createEvent(
-    'page_view',
-    {},
-    recordedURL(location, queryParams),
-  );
-  popups.pageViewed(event);
-  queue.add(event);
+  addEvent('page_view', {});
 }
 
 function addEvent(name: string, params: Params): void {
-  queue.add(createEvent(name, params, recordedURL(location, queryParams)));
+  const event = createEvent(name, params, recordedURL(location, queryParams));
+  popups.eventOccurred(event);
+  queue.add(event);
 }

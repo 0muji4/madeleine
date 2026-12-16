@@ -24,8 +24,9 @@ func LimitConcurrency(n int, next http.Handler) http.Handler {
 }
 
 const (
-	// 1 つのタブが送るのは多くても 1 分間に 60 件なので、同じブラウザで 2 つのタブを開く場合を見込む。
-	requestsPerVisitorPerMinute = 120
+	// 1 つのタブは 0.5 秒の間隔を空けて 1 分間に 120 件までと、非表示になるたびに送る。
+	// 同じブラウザで 2 つのタブを開く場合と、非表示になるのが 1 秒に 1 回の場合を見込む。
+	requestsPerVisitorPerMinute = 300
 	// ビジター ID ごとの数を保つメモリを、一定の量に収める。
 	maxCountedVisitors = 100_000
 )

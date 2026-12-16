@@ -54,7 +54,7 @@ func TestLimitConcurrency(t *testing.T) {
 	}
 }
 
-func TestLimitPerVisitorRejectsRequestsOver120PerMinute(t *testing.T) {
+func TestLimitPerVisitorRejectsRequestsOver300PerMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		limiter := LimitPerVisitor(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
@@ -63,7 +63,7 @@ func TestLimitPerVisitorRejectsRequestsOver120PerMinute(t *testing.T) {
 		req.AddCookie(&http.Cookie{Name: visitorCookie, Value: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"})
 		// synctest.Test の中の時計は 0 時 0 分 0 秒から始まり、time.Sleep で進む。
 		time.Sleep(30 * time.Second)
-		for i := range 120 {
+		for i := range 300 {
 			rec := httptest.NewRecorder()
 			limiter.ServeHTTP(rec, req)
 			if rec.Code != http.StatusNoContent {
@@ -74,10 +74,10 @@ func TestLimitPerVisitorRejectsRequestsOver120PerMinute(t *testing.T) {
 		rec := httptest.NewRecorder()
 		limiter.ServeHTTP(rec, req)
 		if rec.Code != http.StatusTooManyRequests {
-			t.Errorf("request 121: status = %d, want %d", rec.Code, http.StatusTooManyRequests)
+			t.Errorf("request 301: status = %d, want %d", rec.Code, http.StatusTooManyRequests)
 		}
 		if got := rec.Header().Get("Retry-After"); got != "30" {
-			t.Errorf("request 121: Retry-After = %q, want %q", got, "30")
+			t.Errorf("request 301: Retry-After = %q, want %q", got, "30")
 		}
 
 		time.Sleep(30 * time.Second)
@@ -139,7 +139,7 @@ func TestLimitPerVisitorPassesRequestsWithoutVisitorID(t *testing.T) {
 			}))
 			req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
 			req.Header["Cookie"] = tt.cookie
-			for i := range 121 {
+			for i := range 301 {
 				rec := httptest.NewRecorder()
 				limiter.ServeHTTP(rec, req)
 				if rec.Code != http.StatusNoContent {

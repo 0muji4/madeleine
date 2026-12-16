@@ -98,6 +98,63 @@ describe('EventQueue', () => {
     expect(sentNames()).toEqual([['page_view'], ['page_view', 'add_to_cart']]);
   });
 
+  it('waits 0.5 seconds after the previous send to send an event added without waiting', async () => {
+    const queue = new EventQueue();
+    queue.addWithoutWaiting(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    queue.addWithoutWaiting(createEvent('add_to_cart', {}, '/items/123'));
+    queue.add(createEvent('view_item', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(499);
+    const sentBefore = sentNames();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(sentBefore).toEqual([['page_view']]);
+    expect(sentNames()).toEqual([['page_view'], ['add_to_cart', 'view_item']]);
+  });
+
+  it('keeps 0.5 seconds between sends across pages in the same tab', async () => {
+    new EventQueue().addWithoutWaiting(
+      createEvent('page_view', {}, '/items/123'),
+    );
+    await vi.advanceTimersByTimeAsync(100);
+
+    // 同じタブで次のページを開くと、SDK は新しい EventQueue を作る。
+    new EventQueue().addWithoutWaiting(createEvent('page_view', {}, '/cart'));
+    await vi.advanceTimersByTimeAsync(399);
+    const sentBefore = sentNames();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(sentBefore).toEqual([['page_view']]);
+    expect(sentNames()).toEqual([['page_view'], ['page_view']]);
+  });
+
+  it('waits 0.5 seconds after the previous send to resend', async () => {
+    vi.mocked(Math.random).mockReturnValue(0.25);
+    fetch.mockImplementationOnce(status(503));
+    const queue = new EventQueue();
+    queue.addWithoutWaiting(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(499);
+    const callsBefore = fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(callsBefore).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends right away on flush within 0.5 seconds of the previous send', async () => {
+    const queue = new EventQueue();
+    queue.addWithoutWaiting(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(0);
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+
+    queue.flush();
+
+    expect(sentNames()).toEqual([['page_view'], ['add_to_cart']]);
+  });
+
   it('sends the events right away on flush', () => {
     const queue = new EventQueue();
     queue.add(createEvent('add_to_cart', {}, '/items/123'));
@@ -210,13 +267,13 @@ describe('EventQueue', () => {
   });
 
   it('applies full jitter to the interval between resends', async () => {
-    vi.mocked(Math.random).mockReturnValue(0.25);
+    vi.mocked(Math.random).mockReturnValue(0.75);
     fetch.mockImplementationOnce(status(503));
     const queue = new EventQueue();
     queue.add(createEvent('add_to_cart', {}, '/items/123'));
     await vi.advanceTimersByTimeAsync(1000);
 
-    await vi.advanceTimersByTimeAsync(249);
+    await vi.advanceTimersByTimeAsync(749);
     expect(fetch).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
 

@@ -1,131 +1,135 @@
 # Madeleine
 
-Web サイトとアプリのユーザーの行動を記録し、その行動を配信条件にしてポップアップを配信する、Web 接客のための SDK と配信サーバーです。
+Madeleine is an open source web engagement tool. Its SDK records what users do on your website, and its delivery server, which you run yourself, shows popups to users based on that behavior.
 
-名前はプルーストの『失われた時を求めて』のマドレーヌに由来します。マドレーヌを口にした瞬間に過去の記憶がよみがえるように、このプロダクトはユーザーのある行動をきっかけに、蓄積した行動をもとにした接客を出します。
+![A user clicks "Add to cart" on the demo site, and a coupon popup appears](docs/images/demo.gif)
 
-## 構成
+The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste of a madeleine brings back the narrator's past. In the same way, one action of a user triggers an engagement based on the behavior that the user has built up.
 
-```
-madeleine/
-├── go.mod                   Go のモジュール（github.com/0muji4/madeleine）
-├── compose.yaml             開発用の PostgreSQL（Docker Compose）
-├── cmd/
-│   └── madeleine-server/    配信サーバーの main パッケージ
-├── internal/                配信サーバーの処理を実装するパッケージ（実装に合わせて追加する）
-│   └── gen/                 proto/ から生成した Go のコード
-├── proto/                   SDK と配信サーバーがやり取りするメッセージの定義（Protocol Buffers）
-└── sdk/
-    └── web/                 Web サイトに組み込む SDK（TypeScript）
-        └── demo/            SDK から配信サーバーまでを手元で動かす Vite のデモ
-```
+## Features
 
-配信サーバーのコードは Go 公式の「Organizing a Go module」のサーバープロジェクトの構成に従う。配信サーバーのロジックは `internal/` に置き、他のモジュールから import できないようにする。コマンドは `cmd/` に置き、Go 以外のコードを置く `sdk/` と分ける。
+- **Event measurement.** The SDK measures page views and custom events and sends them to the delivery server. The delivery server records each event in PostgreSQL once, even when the SDK sends it again.
+- **Popups without a website release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the target page and the delivery period.
+- **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days.
+- **Linking user IDs.** When the website passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers and devices.
+- **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
 
-SDK は Google TypeScript Style Guide に従う。`npm run lint` で gts による静的解析を行い、`npm run fix` でコードを整形する。
+## Quick start
 
-## 開発
+You need Docker, Go and Node.js 26. The `go` command downloads the Go version in `go.mod` if your Go is older.
 
-配信サーバーは `go.mod` の `toolchain` に指定したバージョンの Go でビルドする。手元の Go のバージョンが古い場合は、`go` コマンドが指定したバージョンを自動でダウンロードする。
+Start PostgreSQL and the delivery server:
 
 ```sh
-go build ./...
-go vet ./...
-go test ./...
-```
-
-配信サーバーはイベントを PostgreSQL に記録する。開発用の PostgreSQL は Docker Compose で起動する。初めて起動すると、配信サーバーが使う `madeleine` データベースができる。配信サーバーは、`DATABASE_URL` の PostgreSQL に接続し、適用していないマイグレーションを適用する。マイグレーションファイルは、goose の形式で書き、`internal/migration` に置く。マイグレーションには Down を書かない。配信サーバーは起動時に Up だけを適用するので、Down は実行されず、テストでも確かめられない。また、テーブルや列を消すマイグレーションでは、Down を書いても消したデータは戻らない。スキーマの変更を取り消すときは、元に戻す新しいマイグレーションを足す。Down がないので、`goose down` も使わない。Down のないマイグレーションに `goose down` を実行すると、goose はスキーマを変えずにバージョンの記録だけを消す。すると、次に起動した配信サーバーが同じマイグレーションをもう一度適用し、失敗する。PostgreSQL への接続の数の上限は、`DATABASE_URL` の `pool_max_conns`（例：`?pool_max_conns=10`）で指定する。
-
-配信サーバーは、イベントを `:8080` で受ける。リクエストの読み込みとレスポンスの書き込みのタイムアウトは `READ_TIMEOUT` と `WRITE_TIMEOUT`（既定はどちらも `10s`）で、アイドル状態の接続を閉じるまでの時間は `IDLE_TIMEOUT`（既定は `75s`）で指定する。`IDLE_TIMEOUT` は、前段のロードバランサーのアイドルタイムアウトより長くする。配信サーバーは、Origin ヘッダーが `WEBSITE_ORIGIN`（例：`https://www.example.com`）と一致するリクエストだけを受け付ける。配信サーバーは、担当者がアップロードしたポップアップの画像も、`:8080` の `/madeleine/images/<ハッシュ>` で返す。 `LOG_LEVEL=DEBUG` で起動すると、配信サーバーは、イベントのリクエストを受け付けてからレスポンスを返すまでの時間を、リクエストごとにログに記録する。
-
-配信サーバーは、運用者向けのページを `OPERATOR_ADDR`（既定は `127.0.0.1:8081`）で提供する。運用者向けのページには、記録したイベントを参照するページ（`/visitors`）、担当者がポップアップを登録するページ（`/popups`）、過去 30 分間のアクティブユーザー数とイベント数を示すライブビュー（`/live`）がある。参照のページで指定する日付、ポップアップの配信期間の日時、ライブビューの時刻は、`TZ`（例：`TZ=Asia/Tokyo`）のタイムゾーンで扱う。これらのページには認証がないので、配信サーバーはループバックアドレスでだけ提供し、別のオリジンから送られたフォームを受け付けない。サーバーで動かすときは、SSH などのポートフォワーディングでこのポートを手元に転送して開く。
-
-ポップアップの画像は、アップロードする代わりに、メディアの配信先にある画像の `https` で始まる URL でも指定できる。URL で指定した画像を使う Web サイトが Content Security Policy で画像の読み込み元を制限しているときは、`img-src` にメディアの配信先のドメインを加える。アップロードした画像は、Web サイトと同じオリジンの `/madeleine/images/` から読み込まれるので、`img-src` に `'self'` があればよい。
-
-```sh
+git clone https://github.com/0muji4/madeleine.git
+cd madeleine
 docker compose up -d
+until docker compose exec postgres pg_isready -h 127.0.0.1 -U madeleine; do sleep 1; done
 DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine WEBSITE_ORIGIN=http://localhost:5173 go run ./cmd/madeleine-server
 ```
 
-PostgreSQL に接続するテストには `integration` タグを付けているので、`go test ./...` では実行しない。これらのテストは、`internal/pgtest` でテストごとに新しいデータベースを作るので、並行して実行できる。新しいデータベースは、マイグレーションを適用したテンプレートのデータベースから複製する。テストが成功するとデータベースを削除し、失敗すると調べられるように残す。接続先の PostgreSQL は `MADELEINE_TEST_DATABASE_URL` で変えられる。接続するユーザーには、データベースを作る権限が要る。
+In another terminal, build the SDK and start the demo site:
 
 ```sh
-go test -tags integration ./...
-```
-
-SDK の静的解析、型チェック、テスト、ビルドは `sdk/web` で実行する。
-
-```sh
+cd madeleine/sdk/web
 npm ci
-npm run lint
-npm run typecheck
-npm test
 npm run build
-```
-
-SDK は npm のパッケージ `@madeleine/web` として作る。Web サイトは、SDK を自身のコードと一緒にビルドし、`import {init, track} from '@madeleine/web'` で使う。`sdk/web` で `npm pack` を実行すると、ビルドしたパッケージのファイル（`madeleine-web-0.0.0.tgz`）ができる。Web サイトのプロジェクトでは、このファイルを `npm install` する。
-
-ログイン中のページでは、Web サイトは、会員のユーザー ID を `init({userId})` に渡す。ページを読み込み直さずにログインやログアウトをする Web サイトは、そのときに `setUserId` を呼ぶ。配信サーバーは、渡されたユーザー ID を確かめずに使うので、ユーザー ID には、メールアドレスや連番ではなく、推測しにくい会員ごとの ID を使う。
-
-`sdk/web/demo` の Vite のデモは、`/madeleine/` で始まるパスへのリクエストを手元の配信サーバーに転送し、SDK から配信サーバーまでを通して動かす。配信サーバーは `WEBSITE_ORIGIN=http://localhost:5173` で起動しておく。デモのページ（`http://localhost:5173/items/123` など）を開いてボタンを押すと、イベントが記録される。記録したイベントは、参照のページで確かめられる。
-
-```sh
-(cd sdk/web && npm ci && npm run build)
-cd sdk/web/demo
+cd demo
 npm ci
 npm run dev
 ```
 
-SDK と配信サーバーがやり取りするメッセージは `proto/` に Protocol Buffers で定義する。定義を変更したら、`sdk/web` で次のコマンドを実行し、Go のコード（`internal/gen/`）と TypeScript のコード（`sdk/web/src/gen/`）を生成し直す。生成したコードもコミットする。
+Then show a popup:
 
-```sh
-npm run generate
+1. Open http://127.0.0.1:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the first row of the behavior conditions, enter `add_to_cart` as the event name and `1` as the count, and choose "At least".
+2. Open http://localhost:5173/items/123 and click "Add to cart". The popup appears.
+
+The recorded events are at http://127.0.0.1:8081/visitors, and the live view is at http://127.0.0.1:8081/live.
+
+## Adding the SDK to your website
+
+The SDK is the npm package `@madeleine/web`. It is not published to the npm registry yet. Run `npm pack` in `sdk/web` to build `madeleine-web-0.0.0.tgz`, and `npm install` that file in your website's project.
+
+The SDK sends events to `/madeleine/v1/events` on the website's own origin, and loads uploaded popup images from `/madeleine/images/`. Configure the website's load balancer to forward requests under `/madeleine/` to port 8080 of the delivery server.
+
+```ts
+import {init, setUserId, track} from '@madeleine/web';
+
+// Call init once each time a page loads. On pages where a member is logged in, pass the member's user ID.
+init({userId: currentMember?.id, queryParams: ['utm_source']});
+
+// Measure a custom event. Use it as a behavior condition by its name.
+track('add_to_cart', {item_id: 'A-1001', price: 2980});
+
+// When the member logs out without a page load, remove the user ID.
+setUserId();
 ```
 
-`proto/testdata/` には Go と TypeScript でそれぞれシリアライズしたメッセージを置く。両方のテストが両方のファイルをデシリアライズし、2 つの言語の生成コードが同じバイナリを読み書きできることを確かめる。メッセージを変更したら、次のコマンドでファイルを作り直す。
+- The SDK removes the query from URLs before it sends them, except for the parameters listed in `queryParams`.
+- Event names that start with `popup_` are reserved for the popups that the SDK shows.
+- The delivery server uses the user ID without verifying it. Use an ID that is hard to guess, not an email address or a sequential number.
+- A popup image can also be a URL starting with `https` on your media host. If your website restricts images with a Content Security Policy, add that host to `img-src`. Uploaded images come from the website's own origin, so `'self'` covers them.
 
-```sh
-go test ./proto/ -update
-(cd sdk/web && UPDATE_FIXTURES=1 npm test)
-```
+## Configuration
 
-GitHub Actions は PR と main への push のたびにこれらのコマンドを実行する。生成したコードが `proto/` の定義と一致していることも確かめる。
+The delivery server reads its configuration from environment variables. It receives events on port 8080.
 
-## 設計文書
+| Variable | Description | Default |
+| --- | --- | --- |
+| `DATABASE_URL` | The PostgreSQL connection URL. Its `pool_max_conns` parameter (for example `?pool_max_conns=10`) sets the maximum number of connections. | |
+| `WEBSITE_ORIGIN` | The origin of the website, for example `https://www.example.com`. The delivery server accepts events only from requests whose Origin header matches it. Required. | |
+| `OPERATOR_ADDR` | The address of the operator pages. | `127.0.0.1:8081` |
+| `TZ` | The time zone of the dates and times on the operator pages, for example `Asia/Tokyo`. | The system time zone |
+| `READ_TIMEOUT`, `WRITE_TIMEOUT` | The timeouts for reading a request and writing a response. | `10s` |
+| `IDLE_TIMEOUT` | The time before an idle connection is closed. Make it longer than the idle timeout of the load balancer in front of the delivery server. | `75s` |
+| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARN` or `ERROR`. With `DEBUG`, the delivery server logs the time it took to handle each event request. | `INFO` |
 
-合意した設計文書を `docs/` に置く。次の順に読む。
+The operator pages have no authentication. The delivery server serves them only on a loopback address and rejects forms sent from other origins. To open them on a server, forward the port to your machine, for example with SSH port forwarding.
 
-1. [Web接客の業務とその問題](docs/01-problems.md)
-2. [Web接客ツール](docs/02-web-engagement-tools.md)
-3. [提案するプロダクト](docs/03-product.md)
-4. イベントの計測
-   - [PRD: イベントの収集](docs/event-measurement/prd-collection.md)、[DD: イベントの収集](docs/event-measurement/dd-collection.md)
-   - [PRD: イベントの記録](docs/event-measurement/prd-recording.md)、[DD: イベントの記録](docs/event-measurement/dd-recording.md)
-   - [PRD: イベントの保持と参照](docs/event-measurement/prd-retention-and-reference.md)、[DD: イベントの保持と参照](docs/event-measurement/dd-retention-and-reference.md)
-   - [PRD: 受付の保護](docs/event-measurement/prd-protection.md)、[DD: 受付の保護](docs/event-measurement/dd-protection.md)
-   - [Runbook: Safari でのビジター ID の Cookie の確認](docs/event-measurement/runbook-safari-cookie.md)
-5. ポップアップ
-   - [PRD: ポップアップの登録](docs/popup/prd-registration.md)、[DD: ポップアップの登録](docs/popup/dd-registration.md)
-   - [PRD: ポップアップの表示](docs/popup/prd-display.md)、[DD: ポップアップの表示](docs/popup/dd-display.md)
-6. 配信条件
-   - [PRD: セッション内の配信条件](docs/delivery-conditions/prd-in-session.md)、[DD: セッション内の配信条件](docs/delivery-conditions/dd-in-session.md)
-   - [PRD: セッションをまたぐ配信条件](docs/delivery-conditions/prd-cross-session.md)、[DD: セッションをまたぐ配信条件](docs/delivery-conditions/dd-cross-session.md)
-7. ライブビュー
-   - [PRD: ライブビュー](docs/live-view/prd-live-view.md)、[DD: ライブビュー](docs/live-view/dd-live-view.md)
-8. ユーザーIDの紐付け
-   - [PRD: ユーザーIDの紐付け](docs/user-id/prd-user-id.md)、[DD: ユーザーIDの紐付け](docs/user-id/dd-user-id.md)
+The delivery server applies its database migrations at startup.
 
-## Issue、ブランチ、PR、コミットメッセージ
-
-Issue のタイトル、PR のタイトル、コミットメッセージは、Go プロジェクトの書式の件名に合わせ、3 つとも同じ 1 行にする。コミットメッセージには件名だけを書く。
+## Repository layout
 
 ```
-sdk/web: send events in batches of up to 1 second
+madeleine/
+├── cmd/madeleine-server/  The delivery server's main package
+├── internal/              The packages that implement the delivery server
+│   └── gen/               Go code generated from proto/
+├── proto/                 The messages between the SDK and the delivery server (Protocol Buffers)
+├── sdk/web/               The SDK for websites (TypeScript)
+│   └── demo/              A Vite demo site that runs the SDK against a local delivery server
+├── docs/                  Design documents
+└── compose.yaml           PostgreSQL for development
 ```
 
-- コロンの前に変更したディレクトリを書く。2 か所にまたがるときはコンマで並べ（`server, sdk/web:`）、リポジトリ全体に関わるときは `all:` とする。
-- コロンの後は「This change modifies Madeleine to ___」の空欄を埋める語句にする。動詞は小文字で始め、末尾にピリオドを付けない。
-- 件名は末尾に付く PR 番号（` (#12)`）を含めて 76 文字以内にする。
-- ブランチ名は `<Issue 番号>-<内容>`（たとえば `10-send-events-in-batches`）とする。
-- PR は squash merge で取り込む。Issue を閉じる PR では、本文に `Fixes #番号` を書く。
-- Issue と PR の本文は日本語で書く。
+## Design documents
+
+The design documents in `docs/` record the requirements and the design decisions. Read them in this order:
+
+1. [Web engagement work and its problems](docs/01-problems.md)
+2. [Web engagement tools](docs/02-web-engagement-tools.md)
+3. [The proposed product](docs/03-product.md)
+4. Event measurement
+   - [PRD: Collecting events](docs/event-measurement/prd-collection.md), [DD: Collecting events](docs/event-measurement/dd-collection.md)
+   - [PRD: Recording events](docs/event-measurement/prd-recording.md), [DD: Recording events](docs/event-measurement/dd-recording.md)
+   - [PRD: Retaining and viewing events](docs/event-measurement/prd-retention-and-reference.md), [DD: Retaining and viewing events](docs/event-measurement/dd-retention-and-reference.md)
+   - [PRD: Protecting event intake](docs/event-measurement/prd-protection.md), [DD: Protecting event intake](docs/event-measurement/dd-protection.md)
+   - [Runbook: Checking the visitor ID cookie in Safari](docs/event-measurement/runbook-safari-cookie.md)
+5. Popups
+   - [PRD: Registering popups](docs/popup/prd-registration.md), [DD: Registering popups](docs/popup/dd-registration.md)
+   - [PRD: Displaying popups](docs/popup/prd-display.md), [DD: Displaying popups](docs/popup/dd-display.md)
+6. Delivery conditions
+   - [PRD: In-session delivery conditions](docs/delivery-conditions/prd-in-session.md), [DD: In-session delivery conditions](docs/delivery-conditions/dd-in-session.md)
+   - [PRD: Cross-session delivery conditions](docs/delivery-conditions/prd-cross-session.md), [DD: Cross-session delivery conditions](docs/delivery-conditions/dd-cross-session.md)
+7. Live view
+   - [PRD: Live view](docs/live-view/prd-live-view.md), [DD: Live view](docs/live-view/dd-live-view.md)
+8. Linking user IDs
+   - [PRD: Linking user IDs](docs/user-id/prd-user-id.md), [DD: Linking user IDs](docs/user-id/dd-user-id.md)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and propose changes.
+
+## License
+
+Madeleine is licensed under the [Apache License 2.0](LICENSE).

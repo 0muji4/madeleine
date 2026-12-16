@@ -379,8 +379,8 @@ describe('EventQueue', () => {
           eventId: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
           popup: {
             popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
-            headline: '年末セール開催中',
-            buttonLabel: 'セールを見る',
+            headline: 'Year-end sale now on',
+            buttonLabel: 'See the sale',
             buttonUrl: 'https://www.example.com/sale',
           },
           delayMs: 5000,

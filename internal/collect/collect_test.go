@@ -220,7 +220,7 @@ func TestHandlerReturnsTheDecisionsForTheEvents(t *testing.T) {
 	req.Header.Set("Origin", website)
 	decision := &madeleinev1.PopupDecision{
 		EventId: "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a",
-		Popup:   &madeleinev1.Popup{PopupId: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"},
+		Popup:   &madeleinev1.Popup{PopupId: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", Headline: "Year-end sale now on", ButtonLabel: "Shop the sale", ButtonUrl: "/sale"},
 		DelayMs: 5000,
 	}
 	decider := &fakeDecider{decisions: []*madeleinev1.PopupDecision{decision}, names: []string{"add_to_cart"}}

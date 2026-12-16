@@ -35,10 +35,10 @@ func TestWritePageShowsTheSnapshot(t *testing.T) {
 			snapshot: exampleSnapshot,
 			want: shownPage{
 				Refresh:     "5",
-				ActiveUsers: "過去 30 分間に 3 人",
+				ActiveUsers: "3 users in the past 30 minutes",
 				Bars: []shownBar{
-					{"10:02 1 人", "100"}, {"10:03 1 人", "100"}, {"10:05 1 人", "100"}, {"10:20 1 人", "100"},
-					{"10:21 1 人", "100"}, {"10:28 1 人", "100"}, {"10:29 1 人", "100"},
+					{"10:02: 1 user", "100"}, {"10:03: 1 user", "100"}, {"10:05: 1 user", "100"}, {"10:20: 1 user", "100"},
+					{"10:21: 1 user", "100"}, {"10:28: 1 user", "100"}, {"10:29: 1 user", "100"},
 				},
 				Pages:  [][]string{{"/items/456", "2"}, {"/cart", "1"}},
 				Events: [][]string{{"page_view", "5"}, {"add_to_cart", "2"}},
@@ -55,8 +55,8 @@ func TestWritePageShowsTheSnapshot(t *testing.T) {
 			},
 			want: shownPage{
 				Refresh:     "5",
-				ActiveUsers: "過去 30 分間に 5 人",
-				Bars:        []shownBar{{"10:01 4 人", "100"}, {"10:30 1 人", "25"}},
+				ActiveUsers: "5 users in the past 30 minutes",
+				Bars:        []shownBar{{"10:01: 4 users", "100"}, {"10:30: 1 user", "25"}},
 				Pages:       [][]string{{"/", "3"}, {"/cart", "1"}, {"/items/123", "1"}},
 				Events:      [][]string{{"page_view", "6"}},
 			},

@@ -18,8 +18,8 @@ func TestPopupConstraints(t *testing.T) {
 	}
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO popups VALUES (
-			'4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', '年末セール開催中', '全品10%オフ。', NULL, NULL,
-			'セール会場へ', '/sale', '/items/', 'prefix',
+			'4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', 'Year-end sale now on', '10% off everything.', NULL, NULL,
+			'Shop the sale', '/sale', '/items/', 'prefix',
 			'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09')`); err != nil {
 		t.Fatalf("storing a popup: %v", err)
 	}

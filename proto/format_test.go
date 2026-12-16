@@ -12,7 +12,7 @@ import (
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 )
 
-var update = flag.Bool("update", false, "Go でシリアライズした want() を testdata/collect_request_go.binpb に書き出す")
+var update = flag.Bool("update", false, "write want() serialized by Go to testdata/collect_request_go.binpb")
 
 // want is the message that the Go and TypeScript tests share.
 // Keep it equal to want in sdk/web/src/format_test.ts.

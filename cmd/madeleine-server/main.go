@@ -79,7 +79,7 @@ func main() {
 	}
 	images := popup.NewImageHandler(pool)
 	operatorMux := http.NewServeMux()
-	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popup.NewPages(pool, time.Local), images)
+	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popup.NewPages(pool, time.Local), images, live.NewPages(aggregation, time.Local))
 	go func() {
 		log.Fatal(http.ListenAndServe(operatorAddr, operator.Protect(operatorMux)))
 	}()

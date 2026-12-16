@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/live"
 	"github.com/0muji4/madeleine/internal/popup"
 	"github.com/0muji4/madeleine/internal/reference"
 )
@@ -22,7 +23,7 @@ func addRoutes(mux *http.ServeMux, concurrency int, events *collect.Handler, ima
 }
 
 // addOperatorRoutes は、運用者向けのページのパスを mux に登録する。
-func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *popup.Pages, images *popup.ImageHandler) {
+func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *popup.Pages, images *popup.ImageHandler, liveViews *live.Pages) {
 	mux.HandleFunc("GET /visitors", references.Visitors)
 	mux.HandleFunc("GET /visitors/{id}", references.Events)
 	mux.HandleFunc("GET /popups", popups.List)
@@ -30,6 +31,7 @@ func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *
 	mux.HandleFunc("POST /popups", popups.Create)
 	mux.HandleFunc("GET /popups/{id}", popups.Edit)
 	mux.HandleFunc("POST /popups/{id}", popups.Update)
+	mux.HandleFunc("GET /live", liveViews.Show)
 	// 変更のページが、登録した画像を示すために読み込む。
 	mux.Handle("GET /madeleine/images/{hash}", images)
 }

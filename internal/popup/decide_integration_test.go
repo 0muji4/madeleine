@@ -306,18 +306,20 @@ func TestDecideCountsEventsInTheSession(t *testing.T) {
 		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		BehaviorMatch: "all",
 		BehaviorConditions: []BehaviorCondition{
-			{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
 		},
 	})
 	decider := NewDecider(pool)
 	// 10:30 のページビューは、前のイベントから 30 分空いたので、新しいセッションの最初のイベントになる。
+	// そのセッションは、20 分ずつ空けたページビューで 11:10 まで続く。
 	steps := []struct {
 		at   time.Time
 		want []string
 	}{
 		{at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst)},
 		{at: time.Date(2026, 12, 21, 10, 30, 0, 0, jst)},
-		{at: time.Date(2026, 12, 21, 10, 59, 59, 0, jst), want: []string{popup}},
+		{at: time.Date(2026, 12, 21, 10, 50, 0, 0, jst)},
+		{at: time.Date(2026, 12, 21, 11, 10, 0, 0, jst), want: []string{popup}},
 	}
 	for _, s := range steps {
 		events := []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: s.at, ReceivedAt: s.at}}
@@ -331,6 +333,72 @@ func TestDecideCountsEventsInTheSession(t *testing.T) {
 		if diff := cmp.Diff(s.want, popupIDs(decisions)); diff != "" {
 			t.Errorf("Decide(page view at %v) popup IDs mismatch (-want +got):\n%s", s.at, diff)
 		}
+	}
+}
+
+func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	popup := registerPopup(t, pool, Popup{
+		Headline:      "気になる商品はありましたか",
+		ButtonLabel:   "ランキングを見る",
+		ButtonURL:     "/ranking",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+		},
+	})
+	// 各ビジターは、商品ページを開いた後、カートのページをリロードし続け、また商品ページを開いた。
+	tests := []struct {
+		name      string
+		visitorID string
+		paths     []string
+		want      []string
+	}{
+		{
+			name:      "first_item_page_is_the_10000th",
+			visitorID: "v-7f3a",
+			paths:     slices.Concat([]string{"/items/101"}, slices.Repeat([]string{"/cart"}, 9998), []string{"/items/102"}),
+			want:      []string{popup},
+		},
+		{
+			name:      "first_item_page_is_the_10001st",
+			visitorID: "v-2c9d",
+			paths:     slices.Concat([]string{"/items/101"}, slices.Repeat([]string{"/cart"}, 9999), []string{"/items/102"}),
+			want:      nil,
+		},
+	}
+	// 各ビジターのページビューは 1 秒ごとに起き、最後のページビューが判定の契機になる。
+	start := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	var events []collect.Event
+	triggers := make(map[string]int)
+	for _, tt := range tests {
+		for i, path := range tt.paths {
+			at := start.Add(time.Duration(i) * time.Second)
+			events = append(events, collect.Event{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: path, OccurredAt: at, ReceivedAt: at})
+		}
+		triggers[tt.visitorID] = len(events) - 1
+	}
+	recordEvents(t, pool, events)
+	decider := NewDecider(pool)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := events[triggers[tt.visitorID]]
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, []collect.Event{trigger}, trigger.OccurredAt)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
 	}
 }
 

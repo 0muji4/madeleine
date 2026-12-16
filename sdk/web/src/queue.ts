@@ -7,7 +7,12 @@ import {
   type CollectResponse,
   type Event,
 } from './gen/madeleine/v1/collect_pb.js';
-import {loadEvents, saveEvents} from './storage.js';
+import {
+  loadEvents,
+  loadLastSentAtMs,
+  saveEvents,
+  saveLastSentAtMs,
+} from './storage.js';
 
 const path = '/madeleine/v1/events';
 const batchDelayMs = 1000;
@@ -17,6 +22,8 @@ const keepaliveBytes = 64 * 1024;
 const sentAtBytes = 11;
 // 配信サーバーは発生から 11 分より前のイベントを破棄するので、SDK は 10 分を過ぎたイベントを送らない。
 const maxEventAgeMs = 10 * 60 * 1000;
+// 配信サーバーはビジター ID ごとに 1 分間のリクエストの数に上限を設けるので、1 つのタブから送る間隔を空ける。
+const minSendIntervalMs = 500;
 const firstRetryDelayMs = 1000;
 const maxRetryDelayMs = 60 * 1000;
 
@@ -28,6 +35,7 @@ export class EventQueue {
   private responded = false;
   private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private lastSentAtMs = loadLastSentAtMs();
 
   /** onResponse は、配信サーバーがイベントを受け付けたリクエストごとに、レスポンスの CollectResponse を受け取る。 */
   constructor(
@@ -41,7 +49,10 @@ export class EventQueue {
     this.scheduleFlush();
   }
 
-  /** イベントを保持し、発生したタスクの終わりに、保持しているほかのイベントとまとめて送る。 */
+  /**
+   * イベントを保持し、発生したタスクの終わりに、保持しているほかのイベントとまとめて送る。
+   * 前の送信から 0.5 秒たっていなければ、0.5 秒たった時点で送る。
+   */
   addWithoutWaiting(event: Event): void {
     this.events.push(event);
     saveEvents(this.events);
@@ -50,7 +61,7 @@ export class EventQueue {
       this.scheduleFlush();
       return;
     }
-    queueMicrotask(() => this.flush());
+    queueMicrotask(() => this.flushAfterInterval());
   }
 
   /**
@@ -66,7 +77,7 @@ export class EventQueue {
   }
 
   /**
-   * 送信中でないイベントを keepalive の上限に収まるだけすぐに送る。
+   * 送信中でないイベントを keepalive の上限に収まるだけ、送信の間隔を待たずにすぐに送る。
    * 最初のレスポンスが返るまではリクエストを 1 件ずつ送る。
    * 発生から 10 分を過ぎたイベントと 1 件だけで上限を超えるイベントは、送らずに削除する。
    */
@@ -110,7 +121,22 @@ export class EventQueue {
   }
 
   private scheduleFlush(): void {
-    this.timer ??= setTimeout(() => this.flush(), batchDelayMs);
+    this.timer ??= setTimeout(() => this.flushAfterInterval(), batchDelayMs);
+  }
+
+  /** 前の送信から 0.5 秒たっていればすぐに送り、たっていなければ 0.5 秒たった時点で送る。 */
+  private flushAfterInterval(): void {
+    // 時計が戻っても、0.5 秒より長くは待たない。
+    const waitMs = Math.min(
+      this.lastSentAtMs + minSendIntervalMs - Date.now(),
+      minSendIntervalMs,
+    );
+    if (waitMs <= 0) {
+      this.flush();
+      return;
+    }
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flush(), waitMs);
   }
 
   private async send(batch: Event[]): Promise<void> {
@@ -125,6 +151,8 @@ export class EventQueue {
       this.sending.add(event.eventId);
     }
     this.sendingBytes += body.length;
+    this.lastSentAtMs = Date.now();
+    saveLastSentAtMs(this.lastSentAtMs);
 
     let response: Response | undefined;
     try {
@@ -152,7 +180,7 @@ export class EventQueue {
     this.remove(batch);
     // 最初のレスポンスを待っていたイベントと上限に収まらずに残ったイベントを送る。
     if (this.events.some(event => !this.sending.has(event.eventId))) {
-      this.flush();
+      this.flushAfterInterval();
     }
     if (response.ok) {
       await this.read(response);
@@ -183,7 +211,7 @@ export class EventQueue {
       Math.min(maxRetryDelayMs, firstRetryDelayMs * 2 ** (this.failures - 1));
     clearTimeout(this.timer);
     this.timer = setTimeout(
-      () => this.flush(),
+      () => this.flushAfterInterval(),
       Math.max(backoffMs, retryAfterMs(response)),
     );
   }

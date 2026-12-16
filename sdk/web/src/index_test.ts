@@ -145,7 +145,8 @@ describe('init', () => {
     });
     const sdk = await loadSDK();
     sdk.init();
-    await vi.advanceTimersByTimeAsync(0);
+    // ページビューの送信から、送信の間隔の 0.5 秒をあける。
+    await vi.advanceTimersByTimeAsync(500);
 
     sdk.track('add_to_cart', {item_id: '123'});
     await vi.advanceTimersByTimeAsync(0);
@@ -168,7 +169,8 @@ describe('init', () => {
   it('sends a custom event and a page view that occur in the same task in one request', async () => {
     const sdk = await loadSDK();
     sdk.init();
-    await vi.advanceTimersByTimeAsync(0);
+    // ページビューの送信から、送信の間隔の 0.5 秒をあける。
+    await vi.advanceTimersByTimeAsync(500);
 
     sdk.track('add_to_cart', {item_id: '123'});
     history.pushState(null, '', '/cart');

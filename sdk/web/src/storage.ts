@@ -39,6 +39,26 @@ export function saveEvents(events: readonly Event[]): void {
   }
 }
 
+const lastSentAtKey = 'madeleine_last_sent_at';
+
+/** このタブで最後にリクエストを送った時刻（UNIX 時間のミリ秒）を sessionStorage から読み込む。読み込めなければ 0 を返す。 */
+export function loadLastSentAtMs(): number {
+  try {
+    return Number(sessionStorage.getItem(lastSentAtKey) ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** このタブで最後にリクエストを送った時刻を sessionStorage に保存する。保存できなくても例外を投げない。 */
+export function saveLastSentAtMs(ms: number): void {
+  try {
+    sessionStorage.setItem(lastSentAtKey, String(ms));
+  } catch {
+    // sessionStorage を使えないときは、送った時刻をメモリだけに保持する。
+  }
+}
+
 const shownPopupsKey = 'madeleine_shown_popups';
 
 /** このタブで表示したポップアップの ID を sessionStorage から読み込む。読み込めなければ空の配列を返す。 */

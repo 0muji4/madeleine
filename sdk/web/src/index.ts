@@ -40,7 +40,7 @@ export function track(name: string, params: Params = {}): void {
 export function init(options: InitOptions = {}): void {
   queryParams = options.queryParams ?? [];
   observePageViews(trackPageView);
-  // ページを移るときやタブを閉じるときは 1 秒待つ間にページが閉じられるので、タブが非表示になった時点で送る。
+  // ページを移るときやタブを閉じるときは待つ間にページが閉じられるので、タブが非表示になった時点で、送信の間隔も待たずに送る。
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       queue.flush();

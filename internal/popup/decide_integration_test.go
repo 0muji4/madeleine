@@ -402,6 +402,179 @@ func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
 	}
 }
 
+func TestDecideCountsEventsInThePastNDays(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// PRD: セッションをまたぐ配信条件の表 1 のポップアップである。
+	popup := registerPopup(t, pool, Popup{
+		Headline:      "カートの商品に使えるクーポン",
+		ButtonLabel:   "クーポンを受け取る",
+		ButtonURL:     "/coupons/cart",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
+			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
+		},
+	})
+	// 各ビジターは、earlier のイベントの後、at にページを開いた。
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name      string
+		visitorID string
+		earlier   []collect.Event
+		want      []string
+	}{
+		{
+			name:      "table_2_add_to_cart",
+			visitorID: "v-7f3a",
+			earlier: []collect.Event{
+				{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: time.Date(2026, 12, 20, 15, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 20, 15, 0, 0, 0, jst)},
+			},
+			want: []string{popup},
+		},
+		{
+			name:      "table_2_purchase",
+			visitorID: "v-2c9d",
+			earlier: []collect.Event{
+				{VisitorID: "v-2c9d", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: time.Date(2026, 12, 20, 15, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 20, 15, 0, 0, 0, jst)},
+				{VisitorID: "v-2c9d", Name: "purchase", Params: map[string]any{}, URL: "/checkout", OccurredAt: time.Date(2026, 12, 20, 15, 5, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 20, 15, 5, 0, 0, jst)},
+			},
+			want: nil,
+		},
+		{
+			name:      "table_2_two_days_ago",
+			visitorID: "v-91be",
+			earlier: []collect.Event{
+				{VisitorID: "v-91be", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: time.Date(2026, 12, 19, 9, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 19, 9, 0, 0, 0, jst)},
+			},
+			want: nil,
+		},
+		{
+			name:      "exactly_24_hours_ago",
+			visitorID: "v-4b1e",
+			earlier: []collect.Event{
+				{VisitorID: "v-4b1e", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-24 * time.Hour), ReceivedAt: at.Add(-24 * time.Hour)},
+			},
+			want: []string{popup},
+		},
+		{
+			name:      "a_second_before_24_hours_ago",
+			visitorID: "v-8d02",
+			earlier: []collect.Event{
+				{VisitorID: "v-8d02", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-24*time.Hour - time.Second), ReceivedAt: at.Add(-24*time.Hour - time.Second)},
+			},
+			want: nil,
+		},
+	}
+	var events []collect.Event
+	triggers := make(map[string]int)
+	for _, tt := range tests {
+		events = append(events, tt.earlier...)
+		events = append(events, collect.Event{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/", OccurredAt: at, ReceivedAt: at})
+		triggers[tt.visitorID] = len(events) - 1
+	}
+	recordEvents(t, pool, events)
+	decider := NewDecider(pool)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := events[triggers[tt.visitorID]]
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, []collect.Event{trigger}, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideCombinesThisSessionAndThePastNDays(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	popup := registerPopup(t, pool, Popup{
+		Headline:      "気になる商品はありましたか",
+		ButtonLabel:   "ランキングを見る",
+		ButtonURL:     "/ranking",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least", Days: 1},
+		},
+	})
+	// 各ビジターは、earlier のページビューの後、at に /items/103 を開いた。at の 5 分前のページビューは、at と同じセッションに入る。
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name      string
+		visitorID string
+		earlier   []collect.Event
+		want      []string
+	}{
+		{
+			name:      "both_met",
+			visitorID: "v-7f3a",
+			earlier: []collect.Event{
+				{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-20 * time.Hour), ReceivedAt: at.Add(-20 * time.Hour)},
+				{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/102", OccurredAt: at.Add(-5 * time.Minute), ReceivedAt: at.Add(-5 * time.Minute)},
+			},
+			want: []string{popup},
+		},
+		{
+			name:      "once_in_this_session",
+			visitorID: "v-2c9d",
+			earlier: []collect.Event{
+				{VisitorID: "v-2c9d", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-20 * time.Hour), ReceivedAt: at.Add(-20 * time.Hour)},
+				{VisitorID: "v-2c9d", Name: "page_view", Params: map[string]any{}, URL: "/items/102", OccurredAt: at.Add(-20*time.Hour + time.Minute), ReceivedAt: at.Add(-20*time.Hour + time.Minute)},
+			},
+			want: nil,
+		},
+		{
+			name:      "twice_in_the_past_day",
+			visitorID: "v-91be",
+			earlier: []collect.Event{
+				{VisitorID: "v-91be", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-48 * time.Hour), ReceivedAt: at.Add(-48 * time.Hour)},
+				{VisitorID: "v-91be", Name: "page_view", Params: map[string]any{}, URL: "/items/102", OccurredAt: at.Add(-5 * time.Minute), ReceivedAt: at.Add(-5 * time.Minute)},
+			},
+			want: nil,
+		},
+	}
+	var events []collect.Event
+	triggers := make(map[string]int)
+	for _, tt := range tests {
+		events = append(events, tt.earlier...)
+		events = append(events, collect.Event{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/103", OccurredAt: at, ReceivedAt: at})
+		triggers[tt.visitorID] = len(events) - 1
+	}
+	recordEvents(t, pool, events)
+	decider := NewDecider(pool)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := events[triggers[tt.visitorID]]
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, []collect.Event{trigger}, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
 func TestDecideJudgesBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)

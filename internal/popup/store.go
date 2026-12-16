@@ -207,10 +207,16 @@ func countEvents(ctx context.Context, pool *pgxpool.Pool, visitorID, name string
 	return count, err
 }
 
-// pageViewPaths は、visitorID のビジターの from から to までのページビューの URL のパスを、新しい順に limit 件まで返す。
-func pageViewPaths(ctx context.Context, pool *pgxpool.Pool, visitorID string, from, to time.Time, limit int) ([]string, error) {
+// pageViewAt は、1 件のページビューの URL のパスと発生日時である。
+type pageViewAt struct {
+	path       string
+	occurredAt time.Time
+}
+
+// pageViewsBetween は、visitorID のビジターの from から to までのページビューを、新しい順に limit 件まで返す。
+func pageViewsBetween(ctx context.Context, pool *pgxpool.Pool, visitorID string, from, to time.Time, limit int) ([]pageViewAt, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT url
+		SELECT url, occurred_at
 		FROM events
 		WHERE visitor_id = $1 AND name = $2 AND occurred_at BETWEEN $3 AND $4
 		ORDER BY occurred_at DESC
@@ -218,17 +224,17 @@ func pageViewPaths(ctx context.Context, pool *pgxpool.Pool, visitorID string, fr
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (pageViewAt, error) {
 		var rawURL string
-		if err := row.Scan(&rawURL); err != nil {
-			return "", err
+		var v pageViewAt
+		if err := row.Scan(&rawURL, &v.occurredAt); err != nil {
+			return pageViewAt{}, err
 		}
-		// collect は、解釈できない URL のイベントも記録するので、pageViewPaths は、そのイベントのパスを空の文字列として返す。
-		u, err := url.Parse(rawURL)
-		if err != nil {
-			return "", nil
+		// collect は、解釈できない URL のイベントも記録するので、pageViewsBetween は、そのイベントのパスを空の文字列として返す。
+		if u, err := url.Parse(rawURL); err == nil {
+			v.path = u.Path
 		}
-		return u.Path, nil
+		return v, nil
 	})
 }
 

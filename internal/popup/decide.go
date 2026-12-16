@@ -66,12 +66,14 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 	if err != nil {
 		return nil, nil
 	}
-	// decide は、行動の条件を持つポップアップが候補に入ったときに、セッションの始まりを 1 回だけ求める。
-	var s *session
+	var candidates []Popup
 	for _, p := range popups {
-		if !pathMatches(u.Path, p.Path, p.PathMatch) {
-			continue
+		if pathMatches(u.Path, p.Path, p.PathMatch) {
+			candidates = append(candidates, p)
 		}
+	}
+	k := &counter{pool: d.pool, visitorID: visitorID, candidates: candidates, end: trigger.OccurredAt}
+	for _, p := range candidates {
 		// decide は、行動の条件を持たないポップアップを、そのページのページビューだけで判定する。
 		if len(p.BehaviorConditions) == 0 {
 			if trigger.Name == pageView {
@@ -79,14 +81,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 			}
 			continue
 		}
-		if s == nil {
-			start, err := sessionStart(ctx, d.pool, visitorID, trigger.OccurredAt)
-			if err != nil {
-				return nil, err
-			}
-			s = &session{pool: d.pool, visitorID: visitorID, start: start, end: trigger.OccurredAt}
-		}
-		ok, err := s.satisfies(ctx, p)
+		ok, err := k.satisfies(ctx, p)
 		if err != nil {
 			return nil, err
 		}
@@ -119,20 +114,24 @@ func pathMatches(path, pattern, match string) bool {
 	return strings.HasPrefix(path, pattern)
 }
 
-// session は、契機となったイベントを含むセッションのうち、契機までのイベントの回数を数える。
-type session struct {
-	pool          *pgxpool.Pool
-	visitorID     string
-	start, end    time.Time
-	pageViewPaths []string
-	// pageViewsRead は、ページビューを読み出したかどうかである。session は、ページビューの条件が複数あっても、ページビューを 1 回だけ読み出す。
+// counter は、契機となったイベントまでに起きたイベントの回数を、行動の条件ごとの範囲で数える。
+type counter struct {
+	pool      *pgxpool.Pool
+	visitorID string
+	// candidates は、判定の候補のポップアップである。counter は、候補のページビューの条件の範囲をまとめて、ページビューを 1 回だけ読み出す。
+	candidates []Popup
+	// end は、契機となったイベントの発生日時である。
+	end time.Time
+	// sessionStart は、求めるまでゼロ値である。counter は、「このセッション」の条件を数えるときだけ求める。
+	sessionStart  time.Time
+	pageViews     []pageViewAt
 	pageViewsRead bool
 }
 
-// satisfies は、s のイベントの回数が、p の行動の条件を p の組み合わせ方で満たすときに true を返す。
-func (s *session) satisfies(ctx context.Context, p Popup) (bool, error) {
+// satisfies は、k が数えたイベントの回数が、p の行動の条件を p の組み合わせ方で満たすときに true を返す。
+func (k *counter) satisfies(ctx context.Context, p Popup) (bool, error) {
 	for _, c := range p.BehaviorConditions {
-		count, err := s.count(ctx, c)
+		count, err := k.count(ctx, c)
 		if err != nil {
 			return false, err
 		}
@@ -150,26 +149,69 @@ func (s *session) satisfies(ctx context.Context, p Popup) (bool, error) {
 	return p.BehaviorMatch == "all", nil
 }
 
-// count は、s のうち c に当てはまるイベントの回数を返す。
+// count は、c の範囲で c に当てはまるイベントの回数を返す。
 // イベント名の条件では、判定に要るのが c の回数に達したかどうかだけなので、count は c の回数まで数える。
-func (s *session) count(ctx context.Context, c BehaviorCondition) (int, error) {
-	if c.Path == "" {
-		return countEvents(ctx, s.pool, s.visitorID, c.EventName, s.start, s.end, c.Times)
+func (k *counter) count(ctx context.Context, c BehaviorCondition) (int, error) {
+	from, err := k.from(ctx, c)
+	if err != nil {
+		return 0, err
 	}
-	if !s.pageViewsRead {
-		paths, err := pageViewPaths(ctx, s.pool, s.visitorID, s.start, s.end, pageViewReadLimit)
-		if err != nil {
+	if c.Path == "" {
+		return countEvents(ctx, k.pool, k.visitorID, c.EventName, from, k.end, c.Times)
+	}
+	if !k.pageViewsRead {
+		if err := k.readPageViews(ctx); err != nil {
 			return 0, err
 		}
-		s.pageViewPaths, s.pageViewsRead = paths, true
 	}
 	count := 0
-	for _, path := range s.pageViewPaths {
-		if pathMatches(path, c.Path, c.PathMatch) {
+	for _, v := range k.pageViews {
+		if !v.occurredAt.Before(from) && pathMatches(v.path, c.Path, c.PathMatch) {
 			count++
 		}
 	}
 	return count, nil
+}
+
+// from は、c の回数を数える範囲の始まりを返す。
+// counter は、「過去N日間」の条件を契機の N×24 時間前から、「このセッション」の条件をセッションの始まりから数える。
+func (k *counter) from(ctx context.Context, c BehaviorCondition) (time.Time, error) {
+	if c.Days > 0 {
+		return k.end.Add(-time.Duration(c.Days) * 24 * time.Hour), nil
+	}
+	if k.sessionStart.IsZero() {
+		start, err := sessionStart(ctx, k.pool, k.visitorID, k.end)
+		if err != nil {
+			return time.Time{}, err
+		}
+		k.sessionStart = start
+	}
+	return k.sessionStart, nil
+}
+
+// readPageViews は、候補のページビューの条件の範囲で最も早い始まりから、ページビューを読み出す。
+func (k *counter) readPageViews(ctx context.Context) error {
+	earliest := k.end
+	for _, p := range k.candidates {
+		for _, c := range p.BehaviorConditions {
+			if c.Path == "" {
+				continue
+			}
+			from, err := k.from(ctx, c)
+			if err != nil {
+				return err
+			}
+			if from.Before(earliest) {
+				earliest = from
+			}
+		}
+	}
+	views, err := pageViewsBetween(ctx, k.pool, k.visitorID, earliest, k.end, pageViewReadLimit)
+	if err != nil {
+		return err
+	}
+	k.pageViews, k.pageViewsRead = views, true
+	return nil
 }
 
 // popupDecision は、trigger を契機に p を表示する決定を、delay の待ち時間とともに返す。

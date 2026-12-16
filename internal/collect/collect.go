@@ -37,6 +37,8 @@ type Event struct {
 	URL        string
 	OccurredAt time.Time
 	ReceivedAt time.Time
+	// UserID は、発生時にログインしていた会員のユーザー ID である。ログインしていなければ空である。
+	UserID string
 }
 
 // Recorder は受け取ったイベントを記録する。
@@ -98,6 +100,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			URL:        e.GetUrl(),
 			OccurredAt: occurredAt,
 			ReceivedAt: receivedAt,
+			UserID:     e.GetUserId(),
 		})
 	}
 

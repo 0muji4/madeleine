@@ -44,8 +44,9 @@ func TestRecorderRecordsEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Recorder は、ユーザー ID を events ではなく user_periods に記録する。
 	rows, err := recorder.Pool.Query(t.Context(), `
-		SELECT event_id::text, visitor_id, name, params, url, occurred_at, received_at
+		SELECT event_id::text, visitor_id, name, params, url, occurred_at, received_at, '' AS user_id
 		FROM events ORDER BY occurred_at`)
 	if err != nil {
 		t.Fatal(err)

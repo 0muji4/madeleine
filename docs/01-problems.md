@@ -1,69 +1,69 @@
-# 1. Web接客の業務とその問題
+# 1. Web engagement work and its problems
 
-## 概要
+## Overview
 
-専用のツールを使わずに接客する組織でも、Googleが無料で提供するツールを組み合わせれば、計測から効果の確認までの各段階を、ある程度までツールで行える。ここでいう接客（Web接客）は、組織がサイトやアプリの画面にポップアップやクーポンなどを表示し、ユーザーを購入や会員登録などの行動に導くことである（[お名前.com](https://www.onamae.com/business/article/27334/)）。
+Even an organization that does engagement without a dedicated tool can use tools, to some extent, for each stage from measurement to checking effectiveness by combining tools that Google provides for free. Engagement (web engagement) here means that an organization shows popups, coupons, and similar content on the screens of its site or app to guide users toward actions such as purchases or member registration ([Onamae.com](https://www.onamae.com/business/article/27334/)).
 
-しかし、この組み合わせでは、行動データを集めるツールと接客を配信するツールが分かれ、配信するツールもWebとアプリで分かれる。この構造のため、組織は、ユーザーの直前の複数の行動を配信条件に使えず、同じユーザーへの接客をWebとアプリで1つの行動データにもとづいて扱えない。また、組織は、Webでは接客の効果を確かめる仕組みを別に用意する必要がある。
+However, in this combination, the tool that collects behavior data and the tool that delivers engagements are separate, and the delivery tool is also split between the web and the app. Because of this structure, the organization cannot use a user's multiple recent actions as delivery conditions, and cannot handle engagements for the same user on the web and in the app based on one set of behavior data. In addition, on the web, the organization needs to prepare a separate mechanism to check the effectiveness of engagements.
 
-## 比較の前提
+## Basis of comparison
 
-この文書では、専用のツールを使わない組織として、次の4つのツールを組み合わせて接客する組織を考える。4つのツールは、計測、配信、効果の確認の各段階を担い、いずれもGoogleが無料で提供している。専用のツールを使わない場合に組織が取りうる構成のうち、各段階をツールで行える構成として、この組み合わせを比較の相手とする。
+As an organization that does not use a dedicated tool, this document considers an organization that combines the following four tools for engagement. The four tools cover the stages of measurement, delivery, and checking effectiveness, and Google provides all of them for free. Among the setups that an organization can take without a dedicated tool, this document compares against this combination because it covers each stage with a tool.
 
-| ツール | 担う段階 | 対象 |
+| Tool | Stage it covers | Target |
 | --- | --- | --- |
-| Google アナリティクス 4（GA4） | 計測 | Web、アプリ |
-| Google タグ マネージャー（GTM） | 接客の配信 | Web |
-| Firebase In-App Messaging | 接客の配信 | iOS、Android |
-| Firebase A/B Testing | 効果の確認 | iOS、Android |
+| Google Analytics 4 (GA4) | Measurement | Web, app |
+| Google Tag Manager (GTM) | Engagement delivery | Web |
+| Firebase In-App Messaging | Engagement delivery | iOS, Android |
+| Firebase A/B Testing | Checking effectiveness | iOS, Android |
 
-## 業務の段階
+## Workflow stages
 
-この組織は、接客を次の4つの段階で進める。
+This organization runs engagement in the following four stages.
 
-1. 計測：組織は、GA4の計測タグをサイトに、GA4のSDKをアプリに組み込み、ユーザーのイベントを計測する。担当者は、GA4のレポートで集計値を確認し、ユーザーエクスプローラーで個々のユーザーの行動を時系列で確認できる（[島田, 2025](https://webtan.impress.co.jp/e/2025/11/10/50322)）。
-2. 施策の立案と配信の設定：担当者は、WebではGTMでタグとトリガーを設定し、アプリではIn-App Messagingのキャンペーンでターゲットとトリガーを設定する。GTMを使うと、サイトのコードを編集せずにタグを追加・更新できる（[Google](https://developers.google.com/tag-manager?hl=ja)）。In-App Messagingでは、Firebaseコンソールでメッセージのスタイル、ターゲット、スケジュールを変更できる（[Firebase](https://firebase.google.com/docs/in-app-messaging/explore-use-cases?hl=ja)）。どちらの場合も、組織はサイトやアプリをリリースせずに接客を変えられる。
-3. 接客の表示：Webでは、GTMのカスタムHTMLタグに書いたHTMLとJavaScriptでポップアップを表示する。アプリでは、In-App Messagingのテンプレート（カード、モーダル、画像のみ、バナー）で表示する。
-4. 効果の確認：アプリでは、Firebase A/B Testingで、メッセージのバリアントがベースラインより効果的かどうかを判断できる（[Firebase](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging?hl=ja)）。Webでは、Googleが提供していたA/BテストツールのGoogle オプティマイズが2023年9月30日に終了しており、Googleは代わりに他社のA/BテストツールとGA4の連携を提供している（[Google](https://support.google.com/analytics/answer/12979939)）。
+1. Measurement: The organization adds the GA4 measurement tag to its site and the GA4 SDK to its app, and measures user events. The marketer can check aggregated values in GA4 reports and check each user's behavior in chronological order in the user explorer ([Shimada, 2025](https://webtan.impress.co.jp/e/2025/11/10/50322)).
+2. Planning campaigns and configuring delivery: On the web, the marketer configures tags and triggers in GTM. In the app, the marketer configures targeting and triggers in an In-App Messaging campaign. With GTM, the organization can add and update tags without editing the site's code ([Google](https://developers.google.com/tag-manager?hl=ja)). With In-App Messaging, the organization can change the message style, targeting, and schedule in the Firebase console ([Firebase](https://firebase.google.com/docs/in-app-messaging/explore-use-cases?hl=ja)). In both cases, the organization can change engagements without releasing the site or app.
+3. Showing engagements: On the web, HTML and JavaScript written in a GTM Custom HTML tag show the popup. In the app, In-App Messaging templates (card, modal, image only, banner) show the engagement.
+4. Checking effectiveness: In the app, the organization can use Firebase A/B Testing to determine whether a message variant is more effective than the baseline ([Firebase](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging?hl=ja)). On the web, Google Optimize, the A/B testing tool that Google provided, ended on September 30, 2023, and Google instead provides integrations between GA4 and third-party A/B testing tools ([Google](https://support.google.com/analytics/answer/12979939)).
 
-## 各段階の問題
+## Problems in each stage
 
-この組み合わせには、次の3つの問題がある。
+This combination has the following three problems.
 
-### 問題1：配信条件に使える行動データが、直前のイベントか、処理に時間のかかる集計に限られる
+### Problem 1: The behavior data available for delivery conditions is limited to the latest event or to aggregates that take time to process
 
-In-App Messagingでは、担当者はトリガーとして、デフォルトのイベントか、Google アナリティクスで記録したイベントを指定する（[Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)）。過去の行動でユーザーを絞り込むには、担当者はGA4のオーディエンスを使う。しかし、GA4ではデータの処理に24〜48時間かかることがある（[Google](https://support.google.com/analytics/answer/11198161)）。また、GA4の開発者向けドキュメントは、オーディエンスのエクスポートではメンバーシップが1日に1回更新されると説明している（[Google](https://developers.google.com/analytics/devguides/reporting/data/v1/audience-export-expectations?hl=ja)）。In-App Messagingの絞り込みに使うオーディエンスの更新の間隔は、Firebaseのドキュメントでは確認できなかった。ただし、このオーディエンスもGA4が処理したデータにもとづく。このため、担当者は、「このセッションで商品ページを3回見たユーザー」のように、直前の複数の行動を組み合わせた条件を、ツールの設定だけでは指定できない。この条件を使うには、エンジニアがアプリのコードで行動を数え、条件を満たしたときにイベントを送る処理を施策ごとに実装し、アプリをリリースする必要がある。Webでも、GTMのトリガーはページの表示やクリックなどの条件でタグを発火させるものであり（[エックスサーバー](https://www.xserver.ne.jp/bizhp/google-tag-manager)）、ページをまたいだ行動を条件にするには、担当者が行動を記録して数えるJavaScriptを書く必要がある。
+In In-App Messaging, the marketer specifies as a trigger either a default event or an event recorded in Google Analytics ([Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)). To narrow down users by past behavior, the marketer uses GA4 audiences. However, GA4 can take 24 to 48 hours to process data ([Google](https://support.google.com/analytics/answer/11198161)). In addition, the GA4 developer documentation explains that audience exports update membership once a day ([Google](https://developers.google.com/analytics/devguides/reporting/data/v1/audience-export-expectations?hl=ja)). We could not confirm in the Firebase documentation how often the audiences used for In-App Messaging targeting are updated. However, these audiences are also based on data that GA4 has processed. Therefore, the marketer cannot specify, with tool settings alone, a condition that combines multiple recent actions, such as "users who viewed a product page three times in this session". To use this condition, engineers need to implement, for each campaign, app code that counts the actions and sends an event when the condition is met, and then release the app. On the web as well, GTM triggers fire tags on conditions such as page views and clicks ([Xserver](https://www.xserver.ne.jp/bizhp/google-tag-manager)), so to use behavior across pages as a condition, the marketer needs to write JavaScript that records and counts the behavior.
 
-### 問題2：Webとアプリで別のツールを使うため、同じユーザーへの接客を1つの行動データで扱えない
+### Problem 2: Because the web and the app use separate tools, the organization cannot handle engagements for the same user with one set of behavior data
 
-In-App Messagingが対応するのは、iOS、Android、Flutterのアプリである（[Firebase](https://firebase.google.com/docs/in-app-messaging/?hl=ja)）。そのため、組織は、Webの接客にGTMを、アプリの接客にIn-App Messagingを使い、同じ施策を2つのツールで別々に設定する。In-App Messagingの表示頻度の上限はデバイスごとに設定されるので（[Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)）、あるユーザーがWebで接客を見たことは、アプリでの表示頻度には反映されない。また、Webでは、GTMのカスタムHTMLタグに、ポップアップの要素を作り、ページ内の位置に配置し直すJavaScriptを書く必要がある（[クラスメソッド](https://dev.classmethod.jp/articles/google-tag-manager-advertise-html-distribute/)）。そのため、同じ接客でも、Webではコードを書き、アプリではテンプレートを設定することになる。
+In-App Messaging supports iOS, Android, and Flutter apps ([Firebase](https://firebase.google.com/docs/in-app-messaging/?hl=ja)). Therefore, the organization uses GTM for web engagements and In-App Messaging for app engagements, and configures the same campaign separately in the two tools. In-App Messaging sets the display frequency limit per device ([Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)), so the fact that a user saw an engagement on the web is not reflected in the display frequency in the app. In addition, on the web, the organization needs to write JavaScript in a GTM Custom HTML tag that creates the popup elements and repositions them within the page ([Classmethod](https://dev.classmethod.jp/articles/google-tag-manager-advertise-html-distribute/)). Therefore, even for the same engagement, the organization writes code on the web and configures a template in the app.
 
-### 問題3：Webでは、接客の効果を確かめる仕組みを別に用意する必要がある
+### Problem 3: On the web, the organization needs to prepare a separate mechanism to check the effectiveness of engagements
 
-アプリでは、Firebase A/B Testingで、接客のバリアントをベースラインと比べられる。Webでは、Google オプティマイズの終了後、Googleの無料のA/Bテストツールはなくなった（[Google](https://support.google.com/analytics/answer/12979939)）。そのため、Webで接客を表示するグループと表示しないグループを比べるには、組織は他社のツールを導入するか、ユーザーを無作為に振り分ける処理を自分で書く必要がある。前後比較で済ませると、担当者は、季節などの背景要因による変化と施策の効果を区別できず、効果を過大または過小に評価するおそれがある（[ブレインパッド, 2025](https://speakerdeck.com/brainpadpr/effect-verification-causal-inference)）。
+In the app, the organization can compare engagement variants with the baseline in Firebase A/B Testing. On the web, Google no longer offers a free A/B testing tool after the end of Google Optimize ([Google](https://support.google.com/analytics/answer/12979939)). Therefore, to compare a group that sees an engagement on the web with a group that does not, the organization needs to adopt a third-party tool or write its own logic that assigns users at random. If the marketer settles for a before-and-after comparison, the marketer cannot distinguish changes caused by background factors such as the season from the effect of the campaign, and may overestimate or underestimate the effect ([BrainPad, 2025](https://speakerdeck.com/brainpadpr/effect-verification-causal-inference)).
 
-## 結論
+## Conclusion
 
-3つの問題は、行動データを集めるツールと接客を配信するツールが分かれていることから生じている（図1）。行動データはGA4に集まり、配信条件に使えるのは、配信するツールがその場で受け取るイベントか、GA4が時間をかけて処理した集計である（問題1）。配信するツールはWebとアプリで分かれ、同じユーザーへの接客を1つの行動データで扱えない（問題2）。効果を確かめる仕組みもアプリにしかなく、Webでは別に用意する（問題3）。
+The three problems arise because the tool that collects behavior data and the tool that delivers engagements are separate (Figure 1). Behavior data collects in GA4, and delivery conditions can use only the events that the delivery tool receives on the spot or the aggregates that GA4 takes time to process (Problem 1). The delivery tools are split between the web and the app, so the organization cannot handle engagements for the same user with one set of behavior data (Problem 2). The mechanism to check effectiveness also exists only for the app, and the organization prepares one separately for the web (Problem 3).
 
-![図1 無料のツールを組み合わせた接客の構成](images/problems-1.svg)
+![Figure 1: Engagement setup that combines free tools](images/problems-1.svg)
 
-図1 無料のツールを組み合わせた接客の構成。実線の矢印はイベントと接客の流れを、破線の矢印はGA4のオーディエンスが配信条件に使われる流れを示す。赤字と赤い破線の枠は、その箇所で起きる問題を示す。
+Figure 1: Engagement setup that combines free tools. Solid arrows show the flow of events and engagements, and the dashed arrow shows the flow in which GA4 audiences are used as delivery conditions. Red text and the red dashed frame show the problems that occur at those points.
 
-したがって、専用のツールを使わない組織の問題は、行動データを集めるツールと接客を配信するツールが分かれ、配信するツールがWebとアプリでも分かれていることに帰着する。
+Therefore, the problems of an organization that does not use a dedicated tool come down to this: the tool that collects behavior data and the tool that delivers engagements are separate, and the delivery tool is also split between the web and the app.
 
-## 参考文献
+## References
 
-- お名前.com「[Web接客におけるシナリオとは｜目的や作成ポイントを解説](https://www.onamae.com/business/article/27334/)」
-- 島田敬子（2025）「[GA4のユーザーエクスプローラーでN1分析! ユーザーインサイトを深く知る活用術](https://webtan.impress.co.jp/e/2025/11/10/50322)」、Web担当者Forum
-- Google「[Google タグ マネージャーの概要](https://developers.google.com/tag-manager?hl=ja)」
-- Google「[\[GA4\] Data freshness](https://support.google.com/analytics/answer/11198161)」
-- Google「[オーディエンスのエクスポート データに関する想定](https://developers.google.com/analytics/devguides/reporting/data/v1/audience-export-expectations?hl=ja)」
-- Google「[Google オプティマイズのサポート終了](https://support.google.com/analytics/answer/12979939)」
-- Firebase「[Firebase In-App Messaging](https://firebase.google.com/docs/in-app-messaging/?hl=ja)」
-- Firebase「[Firebase In-App Messaging でできること](https://firebase.google.com/docs/in-app-messaging/explore-use-cases?hl=ja)」
-- Firebase「[キャンペーンを作成する](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)」
-- Firebase「[A/B Testing を使用して In-App Messaging のテストを作成する](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging?hl=ja)」
-- エックスサーバー「[Googleタグマネージャーとは? できること・設定方法・使い方](https://www.xserver.ne.jp/bizhp/google-tag-manager)」
-- クラスメソッド「[Google Tag Managerで広告用のHTMLタグを配信する](https://dev.classmethod.jp/articles/google-tag-manager-advertise-html-distribute/)」
-- 株式会社ブレインパッド（2025）「[【新卒研修資料】効果検証\_因果推論](https://speakerdeck.com/brainpadpr/effect-verification-causal-inference)」、Speaker Deck
+- Onamae.com, "[What is a scenario in web engagement? Its purpose and key points for creating one](https://www.onamae.com/business/article/27334/)"
+- Keiko Shimada (2025), "[N1 analysis with the GA4 user explorer: how to gain deep user insights](https://webtan.impress.co.jp/e/2025/11/10/50322)", Web Tantousha Forum
+- Google, "[Google Tag Manager overview](https://developers.google.com/tag-manager?hl=ja)"
+- Google, "[\[GA4\] Data freshness](https://support.google.com/analytics/answer/11198161)"
+- Google, "[Audience export data expectations](https://developers.google.com/analytics/devguides/reporting/data/v1/audience-export-expectations?hl=ja)"
+- Google, "[Google Optimize sunset](https://support.google.com/analytics/answer/12979939)"
+- Firebase, "[Firebase In-App Messaging](https://firebase.google.com/docs/in-app-messaging/?hl=ja)"
+- Firebase, "[Explore use cases for Firebase In-App Messaging](https://firebase.google.com/docs/in-app-messaging/explore-use-cases?hl=ja)"
+- Firebase, "[Compose a campaign](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)"
+- Firebase, "[Create In-App Messaging experiments with A/B Testing](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging?hl=ja)"
+- Xserver, "[What is Google Tag Manager? What it can do, how to set it up, and how to use it](https://www.xserver.ne.jp/bizhp/google-tag-manager)"
+- Classmethod, "[Delivering HTML tags for ads with Google Tag Manager](https://dev.classmethod.jp/articles/google-tag-manager-advertise-html-distribute/)"
+- BrainPad Inc. (2025), "[\[New graduate training material\] Effect verification\_Causal inference](https://speakerdeck.com/brainpadpr/effect-verification-causal-inference)", Speaker Deck

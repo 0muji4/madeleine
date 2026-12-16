@@ -1,115 +1,115 @@
-# DD: ユーザーIDの紐付け
+# DD: Linking user IDs
 
-## 背景
+## Background
 
-PRD: ユーザーIDの紐付けは、配信サーバーが、ビジターIDとユーザーIDの紐付けを受け付け（R1）、同じユーザーIDに紐付いたすべてのビジターIDのイベントを、紐付く前のイベントも含めて、1人のユーザーのイベントとして記録することを求める（R2）。また、配信サーバーは、ログアウトした後や別のユーザーIDでログインした後に届いたイベントを、それまでとは別のユーザーのイベントとして記録する（R3）。
+PRD: Linking user IDs requires the delivery server to accept links between visitor IDs and user IDs (R1), and to record the events of all visitor IDs linked to the same user ID, including the events before the link, as the events of one user (R2). In addition, the delivery server records events that arrive after a logout, or after a login with a different user ID, as the events of a different user from before (R3).
 
-現状の配信サーバーは、行動の条件の回数、セッションの始まり、ポップアップを表示済みかどうかを、どれも1つのビジターIDのイベントから求める。R2 を満たすには、配信サーバーは、複数のビジターIDのイベントを合わせて数える必要がある。一方、R3 を満たすには、配信サーバーは、1つのビジターIDのイベントを、ログアウトや別のユーザーIDでのログインの時点で分けて数える必要がある。つまり、配信サーバーが数える単位は、ビジターIDから、ビジターIDのイベントを時刻で区切った期間の集まりに変わる。
+The current delivery server computes the occurrences in behavior conditions, the session start, and whether a popup has already been shown, all from the events of a single visitor ID. To meet R2, the delivery server needs to count the events of multiple visitor IDs together. On the other hand, to meet R3, the delivery server needs to split the events of a single visitor ID at the time of a logout or of a login with a different user ID and count them separately. That is, the unit that the delivery server counts changes from a visitor ID to a set of periods that divide the events of visitor IDs by time.
 
-この DD が答える問いは、配信サーバーが、各ビジターIDのログインの状態がいつ変わったかをどう知り、それをどう保存すれば、ユーザーごとの期間の集まりからイベントを数えられるかである。
+The question that this DD answers is how the delivery server learns when the login state of each visitor ID changed, and how it stores that information so that it can count events from each user's set of periods.
 
-## 概要
+## Overview
 
-配信サーバーは、次の順にユーザーごとのイベントを数える。
+The delivery server counts the events of each user in the following order.
 
-1. Webサイトは、ページを読み込むたびに、ログイン中の会員のユーザーIDを SDK に渡す。SDK は、各イベントに、その発生時点のユーザーIDを付けて送る（Q1）。
-2. 配信サーバーは、イベントを記録するとき、ビジターIDのイベントを、ログアウトの時点と別のユーザーIDでログインした時点で期間に区切る。配信サーバーは、各期間とそのユーザーIDを、紐付けとして保存する（Q2）。ログインした期間には、その期間のうちログインする前のイベントも含まれる。
-3. 配信サーバーは、ポップアップを決めるとき、ビジターIDの最新の期間のユーザーIDを求める。配信サーバーは、そのユーザーIDのすべての期間のイベントから、行動の条件の回数、セッションの始まり、表示済みかどうかを求める。最新の期間がログインしていない期間なら、配信サーバーは、その期間のイベントだけから求める。
+1. Each time a page loads, the website passes the user ID of the logged-in member to the SDK. The SDK sends each event with the user ID at the time the event occurred (Q1).
+2. When the delivery server records events, it divides the events of a visitor ID into periods at the time of a logout and at the time of a login with a different user ID. The delivery server stores each period and its user ID as a link (Q2). A logged-in period also includes the events in that period that occurred before the login.
+3. When the delivery server decides on a popup, it finds the user ID of the latest period of the visitor ID. The delivery server computes the occurrences in behavior conditions, the session start, and whether the popup has already been shown from the events of all periods of that user ID. If the latest period is a period without a login, the delivery server computes them only from the events of that period.
 
-表1は、PRD の表2の例の後、12-22 09:00 に会員がパソコンでログアウトした場合の紐付けである。
+Table 1 shows the links when, after the example in Table 2 of the PRD, the member logs out on the PC at 12-22 09:00.
 
-| ビジターID | 期間 | ユーザーID |
+| Visitor ID | Period | User ID |
 | --- | --- | --- |
-| v-7f3a | 最初のイベントから 12-22 09:00 まで | u-1001 |
-| v-7f3a | 12-22 09:00 から | なし |
-| v-5e21 | 最初のイベントから | u-1001 |
+| v-7f3a | From the first event to 12-22 09:00 | u-1001 |
+| v-7f3a | From 12-22 09:00 | None |
+| v-5e21 | From the first event | u-1001 |
 
-v-5e21 の期間は最初のイベントから始まるので、12-21 10:02 にログインする前の 10:00 のページビューも、u-1001 のイベントとして数えられる。12-22 09:00 以降に v-7f3a で起きたイベントは、ログインしていない期間のイベントなので、u-1001 のイベントとして数えられない。家族がこのパソコンで商品をカートに入れても、u-1001 の行動の条件は変わらない。
+The period of v-5e21 starts from the first event, so the delivery server also counts the page view at 10:00, before the login at 12-21 10:02, as an event of u-1001. The events that occur in v-7f3a after 12-22 09:00 are events of a period without a login, so the delivery server does not count them as events of u-1001. Even if a family member adds a product to the cart on this PC, the behavior conditions of u-1001 do not change.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の2つである。
+In this design, the following two points have trade-offs between the alternatives and require decisions.
 
-- ユーザーIDの伝え方（Q1、R3）：ログインとログアウトのときだけ知らせる代わりに、SDK はすべてのイベントにユーザーIDを付ける。イベントがユーザーIDの分だけ大きくなる代わりに、Webサイトがログアウトを知らせなくても、配信サーバーはログアウトを知る。
-- 紐付けの保存（Q2、R2、R3）：記録したイベントにユーザーIDを書き込む代わりに、配信サーバーは、期間とユーザーIDを別のテーブルに保存する。数えるときに期間ごとにイベントを引く代わりに、イベントのテーブルへの書き込みは追記だけのまま保たれる。
+- How to pass the user ID (Q1, R3): Instead of notifying the delivery server only at login and logout, the SDK attaches the user ID to every event. Events become larger by the size of the user ID; in exchange, the delivery server learns of a logout even if the website does not report it.
+- Storing links (Q2, R2, R3): Instead of writing the user ID into the recorded events, the delivery server stores the periods and user IDs in a separate table. The delivery server looks up events per period when it counts; in exchange, writes to the events table remain append-only.
 
-## Q1 ユーザーIDの伝え方
+## Q1 How to pass the user ID
 
-R3 により、配信サーバーは、各ビジターIDのログインの状態が変わった時点を知る必要がある。会員がログアウトのボタンを押したときだけでなく、ログインの有効期限が切れたときも、ログインの状態は変わる。有効期限が切れたことは Webサイトのサーバーが判断するので、そのときにブラウザで Webサイトの JavaScript が動くとは限らない。
+By R3, the delivery server needs to know when the login state of each visitor ID changed. The login state changes not only when the member presses the logout button but also when the login expires. The website's server determines that the login has expired, so the website's JavaScript does not necessarily run in the browser at that time.
 
-### 採用案：イベントごとに、その時点のユーザーIDを付ける
+### Chosen design: Attach the current user ID to each event
 
-Webサイトは、ページを読み込むたびに、ログイン中の会員のユーザーIDを init に渡す。ログインしていないページでは、WebサイトはユーザーIDを渡さない。ページを読み込み直さずにログインの状態が変わる Webサイトのために、SDK は、ユーザーIDを変える関数も提供する。SDK は、ユーザーIDをページのメモリだけに持ち、各イベントを作るときに、その時点のユーザーIDをイベントに付ける。
+Each time a page loads, the website passes the user ID of the logged-in member to init. On pages where the user is not logged in, the website does not pass a user ID. For websites whose login state changes without reloading the page, the SDK also provides a function that changes the user ID. The SDK holds the user ID only in the memory of the page, and when it creates each event, it attaches the user ID at that time to the event.
 
-Webサイトのサーバーは、ページを返すたびにログインの状態を確かめる。そのため、有効期限が切れた後のページでは、WebサイトはユーザーIDを渡さず、そのページのイベントはユーザーIDを持たない。配信サーバーは、ユーザーIDのないイベントが届いた時点で、ログアウトを知る。
+The website's server checks the login state each time it returns a page. Therefore, on pages after the login has expired, the website does not pass a user ID, and the events on those pages have no user ID. The delivery server learns of the logout when an event without a user ID arrives.
 
-この方法では、すべてのイベントがユーザーIDを持つので、イベントはユーザーIDの長さだけ大きくなる。また、Webサイトは、ログイン中のすべてのページで、init にユーザーIDを渡す必要がある。
+With this method, every event has a user ID, so each event becomes larger by the length of the user ID. In addition, the website needs to pass the user ID to init on every page while the user is logged in.
 
-### 棄却案：ログインとログアウトのときだけ知らせる
+### Rejected alternative: Notify only at login and logout
 
-SDK が、ログインのときに受け取ったユーザーIDをブラウザに保存し、Webサイトがログアウトのときに消す方法も考えられる。Segment の Analytics.js は、identify で受け取ったユーザーIDを Cookie に保存し、ログアウトのときに Webサイトが reset を呼ぶ。この方法では、Webサイトは、ログインとログアウトの2か所だけで SDK を呼べばよい。
+Another possible method is for the SDK to store the user ID that it receives at login in the browser and for the website to clear it at logout. Segment's Analytics.js stores the user ID that it receives through identify in a cookie, and the website calls reset at logout. With this method, the website needs to call the SDK in only two places: login and logout.
 
-しかし、ログインの有効期限が切れたとき、Webサイトの JavaScript がログアウトの関数を呼ぶとは限らず、ブラウザに保存したユーザーIDが残る。Mixpanel も、ログアウトのときだけでなく、ログインの有効期限が切れたときにも reset を呼ぶよう勧めている。ユーザーIDが残ると、家族で共有するパソコンでは、次の人のイベントが前の会員のイベントとして記録されるので、R3 に反する。
+However, when the login expires, the website's JavaScript does not necessarily call the logout function, and the user ID stored in the browser remains. Mixpanel also recommends calling reset not only at logout but also when the login expires. If the user ID remains, on a PC that a family shares, the delivery server records the next person's events as the events of the previous member, which violates R3.
 
-以上より、Webサイトがログアウトを知らせなくても配信サーバーがログアウトを知る採用案を採る。
+For these reasons, this DD adopts the chosen design, in which the delivery server learns of a logout even if the website does not report it.
 
-## Q2 紐付けの保存
+## Q2 Storing links
 
-Q1 により、配信サーバーは、各イベントの発生時点のユーザーIDを受け取る。しかし、ログインする前のイベントにはユーザーIDが付いていない。R2 は、このイベントも、その後にログインしたユーザーのイベントとして数えることを求めるので、配信サーバーは、ログインのイベントが届いた時点で、それより前のイベントがどのユーザーのものかを決め直す必要がある。また、配信サーバーはイベントのテーブルに追記だけをするので、イベントはおおむね発生日時の順に並ぶ。DD: ライブビューの起動時の読み出しは、BRIN インデックスを使うので、この並びを前提とする。
+By Q1, the delivery server receives the user ID at the time each event occurred. However, the events before a login have no user ID. R2 requires the delivery server to count these events as events of the user who logs in afterwards, so the delivery server needs to redetermine which user the earlier events belong to when a login event arrives. In addition, the delivery server only appends to the events table, so the events are ordered roughly by occurrence time. The startup read in DD: Live view uses a BRIN index and therefore relies on this order.
 
-### 採用案：期間とユーザーIDを、紐付けのテーブルに保存する
+### Chosen design: Store periods and user IDs in a link table
 
-配信サーバーは、ビジターIDのイベントを、ログアウトの時点と別のユーザーIDでログインした時点で期間に区切る。配信サーバーは、各期間のビジターID、始まり、終わり、ユーザーIDを、紐付けのテーブルに保存する。ログインしていない期間のユーザーIDは空にする。ログインしていない期間にログインのイベントが届くと、配信サーバーは、その期間の行のユーザーIDだけを書き換える。この書き換えだけで、その期間のログイン前のイベントも、そのユーザーのイベントになる。
+The delivery server divides the events of a visitor ID into periods at the time of a logout and at the time of a login with a different user ID. The delivery server stores the visitor ID, start, end, and user ID of each period in the link table. The delivery server leaves the user ID of a period without a login empty. When a login event arrives during a period without a login, the delivery server rewrites only the user ID of that period's row. This rewrite alone makes the events of that period before the login the events of that user.
 
-数えるとき、配信サーバーは、ユーザーIDの期間を紐付けのテーブルから読み、各期間のビジターIDと時刻の範囲で、イベントのテーブルの既存のインデックスを引く。配信サーバーは、すべての期間の検索を1つの SQL 文にまとめる。30 の期間に分かれたユーザーの add\_to\_cart を過去30日間について数えると、この検索は 0.4 ms で終わる。期間が1つなら、0.2 ms で終わる。
+When the delivery server counts, it reads the periods of the user ID from the link table and looks up the existing indexes of the events table by the visitor ID and time range of each period. The delivery server combines the queries for all periods into one SQL statement. When the delivery server counts add\_to\_cart over the past 30 days for a user whose events are split into 30 periods, this query takes 0.4 ms. With one period, it takes 0.2 ms.
 
-この方法では、配信サーバーは、イベントを記録するたびに、そのビジターIDの最新の期間を読み、ログインの状態が変わったかを確かめる必要がある。100万件の期間から1つのビジターIDの最新の期間を読む処理は、0.03 ms で終わる。
+With this method, each time the delivery server records an event, it needs to read the latest period of that visitor ID and check whether the login state changed. Reading the latest period of one visitor ID from 1 million periods takes 0.03 ms.
 
-### 棄却案：記録したイベントにユーザーIDを書き込む
+### Rejected alternative: Write the user ID into the recorded events
 
-イベントのテーブルにユーザーIDの列とインデックスを加え、各イベントのユーザーIDを書き込む方法も考えられる。ログインのイベントが届くと、配信サーバーは、その期間のログイン前のイベントにユーザーIDを書き戻す。この方法では、数えるときに、配信サーバーは期間ごとに引かずに、ユーザーIDのインデックスを1回引けばよい。
+Another possible method is to add a user ID column and an index on it to the events table and write the user ID of each event. When a login event arrives, the delivery server writes the user ID back into the events of that period before the login. With this method, when the delivery server counts, it needs to look up the user ID index only once instead of once per period.
 
-しかし、書き戻しは、記録したイベントの行を更新する。PostgreSQL は、更新した行の新しい版をテーブルの空いたページに書くので、イベントは発生日時の順に並ばなくなり、起動時の読み出しの前提が崩れる。書き戻す件数は、ログインする前にそのブラウザで起きたイベントの数で決まり、上限がない。さらに、ユーザーIDのインデックスは、すべてのイベントの記録に負担を加える。既存の3つのインデックスと BRIN インデックスを持つテーブルに20件ずつ20万件を記録すると、ユーザーIDのインデックスを加えた場合の時間は 15% から 28% 増える。
+However, writing back updates the rows of the recorded events. PostgreSQL writes the new version of an updated row to a free page of the table, so the events are no longer ordered by occurrence time, and the assumption of the startup read breaks. The number of events to write back depends on the number of events that occurred in that browser before the login, and it has no upper bound. Furthermore, the user ID index adds load to the recording of every event. When the delivery server records 200,000 events in batches of 20 into a table with the existing 3 indexes and the BRIN index, adding the user ID index increases the time by 15% to 28%.
 
-以上より、イベントのテーブルを追記だけに保ち、記録の負担を増やさない採用案を採る。
+For these reasons, this DD adopts the chosen design, which keeps the events table append-only and does not increase the recording load.
 
-## 詳細設計
+## Detailed design
 
-### 期間の区切り方
+### How the delivery server divides periods
 
-配信サーバーは、リクエストのイベントを発生日時の順に、ビジターIDの最新の期間と比べる。
+The delivery server compares the events in a request, in order of occurrence time, with the latest period of the visitor ID.
 
-1. 期間にユーザーIDがなく、イベントにユーザーIDがあれば、配信サーバーは、期間のユーザーIDをイベントのユーザーIDにする。これはログインである。
-2. 期間にユーザーIDがあり、イベントのユーザーIDが空か別の値なら、配信サーバーは、イベントの発生日時で期間を終え、イベントのユーザーIDで新しい期間を始める。これはログアウトか、別のユーザーIDでのログインである。
-3. それ以外のイベントでは、配信サーバーは期間を変えない。
+1. If the period has no user ID and the event has a user ID, the delivery server sets the user ID of the period to the user ID of the event. This is a login.
+2. If the period has a user ID and the user ID of the event is empty or a different value, the delivery server ends the period at the occurrence time of the event and starts a new period with the user ID of the event. This is a logout or a login with a different user ID.
+3. For any other event, the delivery server does not change the period.
 
-紐付けの行がまだないビジターIDの全イベントは、ログインしていない1つの期間に属する。この期間は、そのビジターIDの最初のイベントより前から始まる。
+All events of a visitor ID that has no link row yet belong to one period without a login. This period starts before the first event of that visitor ID.
 
-再送されたイベントは、発生から最大11分後に届く。最新の期間の始まりより前に発生したイベントは、すでに終わった期間のイベントなので、配信サーバーは、そのイベントを期間を変える判断に使わない。そのイベントは、発生日時を含む期間のユーザーのイベントとして数えられる。
+Resent events arrive up to 11 minutes after their occurrence. An event that occurred before the start of the latest period belongs to a period that has already ended, so the delivery server does not use that event to decide whether to change the period. The delivery server counts that event as an event of the user of the period that contains its occurrence time.
 
-同じビジターIDの複数のタブから、リクエストが同時に届くことがある。2つのリクエストが同じ最新の期間を読んで別々に区切ると、期間が重なる。そのため、配信サーバーは、同じビジターIDの期間の更新を1つずつ行う。
+Requests from multiple tabs with the same visitor ID can arrive at the same time. If two requests read the same latest period and divide it separately, the periods overlap. Therefore, the delivery server updates the periods of the same visitor ID one at a time.
 
-### 数える範囲
+### Counting scope
 
-配信サーバーは、リクエストのイベントで期間を区切り直した後、ビジターIDの最新の期間を求める。ポップアップは、リクエストを受け付けた時点でそのブラウザを使っている人に表示されるので、配信サーバーは、契機のイベントの発生日時ではなく、最新の期間で数える範囲を決める。最新の期間にユーザーIDがあれば、配信サーバーは、そのユーザーIDのすべての期間を数える範囲とする。ユーザーIDがなければ、配信サーバーは、その期間だけを数える範囲とする。ログインしていない期間も、ログアウトの前の期間とは別のユーザーとして数えるので、R3 を満たす。
+After the delivery server divides the periods again with the events in the request, it finds the latest period of the visitor ID. The popup is shown to the person who uses that browser at the time the delivery server accepts the request, so the delivery server determines the counting scope by the latest period, not by the occurrence time of the triggering event. If the latest period has a user ID, the delivery server uses all periods of that user ID as the counting scope. If the latest period has no user ID, the delivery server uses only that period as the counting scope. The delivery server also counts a period without a login as a different user from the period before the logout, so the delivery server meets R3.
 
-行動の条件の回数、ページビューの条件、表示済みかどうかの判定は、どれもこの範囲から求める。DD: セッション内の配信条件で決めた、1回の判定で読むページビューの上限の10,000件は、範囲全体に当てはめる。
+The delivery server computes the occurrences in behavior conditions, page view conditions, and whether the popup has already been shown, all from this scope. The upper limit of 10,000 page views read in one evaluation, which DD: In-session delivery conditions decided, applies to the whole scope.
 
-### セッションの区切り
+### Session boundaries
 
-配信サーバーは、セッションの始まりも、数える範囲のすべての期間のイベントを合わせた時系列から求める。PRD が解く課題は、端末を替えて検討を続けるユーザーである。セッションをブラウザごとに区切ると、パソコンで商品をカートに入れた10分後にスマートフォンで続きを見るユーザーは、別々のセッションにいることになる。このユーザーは30分を空けずに検討を続けているので、配信サーバーは、2つの端末の操作を1つのセッションとして数える。
+The delivery server also computes the session start from the timeline that combines the events of all periods in the counting scope. The problem that the PRD solves is users who switch devices while they continue to consider a purchase. If the delivery server divided sessions per browser, a user who adds a product to the cart on a PC and continues browsing on a smartphone 10 minutes later would be in separate sessions. This user continues considering the purchase without a 30-minute gap, so the delivery server counts the operations on the two devices as one session.
 
-### ユーザーIDの扱い
+### Handling user IDs
 
-配信サーバーは、Webサイトが渡すユーザーIDを確かめずに使う。偽のユーザーIDを渡した人が見られるのは、他の会員の行動に合わせたポップアップであり、同じポップアップは、その行動を自分ですれば見られる。配信サーバーのレスポンスは、表示するポップアップだけを含み、他の会員のイベントを含まない。偽のユーザーIDで他の会員の回数を増やせば、その会員へのポップアップの出し分けは変わる。ただし、そのためには相手のユーザーIDを知る必要がある。
+The delivery server uses the user ID that the website passes without verifying it. What a person who passes a fake user ID can see is the popups that match another member's behavior, and the person can see the same popups by performing that behavior themselves. The response of the delivery server contains only the popups to show and does not contain the events of other members. If a person increases another member's counts with a fake user ID, the popups that the delivery server shows to that member change. However, to do so, the person needs to know that member's user ID.
 
-Webサイトのサーバーが鍵で署名したユーザーIDだけを受け付ければ、偽のユーザーIDは防げる。そのためには、組み込むすべての Webサイトが、自社のサーバーで署名を作り、鍵を管理する必要がある。この負担は、防げる損害に見合わないので、配信サーバーは署名を求めない。代わりに、README で、推測しにくい会員ごとのIDをユーザーIDに使うよう求める。
+If the delivery server accepted only user IDs that the website's server signed with a key, the delivery server could prevent fake user IDs. To do so, every website that embeds the SDK would need to create signatures on its own server and manage the key. This burden is not worth the damage that it prevents, so the delivery server does not require signatures. Instead, the README asks websites to use a hard-to-guess per-member ID as the user ID.
 
-## 扱わない範囲
+## Out of scope
 
-- ライブビューのアクティブユーザー数を、ユーザーIDごとに数えること
-- 記録したイベントを参照するページで、ユーザーIDからイベントを探すこと
+- Counting the active users in live view per user ID
+- Searching for events by user ID on the page for viewing recorded events
 
-## 参考文献
+## References
 
-- Segment「[Managing identity in Analytics.js](https://www.twilio.com/docs/segment/connections/sources/catalog/libraries/website/javascript/identity)」、Twilio Docs
-- Segment「[Best Practices for Identifying Users](https://www.twilio.com/docs/segment/connections/spec/best-practices-identify)」、Twilio Docs
-- Mixpanel「[Identifying Users (Simplified)](https://docs.mixpanel.com/docs/tracking-methods/id-management/identifying-users-simplified)」、Mixpanel Docs
+- Segment, "[Managing identity in Analytics.js](https://www.twilio.com/docs/segment/connections/sources/catalog/libraries/website/javascript/identity)", Twilio Docs
+- Segment, "[Best Practices for Identifying Users](https://www.twilio.com/docs/segment/connections/spec/best-practices-identify)", Twilio Docs
+- Mixpanel, "[Identifying Users (Simplified)](https://docs.mixpanel.com/docs/tracking-methods/id-management/identifying-users-simplified)", Mixpanel Docs

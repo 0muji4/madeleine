@@ -1,8 +1,8 @@
-# Runbook: Safari でのビジター ID の Cookie の確認
+# Runbook: Checking the visitor ID cookie in Safari
 
-## 準備（初回だけ）
+## Preparation (first time only)
 
-リポジトリのルートで次を実行する。
+Run the following at the root of the repository.
 
 ```sh
 brew install mkcert
@@ -11,7 +11,7 @@ cd sdk/web/demo
 mkcert localhost
 ```
 
-`sdk/web/demo/vite.https.config.ts` を作る（コミットしない）。
+Create `sdk/web/demo/vite.https.config.ts` (do not commit it).
 
 ```ts
 import {readFileSync} from 'node:fs';
@@ -25,18 +25,18 @@ export default defineConfig({
 });
 ```
 
-Safari の「設定」>「詳細」で「Webデベロッパ用の機能を表示」をオンにする。
+In Safari, go to Settings > Advanced and turn on "Show features for web developers".
 
-## 起動
+## Start
 
-ターミナル 1（リポジトリのルート）：
+Terminal 1 (at the root of the repository):
 
 ```sh
 docker compose up -d
 TZ=Asia/Tokyo DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine WEBSITE_ORIGIN=https://localhost:5173 go run ./cmd/madeleine-server
 ```
 
-ターミナル 2（リポジトリのルート）：
+Terminal 2 (at the root of the repository):
 
 ```sh
 cd sdk/web
@@ -45,26 +45,26 @@ cd demo && npm ci
 npx vite --config vite.https.config.ts
 ```
 
-## Safari での操作
+## Steps in Safari
 
-1. `https://localhost:5173/items/123` を開く。
-2. 新しいタブで `https://localhost:5173/madeleine/` を開き、Web インスペクタ（「開発」>「Webインスペクタを表示」）の「ストレージ」>「Cookie」で、`madeleine_vid` の値と有効期限を控える。
-3. 1 分待つ。
-4. 1 のタブで Web インスペクタの「ネットワーク」を開き、「カートに入れる」を押す。
-5. `events` のリクエストの Cookie と、レスポンスの Set-Cookie の `madeleine_vid` が、2 で控えた値と同じであることを見る。
-6. 2 のタブを再読み込みし、`madeleine_vid` が 1 つだけで、値が変わらず、有効期限が延びている（約 400 日後で、7 日後ではない）ことを見る。
-7. `http://127.0.0.1:8081/visitors?from=<今日の日付>&to=<今日の日付>`（日付は `2026-12-14` の形）を開き、ビジター ID が 1 つだけで、そのページに `page_view` と `add_to_cart` の 2 件があることを見る。
+1. Open `https://localhost:5173/items/123`.
+2. In a new tab, open `https://localhost:5173/madeleine/`. In the Web Inspector (Develop > Show Web Inspector), go to Storage > Cookies and note the value and expiration date of `madeleine_vid`.
+3. Wait 1 minute.
+4. In the tab from step 1, open Network in the Web Inspector and click "Add to cart".
+5. Check that `madeleine_vid` in the Cookie of the `events` request and in the Set-Cookie of the response is the same value that you noted in step 2.
+6. Reload the tab from step 2. Check that there is only one `madeleine_vid`, that its value has not changed, and that its expiration date has been extended (to about 400 days later, not 7 days later).
+7. Open `http://127.0.0.1:8081/visitors?from=<today's date>&to=<today's date>` (dates in the form `2026-12-14`). Check that there is only one visitor ID and that its page shows two events, `page_view` and `add_to_cart`.
 
-Safari の表示が英語のときは、「開発」は Develop、「Webインスペクタを表示」は Show Web Inspector、「ストレージ」>「Cookie」は Storage > Cookies、「ネットワーク」は Network である。
+These steps use the menu names of Safari's English interface: Develop, Show Web Inspector, Storage > Cookies, and Network.
 
-## 本番環境での操作
+## Steps in the production environment
 
-1. Web サイトのページを開き、イベントを送る操作をする。
-2. 上の 2〜6 を、Web サイトの `/madeleine/` で同じように行う。
+1. Open a page of the website and perform an action that sends an event.
+2. Perform steps 2 to 6 above in the same way at `/madeleine/` on the website.
 
-## 後片付け
+## Cleanup
 
-ターミナル 1 と 2 を Control + C で止めてから、リポジトリのルートで次を実行する。
+Stop terminals 1 and 2 with Control + C, and then run the following at the root of the repository.
 
 ```sh
 docker compose stop

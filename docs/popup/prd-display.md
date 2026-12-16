@@ -1,62 +1,62 @@
-# PRD: ポップアップの表示
+# PRD: Displaying popups
 
-## 背景
+## Background
 
-ポップアップは、表示されている間、ページの一部を覆う。ユーザーは、覆われた部分を操作できない。そのため、ユーザーがそのままサイトを使い続けられるかは、Webサイトがポップアップを表示する回数と数と時機で変わる。担当者は、案内を必要とするユーザーに案内を届けたい。同時に、そのユーザーのサイトの利用を妨げたくない。しかし、Webサイトが配信条件に当てはまるたびにポップアップを表示すると、ユーザーの利用を妨げる。ユーザーがページを移るたびに同じ案内を閉じなければならないと、ユーザーはサイトを使い続けにくくなる。同じページに当てはまるポップアップが複数あるときにすべてを表示すると、ポップアップがページの大部分を覆う。また、ユーザーがページを開いた直後にポップアップがページを覆うと、ユーザーは見ようとした内容をすぐに見られない。Googleも、モバイル検索の結果から移った直後にコンテンツにアクセスできないページの掲載順位を下げている（[Google](https://developers.google.com/search/blog/2016/08/helping-users-easily-access-content-on?hl=ja)）。この課題を解決するために、Webサイトは表示の回数と数と時機を決めて、配信条件に当てはまるユーザーにポップアップを表示する。
+While a popup is shown, it covers part of the page. The user cannot interact with the covered part. Therefore, whether the user can keep using the site depends on how often, how many, and when the website shows popups. Marketers want to deliver a message to the users who need it. At the same time, they do not want to interfere with those users' use of the site. However, if the website shows a popup every time the delivery conditions match, it interferes with the user's use of the site. If users have to close the same message every time they move to another page, they find it hard to keep using the site. If the website shows all of several popups that match the same page, the popups cover most of the page. Also, if a popup covers the page right after the user opens it, the user cannot immediately see the content they wanted to see. Google also lowers the ranking of pages whose content is not accessible right after a user arrives from mobile search results ([Google](https://developers.google.com/search/blog/2016/08/helping-users-easily-access-content-on?hl=ja)). To solve this problem, the website decides how often, how many, and when to show popups, and shows popups to users who match the delivery conditions.
 
-## アプローチ
+## Approach
 
-Webサイトは、表示するポップアップをSDKで配信サーバーから受け取り、ページの上に表示する。図1は、配信条件に当てはまるユーザーが2つのページを続けて開いたときに、ポップアップがいつ表示されるかを示す。
+The website receives the popup to show from the delivery server through the SDK, and shows it over the page. Figure 1 shows when popups are shown when a user who matches the delivery conditions opens two pages in a row.
 
-![図1 表示の時機と回数の比較](images/prd-display-1.svg)
+![Figure 1: Comparison of display timing and frequency](images/prd-display-1.svg)
 
-図1 配信条件に当てはまるユーザーが、/items/123 と /items/456 を続けて開いたときの表示の比較。上段は、ページを開くたびにすぐ表示する場合、下段は実現後を示す。上段では、ポップアップが、開いた直後のページを2回覆う。下段では、Webサイトはページを開いてから5秒後に一度だけ表示し、表示済みのポップアップを次のページでは表示しない。
+Figure 1: Comparison of displays when a user who matches the delivery conditions opens /items/123 and then /items/456. The top row shows the case of showing immediately on every page open, and the bottom row shows the state after implementation. In the top row, the popup covers the page right after opening, twice. In the bottom row, the website shows the popup only once, 5 seconds after the page opens, and does not show the already-shown popup on the next page.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　Webサイトは、ポップアップをその配信条件に当てはまるユーザーに表示する。
+#### R1 The website shows a popup to users who match its delivery conditions.
 
-配信条件に当てはまるユーザーは、配信期間中に表示するページを開いたユーザーである。担当者は配信条件を使って、ポップアップを表示するユーザーを案内の対象となるユーザーに絞る。たとえば、年末セールのポップアップは商品ページを見ているユーザーに向けた案内なので、カートのページでは表示しない。
+A user who matches the delivery conditions is a user who opened a target page during the delivery period. Marketers use delivery conditions to narrow the users who see a popup down to the users whom the message is for. For example, the year-end sale popup is a message for users who are viewing product pages, so the website does not show it on the cart page.
 
-表1は、年末セールのポップアップを登録した後に、3人のユーザーがページを開いた場合の例である。このポップアップの表示するページは、パスが /items/ で始まるページ（前方一致）であり、配信期間は 2026-12-20 00:00 〜 2026-12-31 23:59 である。
+Table 1 shows an example in which three users open pages after the year-end sale popup is registered. The target page of this popup is pages whose path starts with /items/ (prefix match), and the delivery period is 2026-12-20 00:00 to 2026-12-31 23:59.
 
-| ビジターID | 開いたページ | 日時 | 表示されるポップアップ |
+| Visitor ID | Page opened | Time | Popup shown |
 | --- | --- | --- | --- |
-| v-7f3a | /items/123 | 2026-12-21 10:00 | 年末セールのポップアップ |
-| v-2c9d | /cart | 2026-12-21 10:05 | なし（表示するページに当てはまらない） |
-| v-9e11 | /items/123 | 2027-01-02 09:00 | なし（配信期間を過ぎている） |
+| v-7f3a | /items/123 | 2026-12-21 10:00 | Year-end sale popup |
+| v-2c9d | /cart | 2026-12-21 10:05 | None (does not match the target page) |
+| v-9e11 | /items/123 | 2027-01-02 09:00 | None (the delivery period has ended) |
 
-#### R2　Webサイトは、同じポップアップを同じユーザーに一度だけ表示する。
+#### R2 The website shows the same popup to the same user only once.
 
-Webサイトは、一度表示したユーザーには、閉じたかどうかによらずその後の訪問でも同じポップアップを表示しない。ポップアップはページの一部を覆う。そのため、表1の v-7f3a が続けて /items/456 を開いたときにも表示されると、v-7f3a はサイトを使い続けにくくなる。WebサイトはユーザーをビジターIDで判別する。ブラウザがCookieなどの保存データを残さない設定のときはページを開くたびに新しいビジターIDが発行されるので、Webサイトは同じポップアップを再び表示することがある。
+Once the website has shown a popup to a user, it does not show the same popup to that user on later visits, regardless of whether the user closed it. A popup covers part of the page. Therefore, if the website also showed the popup when v-7f3a in Table 1 next opens /items/456, v-7f3a would find it hard to keep using the site. The website identifies users by visitor ID. When the browser is set not to keep stored data such as cookies, a new visitor ID is issued every time a page opens, so the website may show the same popup again.
 
-#### R3　Webサイトは、1つのページで表示するポップアップを1つまでとする。
+#### R3 The website shows at most one popup per page.
 
-配信条件に当てはまり、まだ表示していないポップアップが複数あるときは、Webサイトは登録日時が最も新しいものを表示する。すべてを表示すると、ポップアップがページの大部分を覆うためである。最も新しいものを選ぶのは、同じページに新しいポップアップを登録した担当者は、古いものの代わりにそれを表示したいからである。
+When multiple popups match the delivery conditions and have not been shown yet, the website shows the one with the newest registration time. This is because showing all of them would let the popups cover most of the page. The website picks the newest one because a marketer who registers a new popup for the same page wants it shown instead of the older one.
 
-#### R4　Webサイトは、ページを開いてから5秒後にポップアップを表示する。
+#### R4 The website shows a popup 5 seconds after the page opens.
 
-ページを開いた直後にポップアップがページを覆うと、ユーザーは見ようとした内容をすぐに見られず、不快に感じる。一方、待ってから表示したポップアップは、ページを読み込んだときに表示したものより成果がよい。待つ時間の長さによる差は、測定できないほど小さい（[Popupsmart](https://popupsmart.com/blog/popup-timing)）。そこで、Webサイトは、どのポップアップも同じ5秒だけ待ってから表示する。待ち時間を担当者がポップアップごとに決める項目にしないのは、待ち時間の長さによって成果がほとんど変わらないためである。5秒は待ち時間の短いほうの値であり、ページにとどまる時間の短いユーザーにも表示が届く。ユーザーが5秒以内に別のページに移ったときは、Webサイトは移った先のページで改めて5秒を数える。
+If a popup covers the page right after the page opens, the user cannot immediately see the content they wanted to see, and finds this unpleasant. On the other hand, popups shown after a delay perform better than popups shown when the page loads. The difference due to the length of the delay is too small to measure ([Popupsmart](https://popupsmart.com/blog/popup-timing)). Therefore, the website waits the same 5 seconds before it shows any popup. The delay is not a field that marketers set for each popup, because the length of the delay hardly changes the results. 5 seconds is on the short side of delay values, so the popup also reaches users who stay on a page only briefly. If the user moves to another page within 5 seconds, the website counts 5 seconds again on the new page.
 
-なお、表示のきっかけには、スクロールした割合を使う方法もある。しかし、スクロールできない短いページではポップアップが表示されないので、R1を満たせない。
+Note that the scroll percentage can also serve as the trigger for display. However, the popup would never be shown on short pages that cannot be scrolled, so R1 could not be satisfied.
 
-#### R5　Webサイトは、ポップアップの表示、クリック、閉じる操作をどのポップアップに対する操作かが分かる形で送信する。
+#### R5 The website sends popup display, click, and close actions in a form that identifies which popup each action is for.
 
-送信された操作は、ページビューやカスタムイベントと同じくイベントとして記録される。担当者はライブビュー（サイトにいるユーザーの人数やイベント名別のイベント数を示す画面）で表示とクリックの回数を確かめ、ポップアップを続けるか止めるか直すかを決める。
+The sent actions are recorded as events, like page views and custom events. Marketers check the number of displays and clicks in the live view (a screen that shows the number of users on the site and the number of events by event name), and decide whether to continue, stop, or revise the popup.
 
-### 非機能要件
+### Non-functional requirements
 
-#### N1　Webサイトは、ポップアップの登録や変更、配信期間の開始や終了から1分以内に表示を切り替える。
+#### N1 The website switches what it shows within 1 minute after a popup is registered or changed, or after a delivery period starts or ends.
 
-配信期間の終了の反映が遅れると、ユーザーは終わったセールの案内を見続ける。担当者は配信期間を分単位で指定するので、表示の切り替えも1分以内とする。
+If the end of a delivery period is reflected late, users keep seeing the message for a sale that has ended. Marketers specify delivery periods to the minute, so the website also switches what it shows within 1 minute.
 
-#### N2　Webサイトは、配信サーバーが止まっているときやレスポンスが遅いときもページを普段どおり表示し、操作を受け付ける。
+#### N2 The website shows pages as usual and accepts interactions even when the delivery server is down or responds slowly.
 
-このとき、Webサイトはポップアップを表示しなくてよい。ポップアップを受け取るためにページの表示が遅れると、ポップアップの対象ではないユーザーまで影響を受けるためである。
+In this case, the website does not need to show popups. This is because if page display is delayed in order to receive popups, even users who are not targets of a popup are affected.
 
-## 扱わない範囲
+## Out of scope
 
-- 複数のブラウザをまたいで、同じユーザーにポップアップを一度だけ表示すること
-- ポップアップを表示したユーザーと表示しなかったユーザーの比較
+- Showing a popup to the same user only once across multiple browsers
+- Comparing users who were shown a popup with users who were not

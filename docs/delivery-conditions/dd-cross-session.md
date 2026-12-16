@@ -1,69 +1,69 @@
-# DD: セッションをまたぐ配信条件
+# DD: Cross-session delivery conditions
 
-## 背景
+## Background
 
-PRD: セッションをまたぐ配信条件は、配信サーバーが、行動の条件ごとに、回数を数える期間として「このセッション」か「過去N日間」の登録を受け付けることを求める（R1）。過去N日間は、判定する時点からN×24時間前までであり、Nは1から30までの整数である。また、配信サーバーは、同じブラウザから30日ぶりに届いたイベントも、前回と同じユーザーのイベントとして記録する（N1）。PRD: セッション内の配信条件が定めた、行動の条件を満たしてから1秒以内にポップアップを表示するという要件は、過去N日間の条件にも当てはまる。
+PRD: Cross-session delivery conditions requires the delivery server to accept, for each behavior condition, the registration of "this session" or "past N days" as the period over which it counts (R1). The past N days run from N×24 hours before the time of evaluation, and N is an integer from 1 to 30. In addition, the delivery server records events that arrive from the same browser after 30 days as events of the same user as before (N1). The requirement set by PRD: In-session delivery conditions, that the website shows the popup within 1 second after the user meets the behavior conditions, also applies to past N days conditions.
 
-配信サーバーは、判定のたびに、セッションの始まりから契機となったイベントまでの範囲で、記録したイベントから回数を数える。このとき、配信サーバーは、1回の判定で読み出すイベントの件数に上限を設けている。過去N日間の条件では、数える範囲が、セッションから最大30日に広がる。
+At each evaluation, the delivery server counts from the recorded events within the range from the start of the session to the triggering event. In doing so, the delivery server sets an upper limit on the number of events it reads in one evaluation. For past N days conditions, the counted range widens from the session to up to 30 days.
 
-この DD が答える問いは、過去N日間の回数を、満たしてから1秒以内の表示を保ったまま、どう数えるかである。
+The question this DD answers is how to count the past N days while keeping the display within 1 second after the user meets the conditions.
 
-## 概要
+## Overview
 
-配信サーバーとSDKは、次の順に、過去N日間の条件を持つポップアップを表示する。
+The delivery server and the SDK show a popup with past N days conditions in the following order.
 
-1. 担当者は、行動の条件ごとに、回数を数える期間として「このセッション」か「過去N日間」を選ぶ。配信サーバーは、期間を行動の条件とともに保存する。
-2. 配信サーバーは、契機となったイベントを受けて判定するとき、条件ごとに数える範囲を決める。「このセッション」の条件の範囲は、セッションの始まりから契機となったイベントまでである。「過去N日間」の条件の範囲は、契機となったイベントの発生日時のN×24時間前から、契機となったイベントまでである。
-3. 配信サーバーは、範囲の始まりだけを変えて、「このセッション」の条件と同じ方法で回数を数える（Q1）。イベント名の条件では、配信サーバーは、条件に当てはまるイベントを新しい順に読み出し、条件の回数に達した時点で読み出しを打ち切る。ページビューの条件では、配信サーバーは、新しい順に最大1万件のページビューを読み出して数える。
-4. 判定の後のレスポンスと表示、SDKがイベントを送る時点は、セッション内の配信条件と同じである。
+1. The marketer chooses, for each behavior condition, "this session" or "past N days" as the period over which it counts. The delivery server stores the period together with the behavior condition.
+2. When the delivery server evaluates in response to a triggering event, it determines the counted range for each condition. The range of a "this session" condition runs from the start of the session to the triggering event. The range of a "past N days" condition runs from N×24 hours before the occurrence time of the triggering event to the triggering event.
+3. The delivery server counts in the same way as for "this session" conditions, changing only the start of the range (Q1). For event name conditions, the delivery server reads the matching events from newest to oldest and stops reading when the count reaches the count in the condition. For page view conditions, the delivery server reads up to 10,000 page views from newest to oldest and counts them.
+4. The response and display after the evaluation, and the time at which the SDK sends events, are the same as in-session delivery conditions.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の1つである。
+In this architecture, the following one point involves a trade-off between options and requires a decision.
 
-- 過去N日間の回数の数え方（Q1、R1）：イベントを記録する処理を今のまま保つ代わりに、ページビューの条件では、N日間のページビューが1万件を超えるビジターの古いページビューを数えない。
+- How to count the past N days (Q1, R1): The processing that records events stays as it is; in exchange, for page view conditions, the delivery server does not count the older page views of visitors with more than 10,000 page views in N days.
 
-## Q1 過去N日間の回数の数え方
+## Q1 How to count the past N days
 
-R1は、過去N日間を暦日ではなく時刻で区切り、Nを最大30とする。また、配信サーバーは、ユーザーが行動の条件を満たしてから1秒以内にポップアップを表示できるよう、判定を短い時間で終える必要がある。そのため、配信サーバーは、判定する時点から最大30×24時間前までの回数を、判定のたびに、1秒より十分短い時間で求める必要がある。
+R1 delimits the past N days by time, not by calendar day, and sets N to at most 30. In addition, the delivery server must finish the evaluation in a short time so that the website can show the popup within 1 second after the user meets the behavior conditions. Therefore, at each evaluation, the delivery server must compute the counts from up to 30×24 hours before the time of evaluation in a time well below 1 second.
 
-### 採用案：判定のたびに、記録したイベントから数える
+### Chosen design: Count from the recorded events at each evaluation
 
-配信サーバーは、判定のたびに、契機となったイベントの発生日時のN×24時間前から契機となったイベントまでの範囲で、記録したイベントから回数を数える。数え方は「このセッション」の条件と同じであり、範囲の始まりだけが異なる。イベントを記録する処理は、今のまま変わらない。
+At each evaluation, the delivery server counts from the recorded events within the range from N×24 hours before the occurrence time of the triggering event to the triggering event. The way of counting is the same as for "this session" conditions, and only the start of the range differs. The processing that records events stays as it is.
 
-イベント名の条件では、配信サーバーは、イベント名を含むインデックスを使って、条件のイベント名を持つイベントを新しい順に読み出し、条件の回数に達した時点で読み出しを打ち切る。そのため、範囲が30日に広がっても、読み出す件数は条件の回数以下に収まる。
+For event name conditions, the delivery server uses the index that includes the event name to read the events with the event name in the condition from newest to oldest, and stops reading when the count reaches the count in the condition. Therefore, even if the range widens to 30 days, the number of events read stays at or below the count in the condition.
 
-ページビューの条件では、配信サーバーは、範囲の中のページビューを新しい順に最大1万件読み出し、条件のパスに当てはまるものを数える。1日に100件のイベントを30日続けたビジターは、3,000件のイベントを持つ。1日100件は、PRD: イベントの記録が見積もりに使った、ユーザー1人あたり1日30件の3倍を超える。150万件のイベントを記録した配信サーバーで、過去30日間に3,000件のイベントを起こし、そのうち2,100件がページビューであるビジターについて測ると、ページビューの条件の判定は中央値で1.2 ms、イベント名の条件の判定は中央値で0.1 msで終わる。
+For page view conditions, the delivery server reads up to 10,000 page views in the range from newest to oldest and counts those that match the path in the condition. A visitor who has 100 events a day for 30 days has 3,000 events. 100 events a day is more than three times the 30 events per user per day that PRD: Recording events used for its estimate. On a delivery server that has recorded 1.5 million events, measurements for a visitor who generated 3,000 events in the past 30 days, of which 2,100 are page views, show that the evaluation of a page view condition finishes in 1.2 ms at the median, and the evaluation of an event name condition finishes in 0.1 ms at the median.
 
-この方法では、N日間のページビューが1万件を超えるビジターについて、配信サーバーは、新しい順に1万件より古いページビューを数えない。1万件は、30日間で毎日約330件のページビューにあたる。この数は、上のビジターの1日70件の約5倍であり、人の操作で続けることは考えにくい。
+With this method, for visitors with more than 10,000 page views in N days, the delivery server does not count the page views older than the newest 10,000. 10,000 page views correspond to about 330 page views every day over 30 days. This number is about 5 times the 70 page views a day of the visitor above, and a person is unlikely to keep it up.
 
-### 棄却案：記録のたびに、回数を集計しておく
+### Rejected alternative: Aggregate counts at each recording
 
-配信サーバーが、イベントを記録するたびに、ビジターとイベント名ごとの回数を、時間の単位ごとに集計用のテーブルに加えておく方法も考えられる。この方法では、判定は集計用のテーブルの数行を読むだけで済み、どれだけページビューが多いビジターの回数も数えられる。
+Another possible method is for the delivery server, each time it records an event, to add the count per visitor and event name to an aggregation table for each unit of time. With this method, the evaluation only needs to read a few rows of the aggregation table, and the delivery server can count for visitors with any number of page views.
 
-しかし、R1は過去N日間を時刻で区切るので、日ごとの集計では、期間の端の日のうち、どの時刻までのイベントを数えるかが分からない。1時間ごとに集計しても、端の1時間は正確に数えられず、1つのビジターとイベント名につき、30日で720行になる。さらに、ページビューの条件はパスの前方一致で数えるので、集計用のテーブルはパスごとの行も持つ必要がある。この集計は記録のたびに行われ、PRD: イベントの記録によれば、ピーク時の記録は毎秒約1,000件である。採用案が数えないページビューは、人の操作では考えにくいビジターのものに限られる。どちらの方法も1秒以内の表示に収まるので、頻繁に起こる記録を軽く保つ採用案を採る。
+However, R1 delimits the past N days by time, so with daily aggregation, the delivery server cannot tell up to what time of day to count events on the days at the edges of the period. Even with hourly aggregation, the delivery server cannot count the hour at each edge exactly, and one visitor and event name take 720 rows over 30 days. Furthermore, page view conditions count by prefix match on the path, so the aggregation table also needs rows for each path. This aggregation runs at each recording, and according to PRD: Recording events, recording at peak is about 1,000 events per second. The page views that the chosen design does not count are limited to visitors whose behavior is unlikely for human actions. Both methods keep the display within 1 second, so this DD adopts the chosen design, which keeps the frequent recording light.
 
-## 詳細設計
+## Detailed design
 
-### 期間の保存
+### Storing the period
 
-配信サーバーは、行動の条件の行に、回数を数える期間を加えて保存する。期間の値がない行は「このセッション」の条件であり、値がある行は、その値をNとする「過去N日間」の条件である。これまでに登録した行動の条件は、値を持たないので、「このセッション」の条件として判定される。Nは1以上30以下とする。
+The delivery server stores the period over which it counts by adding it to the behavior condition row. A row without a period value is a "this session" condition, and a row with a value is a "past N days" condition with that value as N. Behavior conditions registered before this change have no value, so the delivery server evaluates them as "this session" conditions. N is at least 1 and at most 30.
 
-### 判定
+### Evaluation
 
-配信サーバーは、セッション内の配信条件と同じく、ページビューと、行動の条件に使われているイベント名のイベントのそれぞれを契機に判定する。判定する時点は、契機となったイベントの発生日時である。配信サーバーは、条件ごとに、次の範囲のイベントで回数を数える。
+As with in-session delivery conditions, the delivery server evaluates using each page view and each event whose event name is used in behavior conditions as a trigger. The time of evaluation is the occurrence time of the triggering event. For each condition, the delivery server counts the events in the following range.
 
-1. 「このセッション」の条件は、セッションの始まりから契機となったイベントまでのイベントで数える。
-2. 「過去N日間」の条件は、契機となったイベントの発生日時のN×24時間前から、契機となったイベントまでのイベントで数える。この範囲は、このセッションのイベントも含む。
+1. A "this session" condition counts the events from the start of the session to the triggering event.
+2. A "past N days" condition counts the events from N×24 hours before the occurrence time of the triggering event to the triggering event. This range also includes the events in this session.
 
-配信サーバーは、候補に「このセッション」の条件があるときだけ、セッションの始まりを求める。候補のページビューの条件の範囲が異なるときも、配信サーバーは、ページビューを、それらの範囲で最も早い始まりから1回だけ読み出し、各条件を、その条件の範囲に入るページビューで数える。
+The delivery server determines the start of the session only when the candidates include a "this session" condition. Even when the ranges of the candidates' page view conditions differ, the delivery server reads page views only once, from the earliest start among those ranges, and counts each condition with the page views that fall within that condition's range.
 
-### イベントを送る時点
+### When to send events
 
-配信サーバーは、過去N日間の条件に使われているイベント名も、レスポンスの condition\_event\_names に載せる。たとえば「過去1日間に add\_to\_cart が1回以上」の条件は、ユーザーがこのセッションで商品をカートに入れた時点でも満たされる。そのため、SDKは、この add\_to\_cart もまとめずに送る。
+The delivery server also includes the event names used in past N days conditions in condition\_event\_names in the response. For example, the condition "add\_to\_cart at least 1 time in the past 1 day" is also met at the moment the user adds a product to the cart in this session. Therefore, the SDK also sends this add\_to\_cart without batching.
 
-### 運用者向けのページ
+### Operator pages
 
-配信サーバーは、行動の条件の行に、日数の入力を加える。担当者は、日数を空にすると「このセッション」を、1から30の日数を入れると「過去N日間」を選ぶ。一覧のページは、過去N日間の条件を「過去1日間に add\_to\_cart が1回以上」のような文で示す。
+The delivery server adds an input for the number of days to the behavior condition rows. The marketer selects "this session" by leaving the number of days empty, and selects "past N days" by entering a number of days from 1 to 30. The list page shows past N days conditions as sentences such as "add\_to\_cart at least 1 time in the past 1 day".
 
-### 30日ぶりに訪れたユーザーの識別
+### Identifying users who visit after 30 days
 
-配信サーバーは、ビジターIDを、レスポンスのSet-Cookieで約400日の有効期限を付けて書き込み、イベントを受け付けるたびに有効期限を延ばす。Safariがスクリプトの書き込んだCookieに課す7日の制限は、Webサイトと同じオリジンで配信サーバーが書き込むこのCookieにはかからない。また、配信サーバーは、記録したイベントを期限を設けずに保持する。そのため、N1は、新しい仕組みを加えずに満たされる。
+The delivery server writes the visitor ID with an expiration of about 400 days through Set-Cookie in the response, and extends the expiration each time it accepts events. The 7-day limit that Safari places on cookies written by scripts does not apply to this cookie, which the delivery server writes on the same origin as the website. In addition, the delivery server retains recorded events without an expiration. Therefore, the product meets N1 without adding a new mechanism.

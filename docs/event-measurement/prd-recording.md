@@ -1,45 +1,45 @@
-# PRD: イベントの記録
+# PRD: Recording events
 
-## 背景
+## Background
 
-ユーザーの行動に合った接客は、配信サーバーに記録されたイベントにもとづいて表示される。そのため、記録されたイベントは、ユーザーが実際に行った行動と一致している必要がある。
+The product shows engagements that match user behavior based on the events recorded in the delivery server. Therefore, the recorded events need to match the actions that users actually took.
 
-配信サーバーにはピーク時に毎秒約1,000件のイベントが届く。配信サーバーがこの件数を受け付けきれないと、届いたイベントの一部は記録されずに失われる。
+At peak, about 1,000 events per second reach the delivery server. If the delivery server cannot accept this volume, some of the events that arrive are lost without being recorded.
 
-また、Webサイトは配信サーバーの停止中に発生したイベントを再開後に再送するので、同じイベントが2回届くことがある。ブラウザからイベントを送信した直後に配信サーバーが止まると、そのイベントが記録されたかどうかはブラウザの側では分からない。この場合、そのイベントも再送される。
+In addition, the website resends events that occurred while the delivery server was down after the server resumes, so the same event can arrive twice. If the delivery server goes down right after the browser sends an event, the browser cannot tell whether the event was recorded. In this case, the website resends that event as well.
 
-さらに、記録が遅れると、ユーザーがサイトを離れるまでにそのユーザーの行動が記録されないことがある。
+Furthermore, if recording is delayed, the user's behavior may not be recorded before the user leaves the site.
 
-つまり、届いたイベントをそのまま書き込むだけでは、記録されたイベントは実際の行動と食い違う。以上より、このプロダクトは、配信条件に当てはまらないユーザーに接客を表示したり、当てはまるユーザーに表示しなかったりする。この課題を解決するために、配信サーバーは、届いたイベントを取りこぼしなく重複なく、発生から5秒以内に記録する。
+That is, if the delivery server simply writes the events as they arrive, the recorded events diverge from actual behavior. As a result, the product shows engagements to users who do not match the delivery conditions, or does not show them to users who do. To solve this problem, the delivery server records the events that arrive without loss, without duplicates, and within 5 seconds of occurrence.
 
-## 新しく導入する概念
+## New concepts
 
-### 同じイベント
+### Same event
 
-同じイベントは、ユーザーの1回の行動で発生した1件のイベントを指す。再送によって2回届いたイベントは同じイベントである。これに対し、ユーザーが同じ商品を2回カートに入れた場合は、イベント名とイベントパラメータが同じでも2件の別のイベントである。
+The same event refers to one event that occurred from one action of a user. An event that arrives twice because of resending is the same event. In contrast, when a user adds the same product to the cart twice, the two events are two different events even if their event names and event parameters are identical.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　配信サーバーは、届いたイベントを取りこぼしなく記録する。
+#### R1 The delivery server records the events that arrive without loss.
 
-イベントが欠けると、ユーザーが行った行動は行わなかったものとして記録に残る。たとえば商品をカートに入れたイベントが欠けると、そのユーザーは商品ページを見ただけのユーザーとして記録される。
+If an event is missing, the record shows an action that the user took as an action the user did not take. For example, if the event of adding a product to the cart is missing, the user is recorded as a user who only viewed the product page.
 
-#### R2　配信サーバーは、同じイベントが2回以上届いても、そのイベントを1件として記録する。
+#### R2 The delivery server records the same event as one event even if it arrives two or more times.
 
-同じイベントが2回記録されると、そのユーザーは商品を2回カートに入れたものとして記録される。一方、ユーザーが同じ商品を実際に2回カートに入れた場合は、配信サーバーはその2件を2件のまま記録する必要がある。
+If the delivery server records the same event twice, the user is recorded as having added the product to the cart twice. However, when the user actually adds the same product to the cart twice, the delivery server needs to record those two events as two events.
 
-### 非機能要件
+### Non-functional requirements
 
-#### N1　配信サーバーは、ピーク時に毎秒約1,000件のイベントが届いても、R1とR2を満たしてイベントを記録する。
+#### N1 The delivery server records events while meeting R1 and R2 even when about 1,000 events per second arrive at peak.
 
-この件数は次の仮定から見積もった。配信サーバーにはアプリのイベントも届くので、Webサイトとアプリのユーザーを合わせて1日100万人とする。ユーザー1人が1日に30件のイベントを発生させると、1日のイベントは3,000万件になる。これは平均で毎秒約347件（3,000万 ÷ 86,400秒）であり、ピーク時に平均の3倍のイベントが届くとすると、毎秒約1,000件になる。
+This volume is estimated from the following assumptions. Events from apps also reach the delivery server, so the combined website and app users are assumed to be 1 million per day. If one user generates 30 events per day, there are 30 million events per day. This is about 347 events per second on average (30 million ÷ 86,400 seconds). Assuming that three times the average arrives at peak, the peak is about 1,000 events per second.
 
-#### N2　配信サーバーは、イベントを発生から5秒以内に記録する。
+#### N2 The delivery server records events within 5 seconds of occurrence.
 
-記録が速いほど、ユーザーがサイトにいる間にその行動を配信条件に使える。5秒は、その速さの目安として置いた上限である。
+The faster the delivery server records events, the sooner the product can use a user's behavior in delivery conditions while the user is on the site. The value of 5 seconds is an upper limit set as a target for that speed.
 
-## 扱わない範囲
+## Out of scope
 
-- 再送により発生した順と異なる順で届いたイベントを、発生した順に示すこと
+- Showing events that arrived out of order because of resending in the order they occurred

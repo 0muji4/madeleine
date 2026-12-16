@@ -1,98 +1,98 @@
-# DD: イベントの保持と参照
+# DD: Retaining and viewing events
 
-## 背景
+## Background
 
-PRD: イベントの保持と参照は、配信サーバーが、指定された期間にイベントを発生させたユーザーのビジターIDの一覧を示すこと（R1）と、指定されたビジターIDのユーザーのイベントを発生した順に示すこと（R2）を求める。また、記録したイベントを期限を設けずに保持すること（N1）と、1週間の期間の一覧を10秒以内に示すこと（N2）を求める。
+PRD: Retaining and viewing events requires the delivery server to show a list of the visitor IDs of the users who generated events in a specified period (R1), and to show the events of the user with a specified visitor ID in order of occurrence (R2). It also requires the delivery server to retain recorded events with no time limit (N1), and to show the list for a one-week period within 10 seconds (N2).
 
-記録は、1年に約3.3 TBずつ増え、期限なく残る。記録が増えるほど、配信サーバーが一覧を作るときに読む量と、イベントを書き込むたびに更新するインデックスは大きくなる。この DD が答える問いは、記録が増え続けても、配信サーバーが一覧とユーザーのイベントを速く示せるように、記録をどう分けて保存し、何を使って検索するかである。
+The records grow by about 3.3 TB a year and remain with no time limit. As the records grow, the amount the delivery server reads to build a list grows, and so do the indexes it updates each time it writes an event. The question this DD answers is how to split and store the records, and what to use to search them, so that the delivery server can show the list and a user's events quickly even as the records keep growing.
 
-## 概要
+## Overview
 
-配信サーバーは、次のように記録を保存し、検索する（図1）。
+The delivery server stores and searches records as follows (Figure 1).
 
-1. 配信サーバーは、記録を発生日時の月ごとのテーブルに分けて保存し、翌月のテーブルを前もって作る（Q1）。
-2. 配信サーバーは、各月のテーブルに、ビジターID、発生日時、受信日時の順に並べたインデックスを置く。
-3. R1では、配信サーバーは、期間を含む月のテーブルのインデックスをビジターIDの順に読み、ビジターIDの一覧を100件ずつのページで示す（Q2）。
-4. R2では、配信サーバーは、同じインデックスから指定されたビジターIDの記録を検索し、発生日時の順に示す。
-5. 当面は、エンジニアが、ループバックアドレスにだけ公開したページを、ポートフォワーディングで手元に転送して開く。
+1. The delivery server stores records split into tables by the month of the occurrence time, and creates the next month's table in advance (Q1).
+2. The delivery server puts an index ordered by visitor ID, occurrence time, and reception time on each monthly table.
+3. For R1, the delivery server reads the indexes of the monthly tables that contain the period in visitor ID order, and shows the list of visitor IDs in pages of 100 entries (Q2).
+4. For R2, the delivery server searches the same indexes for the records of the specified visitor ID, and shows them in order of occurrence time.
+5. For now, an engineer uses port forwarding to forward a page that is exposed only on the loopback address to their own machine, and opens it there.
 
-![図1 記録の保存と検索](images/dd-retention-and-reference-1.svg)
+![Figure 1: Storing and searching records](images/dd-retention-and-reference-1.svg)
 
-図1 記録の保存と検索。括弧内は、その処理を決める論点と要件である。
+Figure 1: Storing and searching records. The text in parentheses shows the design questions and requirements that determine each operation.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の2つである。
+In this design, the following two points involve a trade-off between alternatives and require a decision.
 
-- 記録の分け方（Q1、N2）：R2で検索するインデックスの数が月の数だけ増える代わりに、一覧を作るときに読む量と、書き込みで更新するインデックスが、記録の量によらず1か月分に収まる。
-- ビジターIDの一覧の作り方（Q2、R1、N2）：一覧の1ページを作る時間が数十ミリ秒になる代わりに、イベントを記録する処理を軽く保てる。
+- How to split the records (Q1, N2): The number of indexes that R2 searches grows with the number of months. In exchange, the amount read to build a list and the indexes that writes update stay within one month's worth, regardless of the amount of records.
+- How to build the list of visitor IDs (Q2, R1, N2): Building one page of the list takes tens of milliseconds. In exchange, the process that records events stays light.
 
-## Q1 記録の分け方
+## Q1 How to split the records
 
-記録は、1年に約3.3 TBずつ増え、期限なく残る（N1）。N2は、記録がどれだけ増えても、1週間の期間の一覧を10秒以内に示すことを求める。また、記録の書き込みは、記録が増えても、ピーク時に毎秒約1,000件のイベントを処理し続ける必要がある（PRD: イベントの記録のN1）。
+The records grow by about 3.3 TB a year and remain with no time limit (N1). N2 requires the delivery server to show the list for a one-week period within 10 seconds, however much the records grow. In addition, writing records must keep handling about 1,000 events per second at peak as the records grow (N1 of PRD: Recording events).
 
-### 採用案：発生日時の月ごとに分ける
+### Chosen design: Split by the month of the occurrence time
 
-配信サーバーは、記録を、発生日時の月ごとのテーブルに分けて保存する（パーティショニング）。PostgreSQLは、書き込む行を、その発生日時の月のテーブルに振り分ける。読むときは、条件にある発生日時の範囲を含む月のテーブルだけを読む（[PostgreSQL](https://www.postgresql.org/docs/current/ddl-partitioning.html)）。インデックスも、月のテーブルごとに置かれる。
+The delivery server stores records split into tables by the month of the occurrence time (partitioning). PostgreSQL routes each row it writes to the table for the month of that row's occurrence time. When reading, PostgreSQL reads only the monthly tables that contain the range of occurrence times in the condition ([PostgreSQL](https://www.postgresql.org/docs/current/ddl-partitioning.html)). Each monthly table also has its own index.
 
-そのため、R1の一覧を作るときに読むのは、期間を含む月のテーブルだけであり、記録が何年分たまっても読む量は一定である。また、イベントを書き込むときに更新するのは、今月のテーブルのインデックスだけである。1か月分の記録は約270 GB（9 GB × 30日）である。発生日時で分けるのは、R1の期間が発生日時で指定されるからである。
+Therefore, to build the list in R1, the delivery server reads only the monthly tables that contain the period, and the amount it reads stays constant no matter how many years of records accumulate. In addition, when the delivery server writes an event, it updates only the index of this month's table. One month of records is about 270 GB (9 GB × 30 days). The delivery server splits by occurrence time because R1 specifies the period by occurrence time.
 
-記録を書き込む月のテーブルは、書き込む前に存在している必要がある。正しいSDKから届くイベントの補正後の発生日時は、受信日時の11分前から受信日時までに収まる（DD: イベントの記録）。そのため、書き込み先は、今月か、月が替わった直後の前の月のテーブルである。配信サーバーは、起動したときと、その後1日ごとに、今月と翌月のテーブルがあるかを確かめ、なければ作る。テーブルがないまま書き込もうとしても、書き込みは失敗し、ブラウザが再送するので、イベントはテーブルを作った後に記録される。
+The monthly table that a record is written to must exist before the write. The corrected occurrence time of an event from a genuine SDK falls between 11 minutes before the reception time and the reception time (DD: Recording events). Therefore, the write target is this month's table, or, just after the month changes, the previous month's table. The delivery server checks whether this month's and next month's tables exist when it starts and once a day after that, and creates them if they do not exist. If the delivery server tries to write while a table is missing, the write fails and the browser resends the event, so the event is recorded after the table is created.
 
-この方法では、R2で、配信サーバーは、すべての月のテーブルのインデックスから、指定されたビジターIDの記録を検索する。月のテーブルは1年に12個ずつ増えるので、10年分の記録では、R2のたびに120個のインデックスを検索する。ただし、各インデックスで読むのは1人分の記録なので、R2で読む量は、そのユーザーの記録の量にとどまる。また、組織が古い期間の記録を削除すると決めたときは、配信サーバーは、その月のテーブルを丸ごと削除できる。
+With this method, for R2 the delivery server searches the indexes of all monthly tables for the records of the specified visitor ID. The monthly tables increase by 12 a year, so with 10 years of records, the delivery server searches 120 indexes for each R2 request. However, the delivery server reads only one user's records in each index, so the amount R2 reads is limited to the amount of that user's records. In addition, when the organization decides to delete the records of an old period, the delivery server can drop that month's table as a whole.
 
-### 棄却案：1つのテーブルに保存し続ける
+### Rejected alternative: Keep storing records in a single table
 
-記録を1つのテーブルに保存し続ける方法も考えられる。この方法では、R2で検索するインデックスは1つで済み、月のテーブルを作る処理も要らない。ディスクの容量が足りなくなっても、容量は後から増やせるので、1つのテーブルのまま運用できる。
+Another option is to keep storing records in a single table. With this method, R2 searches only one index, and no process to create monthly tables is needed. Even if disk space runs short, the capacity can be increased later, so the delivery server can keep running with a single table.
 
-しかし、R1の一覧を作るとき、配信サーバーは、ビジターID順のインデックスを読み、各ユーザーの全期間のイベントの中から期間内のものを探すことになる。読む量は記録とともに増え、10年分の記録では、月ごとに分けた場合の最大で約120倍になる。これは、N2を記録の量によらず満たすことに反する。また、記録を書き込むたびに、全期間の記録を含むインデックスの任意の位置を更新する。インデックスがメモリに収まらなくなると、書き込みのたびにディスクの読み込みが起こる。そのため、発生日時の月ごとに分ける方法を採る。
+However, to build the list in R1, the delivery server reads the index ordered by visitor ID and looks for the events in the period among each user's events from the entire history. The amount read grows with the records. With 10 years of records, it is up to about 120 times the amount read when the records are split by month. This contradicts meeting N2 regardless of the amount of records. In addition, each time the delivery server writes a record, it updates an arbitrary position in an index that contains the records of the entire history. Once the index no longer fits in memory, every write causes a disk read. Therefore, we choose to split by the month of the occurrence time.
 
-## Q2 ビジターIDの一覧の作り方
+## Q2 How to build the list of visitor IDs
 
-R1の一覧を作るには、配信サーバーは、期間内にイベントを発生させたビジターIDを、重複を除いて集める必要がある。N2は、1週間の期間の一覧を10秒以内に示すことを求める。
+To build the list in R1, the delivery server needs to collect the visitor IDs that generated events in the period, without duplicates. N2 requires the delivery server to show the list for a one-week period within 10 seconds.
 
-### 採用案：ビジターID順のインデックスから一覧を作る
+### Chosen design: Build the list from the index in visitor ID order
 
-R1では、配信サーバーは、R2のために置いた、ビジターIDと発生日時の順に並べたインデックスから、指定された期間に発生したイベントを読み、重複を除いてビジターIDの一覧を作る。1週間の期間には約700万人のビジターIDがあり、一度に示しても、人が目で選ぶことはできない。そのため、配信サーバーは、一覧をビジターIDの順に100件ずつのページに分けて示す。
+For R1, the delivery server reads the events that occurred in the specified period from the index ordered by visitor ID and occurrence time, which it already has for R2, and builds the list of visitor IDs without duplicates. A one-week period contains about 7 million visitor IDs, and a person cannot choose from them by eye even if the delivery server shows them all at once. Therefore, the delivery server splits the list into pages of 100 entries in visitor ID order.
 
-配信サーバーは、期間を含む月のテーブルのインデックスをビジターIDの順に読み、期間外のイベントを読み飛ばしながら、100人分がそろった時点で読むのをやめる。そのため、1ページで読むのは、約100人分のその月のイベントである。1人が月に5日現れ、1日に30件のイベントを発生させるデータで試したところ、手元の環境では、1週間の期間の一覧の1ページを、最初のページで42ミリ秒、途中のページで52ミリ秒で作れた。
+The delivery server reads the indexes of the monthly tables that contain the period in visitor ID order, skips events outside the period, and stops reading once it has 100 users. Therefore, for one page, the delivery server reads that month's events for about 100 users. In a test with data in which each user appears on 5 days a month and generates 30 events a day, the delivery server built one page of the list for a one-week period on a local environment in 42 milliseconds for the first page and 52 milliseconds for a page in the middle.
 
-この方法では、イベントを記録する処理は今のままである。
+With this method, the process that records events stays as it is.
 
-### 棄却案：記録するときに日ごとのビジターIDのテーブルを作る
+### Rejected alternative: Build a table of visitor IDs per day when recording
 
-イベントを記録するトランザクションで、イベントの発生日とビジターIDの組を、日ごとのビジターIDのテーブルに追加しておく方法も考えられる。このテーブルを使えば、1ページで読むのは、約100人が期間内に現れた日の数だけで済む。1週間で約1,020万件のデータで試したところ、手元の環境では、1ページを約1ミリ秒で作れた。しかし、この方法では、イベントを記録するたびに、この表への追加が1回増える。1日に記録するイベントは約3,000万件なので、追加も1日に約3,000万回増える。そのうち約29/30は、すでにある組と重なって取りやめになるが、そのたびに一意制約のインデックスを検索する。
+Another option is to add the pair of the event's occurrence date and visitor ID to a table of visitor IDs per day, in the transaction that records the event. With this table, the delivery server reads for one page only as many rows as the number of days on which about 100 users appeared in the period. In a test with about 10.2 million rows for one week, the delivery server built one page in about 1 millisecond on a local environment. However, with this method, each time the delivery server records an event, it performs one more insert into this table. The delivery server records about 30 million events a day, so the inserts also increase by about 30 million a day. About 29/30 of them duplicate an existing pair and are skipped, but each one still searches the index of the unique constraint.
 
-どちらの方法も、N2の10秒を満たす。そこで、処理が起こる回数の違いで決着をつける。イベントを記録する処理は、ピーク時に毎秒約1,000回起こる。これに対し、一覧を示す処理は、エンジニアがユーザーを選ぶときにしか起こらない。頻繁に起こる記録の処理を軽く保つために、ビジターID順のインデックスから一覧を作る方法を採る。
+Both methods meet the 10 seconds of N2. Therefore, we settle the trade-off by how often each process occurs. The process that records events occurs about 1,000 times per second at peak. In contrast, the process that shows the list occurs only when an engineer chooses a user. To keep the frequent recording process light, we choose to build the list from the index in visitor ID order.
 
-## 詳細設計
+## Detailed design
 
-### イベントを示す順
+### Order in which events are shown
 
-R2では、配信サーバーは、指定されたビジターIDの記録を発生日時の順に示し、発生日時が同じ記録は受信日時の順に示す。記録される順は、再送のために、発生した順と異なることがある。次の表は、あるユーザーの3件目のadd\_to\_cartの送信が一度失敗し、再送された例である。このイベントは、4件目のpage\_viewより後に記録されるが、R2では発生日時の順に示す。
+For R2, the delivery server shows the records of the specified visitor ID in order of occurrence time, and shows records with the same occurrence time in order of reception time. Because of resends, the order in which records are recorded can differ from the order in which they occurred. The following table shows an example in which the user's third event, add\_to\_cart, failed to send once and was resent. This event is recorded after the fourth event, page\_view, but R2 shows it in order of occurrence time.
 
-| 記録された順 | 発生日時 | イベント名 | 受信日時 | 示す順 |
+| Recorded order | Occurrence time | Event name | Reception time | Shown order |
 | --- | --- | --- | --- | --- |
 | 1 | 10:00:00 | page\_view | 10:00:01 | 1 |
 | 2 | 10:00:42 | page\_view | 10:00:43 | 2 |
 | 3 | 10:03:50 | page\_view | 10:03:51 | 4 |
 | 4 | 10:01:15 | add\_to\_cart | 10:04:30 | 3 |
 
-### 期間とタイムゾーン
+### Period and time zone
 
-R1の期間は、配信サーバーに設定したタイムゾーンの日付で指定する。月のテーブルの境界は、UTCの月の初めとする。タイムゾーンの設定を変えても、テーブルの境界を同じに保つためである。
+The period in R1 is specified as dates in the time zone configured on the delivery server. The boundaries of the monthly tables are the start of each month in UTC. This keeps the table boundaries the same even if the time zone setting changes.
 
-### DEFAULTパーティション
+### DEFAULT partition
 
-配信サーバーは、月ごとのテーブルだけを作り、どの月のテーブルにも当てはまらない行の書き込みは失敗させる。そうした行を受けるテーブル（DEFAULTパーティション）を作ると、PostgreSQLは、新しい月のテーブルを作るときに、その月の行がDEFAULTパーティションにないことを確かめる（[PostgreSQL](https://www.postgresql.org/docs/current/sql-createtable.html)）。その月の行がDEFAULTパーティションに入っていると、その月のテーブルを作れなくなる。
+The delivery server creates only monthly tables, and lets the write of a row that fits no monthly table fail. If a table that receives such rows (a DEFAULT partition) exists, PostgreSQL checks, when a new monthly table is created, that the DEFAULT partition contains no rows for that month ([PostgreSQL](https://www.postgresql.org/docs/current/sql-createtable.html)). If the DEFAULT partition contains rows for that month, the monthly table for that month cannot be created.
 
-### 参照のページ
+### Viewing pages
 
-当面、記録を参照するのはエンジニアとする。担当者が直接開ける画面は、後の機能で扱う。
+For now, engineers are the ones who view the records. A screen that the marketer can open directly is handled in a later feature.
 
-配信サーバーは、R1とR2のページを、イベントを受けるポートとは別のポートで、ループバックアドレス（127.0.0.1）にだけ公開する。エンジニアは、SSHやAWS Systems Managerのポートフォワーディングで、このポートを手元に転送して開く。ページには認証がないので、このページを開ける人は、サーバーに入れる人に限られる。
+The delivery server exposes the pages for R1 and R2 only on the loopback address (127.0.0.1), on a port separate from the port that receives events. An engineer uses port forwarding over SSH or AWS Systems Manager to forward this port to their own machine and opens the pages there. The pages have no authentication, so only people who can log in to the server can open them.
 
-また、配信サーバーは、Hostヘッダーのホスト名がループバックアドレスのリクエストだけを受け付ける。エンジニアが手元で開いた別のWebサイトが、DNSリバインディングによって、手元に転送したこのページを読むことを防ぐためである。
+In addition, the delivery server accepts only requests whose Host header has a loopback address as the host name. This prevents another website that the engineer opens on their own machine from reading the forwarded page through DNS rebinding.
 
-## 参考文献
+## References
 
-- PostgreSQL「[Table Partitioning](https://www.postgresql.org/docs/current/ddl-partitioning.html)」、PostgreSQL Documentation
-- PostgreSQL「[CREATE TABLE](https://www.postgresql.org/docs/current/sql-createtable.html)」、PostgreSQL Documentation
+- PostgreSQL, "[Table Partitioning](https://www.postgresql.org/docs/current/ddl-partitioning.html)", PostgreSQL Documentation
+- PostgreSQL, "[CREATE TABLE](https://www.postgresql.org/docs/current/sql-createtable.html)", PostgreSQL Documentation

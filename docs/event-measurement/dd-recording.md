@@ -1,113 +1,113 @@
-# DD: イベントの記録
+# DD: Recording events
 
-## 背景
+## Background
 
-PRD: イベントの記録は、配信サーバーが、届いたイベントを取りこぼしなく（R1）、同じイベントを1件として（R2）記録することを求める。また、ピーク時に毎秒約1,000件のイベントが届いても（N1）、発生から5秒以内に（N2）記録することを求める。
+PRD: Recording events requires the delivery server to record the events that arrive without loss (R1) and to record the same event as one event (R2). It also requires the delivery server to record events within 5 seconds of occurrence (N2), even when about 1,000 events per second arrive at peak (N1).
 
-届いたイベントをそのまま書き込むだけでは、R1とR2を同時には満たせない。SDKは、配信サーバーが成功を返すまでイベントを保持し、再送する。そのため、配信サーバーが書き込んだ後、成功を返す前に止まると、同じイベントが再送されて2回届く。逆に、配信サーバーが書き込む前に成功を返すと、書き込む前に止まったときにイベントが失われる。
+If the delivery server simply writes the events as they arrive, it cannot meet R1 and R2 at the same time. The SDK retains events and resends them until the delivery server returns success. Therefore, if the delivery server goes down after writing but before returning success, the SDK resends the same event and it arrives twice. Conversely, if the delivery server returns success before writing, the event is lost when the server goes down before writing.
 
-記録先には、既存のシステムが使っているPostgreSQLを使う。この DD が答える問いは、配信サーバーが、届いたイベントをPostgreSQLにどう書き込み、いつブラウザに成功を返せば、これらの要件を満たせるかである。
+The delivery server records events in PostgreSQL, which the existing system uses. The question this DD answers is how the delivery server should write the events that arrive to PostgreSQL, and when it should return success to the browser, to meet these requirements.
 
-## 概要
+## Overview
 
-配信サーバーは、次の順にイベントを記録する（図1）。
+The delivery server records events in the following order (Figure 1).
 
-1. 配信サーバーは、ブラウザからイベントを受け取り、補正後の発生日時が受信日時の11分より前のイベントを除く（Q1）。
-2. 配信サーバーは、リクエストの処理の中で、そのリクエストのイベントを1つのトランザクションでPostgreSQLに書き込む（Q2）。
-3. このトランザクションの中で、配信サーバーは、イベントIDを直近15分のイベントIDのテーブルに追加し、追加できたイベント、つまり初めて届いたイベントだけを記録する（Q1）。
-4. 配信サーバーは、コミットした後にだけ、ブラウザに成功を返す。
-5. 配信サーバーは、15分を過ぎたイベントIDを、1分ごとにテーブルから削除する（Q1）。
+1. The delivery server receives events from the browser and removes events whose corrected occurrence time is more than 11 minutes before the reception time (Q1).
+2. Within the processing of the request, the delivery server writes the request's events to PostgreSQL in one transaction (Q2).
+3. In this transaction, the delivery server adds the event IDs to the table of event IDs from the last 15 minutes, and records only the events it could add, that is, events that arrived for the first time (Q1).
+4. The delivery server returns success to the browser only after it commits.
+5. Every minute, the delivery server deletes event IDs older than 15 minutes from the table (Q1).
 
-![図1 イベントを記録する構成](images/dd-recording-1.svg)
+![Figure 1: Architecture for recording events](images/dd-recording-1.svg)
 
-図1 イベントを記録する構成。括弧内は、その処理を決める論点である。
+Figure 1: Architecture for recording events. The items in parentheses are the design questions that determine each step.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の2つである。
+Of this architecture, the following two points involve trade-offs between options and require decisions.
 
-- 重複を判定する範囲（Q1、R2）：判定に使うデータが記録とともに増え続けない代わりに、受信日時の11分より前に発生したイベントは除く。
-- 受け付けと記録の構成（Q2、R1、N1、N2）：構成要素が今のままで、記録までの遅れが送信とコミットの分で済む代わりに、PostgreSQLの書き込みが追いつかないときはリクエストが失敗し、ブラウザが再送する。
+- Scope of duplicate detection (Q1, R2): The data used for detection does not keep growing with the records. In exchange, the delivery server removes events that occurred more than 11 minutes before the reception time.
+- Architecture for accepting and recording (Q2, R1, N1, N2): The components stay as they are, and the delay until recording is only the time for sending and committing. In exchange, when PostgreSQL writes cannot keep up, requests fail and the browser resends.
 
-## Q1 重複を判定する範囲
+## Q1 Scope of duplicate detection
 
-R2を満たすには、配信サーバーは、届いたイベントのイベントIDが、すでに記録したイベントのイベントIDと同じかどうかを判定する必要がある。同じイベントは再送によって2回以上届き、同じイベントIDを持つ。SDKは、イベントの発生から10分を過ぎると、そのイベントの再送をやめる。
+To meet R2, the delivery server needs to determine whether the event ID of an arriving event is the same as the event ID of an event it has already recorded. The same event arrives two or more times because of resending, and it has the same event ID. The SDK stops resending an event 10 minutes after the event occurs.
 
-### 採用案：直近15分に届いたイベントIDだけで判定する
+### Chosen design: Detect using only the event IDs that arrived in the last 15 minutes
 
-配信サーバーは、直近15分に届いたイベントIDを、PostgreSQLのテーブルに保存する。このテーブルでは、イベントIDに一意制約を置く。イベントを記録するトランザクションでは、配信サーバーは、まずこのテーブルにイベントIDを追加する。一意制約に反するイベントIDは、INSERT文のON CONFLICT DO NOTHINGによって追加されない（[PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)）。配信サーバーは、追加できたイベントだけを記録する。
+The delivery server stores the event IDs that arrived in the last 15 minutes in a PostgreSQL table. This table has a unique constraint on the event ID. In the transaction that records events, the delivery server first adds the event IDs to this table. An event ID that violates the unique constraint is not added, because of ON CONFLICT DO NOTHING in the INSERT statement ([PostgreSQL](https://www.postgresql.org/docs/current/sql-insert.html)). The delivery server records only the events it could add.
 
-この判定が重複を見逃さないためには、同じイベントの2回目が、1回目から15分以内に届く必要がある。そこで、配信サーバーは、補正後の発生日時が受信日時の11分より前のイベントを除く。11分は、SDKが再送をやめる10分に、時計の補正の誤差に対する余裕として1分を足した値である。正しいSDKは発生から10分以内のイベントだけを送るので、この制限で除かれるのは、正しいSDK以外から届いたイベントだけである。1回目が届くのは発生より後なので、この制限のもとでは、同じイベントの2回目は1回目から11分以内に届く。15分は、この11分に余裕を足した値である。
+For this detection not to miss duplicates, the second arrival of the same event needs to come within 15 minutes of the first. Therefore, the delivery server removes events whose corrected occurrence time is more than 11 minutes before the reception time. The value of 11 minutes is the 10 minutes after which the SDK stops resending, plus 1 minute of margin for the error of the clock correction. A correct SDK sends only events within 10 minutes of occurrence, so this limit removes only events that arrive from something other than a correct SDK. The first arrival comes after the occurrence, so under this limit, the second arrival of the same event comes within 11 minutes of the first. The value of 15 minutes is these 11 minutes plus a margin.
 
-配信サーバーは、15分を過ぎたイベントIDを削除する。このテーブルに保存するイベントIDは、ピーク時でも約90万件（毎秒1,000件 × 900秒）であり、記録の量によらず一定である。
+The delivery server deletes event IDs older than 15 minutes. The table holds about 900,000 event IDs even at peak (1,000 per second × 900 seconds), and this number stays constant regardless of the volume of records.
 
-イベントIDをメモリではなくPostgreSQLに保存するのは、配信サーバーの再起動の後に、再送が集中して届くからである。メモリに保持すると、再起動の前に届いたイベントIDが失われ、再送されたイベントが2回記録される。
+The delivery server stores event IDs in PostgreSQL rather than in memory because resends arrive in a burst after the delivery server restarts. If the delivery server kept them in memory, the event IDs that arrived before the restart would be lost, and resent events would be recorded twice.
 
-### 棄却案：記録したすべてのイベントIDで判定する
+### Rejected alternative: Detect using all recorded event IDs
 
-記録したイベントの行のイベントIDに一意制約を置き、記録したすべてのイベントと比べて判定する方法も考えられる。この方法は、再送がいつ届いても重複を見逃さず、発生日時を制限する必要もない。
+Another possible method puts a unique constraint on the event ID of the recorded event rows and detects duplicates by comparing against all recorded events. This method never misses duplicates no matter when a resend arrives, and it does not need to limit the occurrence time.
 
-しかし、記録は組織が削除すると決めるまで残るので、一意制約のためのインデックスも記録とともに増え続ける。N1の見積もりのとおり1日に3,000万件を記録すると、1年で約110億件になる。イベントIDを16バイトのUUIDとすると、インデックスに含まれるイベントIDだけで、1年に約175 GB（110億件 × 16バイト）になる。さらに、UUIDはランダムな値なので、配信サーバーはイベントを記録するたびに、インデックスの任意の位置を更新する。インデックスがメモリに収まらなくなると、記録のたびにディスクの読み込みが起こり、N1を満たしにくくなりうる。
+However, records remain until the organization decides to delete them, so the index for the unique constraint also keeps growing with the records. If the delivery server records 30 million events per day, as estimated in N1, it accumulates about 11 billion events in a year. If the event ID is a 16-byte UUID, the event IDs in the index alone amount to about 175 GB per year (11 billion × 16 bytes). Furthermore, UUIDs are random values, so every time the delivery server records an event, it updates an arbitrary position in the index. Once the index no longer fits in memory, every recording causes disk reads, which can make N1 hard to meet.
 
-重複が届きうるのは、1回目から11分の間だけである。それにもかかわらず、この方法は、すべての期間のイベントIDを判定のために保持する。そのため、直近15分に届いたイベントIDだけで判定する方法を採る。
+Duplicates can arrive only within 11 minutes of the first arrival. Nevertheless, this method keeps the event IDs of all periods for detection. Therefore, the design detects using only the event IDs that arrived in the last 15 minutes.
 
-## Q2 受け付けと記録の構成
+## Q2 Architecture for accepting and recording
 
-PostgreSQLの書き込みは、一時的に追いつかなくなることがある。そのとき、配信サーバーは、受け付けたイベントを別の場所に保存するか、受け付けを断るかのどちらかになる。どちらを選んでも、R1を満たしたまま、ピーク時に毎秒約1,000件のイベントを（N1）、発生から5秒以内に（N2）記録する必要がある。
+PostgreSQL writes can temporarily fail to keep up. In that case, the delivery server either stores the accepted events somewhere else or refuses to accept them. Either way, the delivery server needs to record about 1,000 events per second at peak (N1) within 5 seconds of occurrence (N2) while still meeting R1.
 
-### 採用案：リクエストの処理の中で記録する
+### Chosen design: Record within the processing of the request
 
-配信サーバーは、リクエストを受け付けると、そのリクエストに含まれるイベントを、その処理の中で1つのトランザクションとしてPostgreSQLに記録する。記録を終えると、配信サーバーは、ブラウザに成功を返す。ブラウザは、最大1秒の間のイベントをまとめて送るので、トランザクションの数はイベントの数以下になる。ピーク時でも、トランザクションは毎秒1,000件以下である。
+When the delivery server accepts a request, it records the events in that request to PostgreSQL as one transaction within the processing of the request. When recording finishes, the delivery server returns success to the browser. The browser sends the events within up to 1 second in a batch, so the number of transactions is at most the number of events. Even at peak, there are at most 1,000 transactions per second.
 
-PostgreSQLの書き込みが追いつかないときや、PostgreSQLが止まっているときは、配信サーバーは、ブラウザに失敗を返す。ブラウザは、失敗したイベントを保持し、間隔を広げながら再送する。つまり、記録を待つイベントは、ブラウザに保持される。この方法でN1を満たすには、PostgreSQLが、ピーク時のトランザクションを処理できる必要がある。この性能は、負荷試験で確かめる。手元の環境では、ピーク時の約3倍にあたる毎秒約3,000件のイベントを30秒間送っても、すべてのリクエストが成功し、応答時間のp99は168ミリ秒だった。ただし、本番のサーバーは、ディスクへの書き込みの速さやメモリの量が手元の環境と異なる。そのため、毎秒約1,000件のイベントを記録できるかは、本番と同じ種類のサーバーで改めて確かめる。
+When PostgreSQL writes cannot keep up, or when PostgreSQL is down, the delivery server returns failure to the browser. The browser retains the failed events and resends them with increasing intervals. That is, the browser retains the events that are waiting to be recorded. To meet N1 with this design, PostgreSQL needs to be able to process the transactions at peak. A load test verifies this performance. In a local environment, when about 3,000 events per second, about 3 times the peak, were sent for 30 seconds, all requests succeeded, and the p99 response time was 168 milliseconds. However, the production servers differ from the local environment in disk write speed and amount of memory. Therefore, whether the delivery server can record about 1,000 events per second is to be verified again on servers of the same type as production.
 
-### 棄却案：キューに入れてから記録する
+### Rejected alternative: Put events in a queue before recording
 
-配信サーバーが、受け付けたイベントをキュー（Kafka、Redis Streamsなど）に入れて成功を返し、別の処理がキューからイベントを取り出してPostgreSQLに記録する方法も考えられる。この方法では、PostgreSQLの書き込みが一時的に遅れても、配信サーバーはイベントを受け付けられる。しかし、R1を満たすには、キューも、受け付けた内容を失わないように永続化する必要がある。そのため、PostgreSQLとは別に、永続化するデータストアがもう1つ増える。また、キューから取り出して記録するまでの遅れが、N2の5秒に加わる。さらに、配信サーバーとキューとPostgreSQLは、すべて同じ1台のサーバーで動く。そのため、サーバーが止まれば、キューも同時に止まる。
+Another possible method has the delivery server put accepted events in a queue (Kafka, Redis Streams, and so on) and return success, while a separate process takes events from the queue and records them in PostgreSQL. With this method, the delivery server can accept events even when PostgreSQL writes are temporarily delayed. However, to meet R1, the queue also needs persistence so that it does not lose accepted content. Therefore, there is one more persistent data store in addition to PostgreSQL. In addition, the delay from taking an event from the queue to recording it adds to the 5 seconds of N2. Furthermore, the delivery server, the queue, and PostgreSQL all run on the same single server. Therefore, if the server goes down, the queue goes down at the same time.
 
-キューが受け止めるのは、PostgreSQLの書き込みが一時的に追いつかない間のイベントである。採用案では、この間のイベントは、ブラウザが保持して再送する。ただし、ユーザーがその間にタブを閉じると、そのイベントは失われる。PostgreSQLがピーク時の書き込みを処理できる限り、この状況は起きにくい。そのため、構成要素を増やさず、リクエストの処理の中で記録する方法を採る。負荷試験で、PostgreSQLがピーク時の書き込みを処理できないと分かった場合は、この判断を見直す。
+What the queue absorbs is the events during the periods when PostgreSQL writes temporarily cannot keep up. In the chosen design, the browser retains and resends the events from those periods. However, if the user closes the tab during such a period, those events are lost. As long as PostgreSQL can process the writes at peak, this situation is unlikely. Therefore, the design does not add components and records within the processing of the request. If the load test shows that PostgreSQL cannot process the writes at peak, this decision is to be revisited.
 
-## 詳細設計
+## Detailed design
 
-### 記録する値
+### Recorded values
 
-配信サーバーは、1件のイベントを、次の値を持つ行として記録する。例は、時計が3分遅れたブラウザで発生し、配信サーバーの再開後に再送で届いた、商品をカートに入れたイベントである。
+The delivery server records one event as a row with the following values. The example is an add-to-cart event that occurred in a browser whose clock was 3 minutes behind and that arrived as a resend after the delivery server resumed.
 
-| 値 | 例 |
+| Value | Example |
 | --- | --- |
-| イベントID | SDKが生成したUUIDv4 |
-| ビジターID | 配信サーバーが発行した128ビットの乱数 |
-| イベント名 | add\_to\_cart |
-| イベントパラメータ | item\_id=123、price=2980 |
+| Event ID | UUIDv4 generated by the SDK |
+| Visitor ID | 128-bit random number issued by the delivery server |
+| Event name | add\_to\_cart |
+| Event parameters | item\_id=123, price=2980 |
 | URL | /items/123 |
-| 発生日時 | 10:01:15（配信サーバーが補正した日時） |
-| 受信日時 | 10:05:00 |
+| Occurrence time | 10:01:15 (time corrected by the delivery server) |
+| Reception time | 10:05:00 |
 
-受信日時からは、発生から記録までの遅れを確かめられる（N2）。
+The reception time lets you check the delay from occurrence to recording (N2).
 
-### 成功を返す時点
+### When to return success
 
-配信サーバーは、トランザクションをコミットした後に、ブラウザに成功を返す。PostgreSQLは、コミットした時点で、書き込んだ内容を永続化する。ブラウザは、成功が返るまでイベントを保持し、再送する。そのため、配信サーバーがどの時点で止まっても、イベントは1件として記録される。次の表は、配信サーバーが止まる時点ごとに、上の例のイベントがどう記録されるかを示す。
+The delivery server returns success to the browser after it commits the transaction. PostgreSQL persists the written content at the time of the commit. The browser retains and resends events until success is returned. Therefore, no matter when the delivery server goes down, the event is recorded as one event. The following table shows how the example event above is recorded for each point at which the delivery server goes down.
 
-| 配信サーバーが止まる時点 | ブラウザの動作 | 記録される件数 |
+| When the delivery server goes down | Browser behavior | Number of events recorded |
 | --- | --- | --- |
-| コミットの前 | レスポンスが返らないので、配信サーバーの再開後に再送する。再送したイベントが記録される。 | 1件 |
-| コミットの後、レスポンスを返す前 | レスポンスが返らないので、配信サーバーの再開後に再送する。再送したイベントは、Q1の判定で同じイベントと分かり、除かれる。 | 1件 |
-| 止まらない | 成功を受け取り、イベントを消す。 | 1件 |
+| Before the commit | No response returns, so the browser resends after the delivery server resumes. The resent event is recorded. | 1 |
+| After the commit, before returning the response | No response returns, so the browser resends after the delivery server resumes. The detection in Q1 identifies the resent event as the same event and removes it. | 1 |
+| Does not go down | The browser receives success and deletes the event. | 1 |
 
-同じイベントが2回目に届いたときも、配信サーバーは成功を返す。ブラウザがそのイベントを消し、再送をやめられるようにするためである。
+The delivery server also returns success when the same event arrives a second time. This lets the browser delete the event and stop resending it.
 
-### 5秒以内の記録
+### Recording within 5 seconds
 
-発生から記録までの時間は、ブラウザがイベントをまとめて送るための待ち時間、送信にかかる時間、配信サーバーがトランザクションをコミットするまでの時間の和である。この待ち時間は最大1秒なので、送信とコミットを4秒以内に終えれば、N2を満たす。ただし、配信サーバーが止まっている間に発生したイベントは、再開後の再送で記録されるので、発生から5秒を超えて記録される。
+The time from occurrence to recording is the sum of the wait for the browser to batch events, the time to send, and the time for the delivery server to commit the transaction. This wait is at most 1 second, so if sending and committing finish within 4 seconds, the design meets N2. However, events that occur while the delivery server is down are recorded through resends after it resumes, so they are recorded more than 5 seconds after occurrence.
 
-### 直近15分のイベントIDの削除
+### Deleting event IDs from the last 15 minutes
 
-配信サーバーは、15分を過ぎたイベントIDを1分ごとに削除する。削除する行を受信日時で選ぶために、テーブルには受信日時のインデックスを置く。
+Every minute, the delivery server deletes event IDs older than 15 minutes. To select the rows to delete by reception time, the table has an index on the reception time.
 
-### PostgreSQLへの接続の数
+### Number of connections to PostgreSQL
 
-リクエストの処理の中で記録すると、同時に処理するリクエストの数だけ、PostgreSQLへの接続が要る。PostgreSQLが受け付ける接続の数には上限（max\_connections）があり、既定値は通常100である（[PostgreSQL](https://www.postgresql.org/docs/current/runtime-config-connection.html)）。接続の数を制限しないと、リクエストが集中したときに上限を超え、接続が拒否される。そこで、配信サーバーは、PostgreSQLへの接続の数に上限を設けて接続を使い回し、上限に達したリクエストは接続が空くのを待つ。
+When the delivery server records within the processing of requests, it needs as many PostgreSQL connections as the number of requests it processes concurrently. PostgreSQL has an upper limit on the number of connections it accepts (max\_connections), and the default is typically 100 ([PostgreSQL](https://www.postgresql.org/docs/current/runtime-config-connection.html)). If the number of connections is not limited, the limit is exceeded when requests spike, and connections are refused. Therefore, the delivery server sets an upper limit on the number of connections to PostgreSQL and reuses connections, and requests that hit the limit wait for a connection to become free.
 
-## 参考文献
+## References
 
-- PostgreSQL「[INSERT](https://www.postgresql.org/docs/current/sql-insert.html)」、PostgreSQL Documentation
-- PostgreSQL「[Connections and Authentication](https://www.postgresql.org/docs/current/runtime-config-connection.html)」、PostgreSQL Documentation
+- PostgreSQL, "[INSERT](https://www.postgresql.org/docs/current/sql-insert.html)", PostgreSQL Documentation
+- PostgreSQL, "[Connections and Authentication](https://www.postgresql.org/docs/current/runtime-config-connection.html)", PostgreSQL Documentation

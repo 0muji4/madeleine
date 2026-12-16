@@ -1,46 +1,46 @@
-# 2. Web接客ツール
+# 2. Web engagement tools
 
-## 概要
+## Overview
 
-文書1の3つの問題は、行動データを集めるツールと接客を配信するツールが分かれ、配信するツールもWebとアプリで分かれていることから生じていた。この文書群では、次の4つの役割を、Webとアプリに共通の1つの仕組みとして備える製品をWeb接客ツールと呼ぶ。4つの役割とは、ユーザーごとの行動データの蓄積、接客の配信、行動データにもとづく配信、未実施グループの設定である。組織がWeb接客ツールを使うと、問題1〜3は解消される。担当者は、Webとアプリの接客を1つのツールに登録し、ユーザーがサイトやアプリを使っている間に、そのユーザーの直前の行動を配信条件に使って接客を配信できる。
+The three problems in Document 1 arose because the tool that collects behavior data and the tool that delivers engagements are separate, and the delivery tool is also split between the web and the app. In this set of documents, a web engagement tool is a product that provides the following four roles as one mechanism common to the web and the app. The four roles are storing behavior data per user, delivering engagements, delivery based on behavior data, and setting a control group. When an organization uses a web engagement tool, Problems 1 to 3 are resolved. The marketer can register web and app engagements in one tool and, while a user is using the site or app, deliver engagements using that user's recent behavior as delivery conditions.
 
-Web接客ツールという語は、一般にも使われている。ITセレクト編集部（2026）は、Web接客ツールを、訪問者の行動データに応じてポップアップの表示やチャットでの声かけなどを行い、コンバージョンの向上を支援する製品と説明している（[ITセレクト編集部, 2026](https://www.itmedia.co.jp/itselect/web-customer-service/)）。この説明にはチャットも含まれるが、この文書群では、Web接客ツールを上の4つの役割で定義する。
+The term "web engagement tool" is also in general use. The IT Select editorial team (2026) describes web engagement tools as products that help increase conversions by showing popups, reaching out through chat, and similar actions according to visitors' behavior data ([IT Select editorial team, 2026](https://www.itmedia.co.jp/itselect/web-customer-service/)). This description includes chat, but this set of documents defines web engagement tools by the four roles above.
 
-## Web接客ツールの構成
+## Structure of a web engagement tool
 
-図2は、Web接客ツールを使った場合の業務の流れを示す。文書1の図1では、行動データはGA4に集まり、接客はWebではGTMから、アプリではIn-App Messagingから配信されていた。図2では、Webとアプリのどちらでも、イベントの蓄積から接客の配信までがWeb接客ツールの中で行われる。担当者は、Web接客ツールに接客を登録し、効果を確認する。エンジニアは、最初にWeb接客ツールをサイトやアプリに設置する。ただし、新しい表示の形式を加えるときには、エンジニアの作業が残る。
+Figure 2 shows the workflow when an organization uses a web engagement tool. In Figure 1 of Document 1, behavior data collected in GA4, and engagements were delivered from GTM on the web and from In-App Messaging in the app. In Figure 2, on both the web and the app, everything from storing events to delivering engagements happens inside the web engagement tool. The marketer registers engagements in the web engagement tool and checks their effectiveness. Engineers install the web engagement tool on the site and app first. However, engineers still have work to do when adding a new display format.
 
-![図2 Web接客ツールを使った場合の業務の流れ](images/web-engagement-tools-2.svg)
+![Figure 2: Workflow when using a web engagement tool](images/web-engagement-tools-2.svg)
 
-図2 Web接客ツールを使った場合の業務の流れ。緑字は、各役割が解消する文書1の問題を示す。破線は、エンジニアが最初に行う作業を示す。
+Figure 2: Workflow when using a web engagement tool. Green text shows the problems in Document 1 that each role resolves. The dashed lines show the work that engineers do first.
 
-## 問題ごとの解決
+## Solutions by problem
 
-4つの役割と、文書1の問題の対応は次のとおりである。
+The four roles correspond to the problems in Document 1 as follows.
 
-| 問題 | 解消する役割 |
+| Problem | Roles that resolve it |
 | --- | --- |
-| 問題1：配信条件に使える行動データが限られる | ユーザーごとの行動データの蓄積、行動データにもとづく配信 |
-| 問題2：Webとアプリで別のツールを使う | ユーザーごとの行動データの蓄積、接客の配信 |
-| 問題3：Webで効果を確かめる仕組みがない | 未実施グループの設定 |
+| Problem 1: The behavior data available for delivery conditions is limited | Storing behavior data per user, delivery based on behavior data |
+| Problem 2: The web and the app use separate tools | Storing behavior data per user, delivering engagements |
+| Problem 3: The web has no mechanism to check effectiveness | Setting a control group |
 
-### 問題1の解決：行動データの蓄積と、行動データにもとづく配信
+### Solving Problem 1: Storing behavior data and delivery based on behavior data
 
-Web接客ツールでは、ユーザーのイベントは、集計される前のまま、ユーザーごとに発生した順に蓄積される。蓄積されたイベントは、その場で配信条件の判定に使われる。そのため、担当者は、「このセッションで商品ページを3回見たユーザーに、クーポンを表示する」という配信条件を、コードを書かずに登録できる。配信条件はユーザーがサイトやアプリを使っている間に判定されるので、接客は、条件を満たした時点のユーザーに表示される。
+In a web engagement tool, user events are stored per user in order of occurrence, as they are before aggregation. The tool uses the stored events immediately to evaluate delivery conditions. Therefore, the marketer can register the delivery condition "show a coupon to users who viewed a product page three times in this session" without writing code. The tool evaluates delivery conditions while the user is using the site or app, so the engagement appears to the user at the moment the user meets the condition.
 
-### 問題2の解決：Webとアプリに共通の蓄積と配信
+### Solving Problem 2: Storage and delivery common to the web and the app
 
-Web接客ツールでは、Webとアプリのイベントが同じ行動データとして蓄積され、接客もWebとアプリに同じ仕組みで配信される。そのため、担当者は、1つの施策を1回登録すれば、Webとアプリの両方に接客を配信できる。ログインしてユーザーIDが紐付けられたユーザーについては、表示頻度の上限も、Webとアプリを合わせて数えられる。
+In a web engagement tool, events from the web and the app are stored as the same behavior data, and engagements are delivered to the web and the app by the same mechanism. Therefore, the marketer can deliver engagements to both the web and the app by registering one campaign once. For users who logged in and whose user IDs are linked, the tool also counts the display frequency limit across the web and the app combined.
 
-### 問題3の解決：未実施グループの設定
+### Solving Problem 3: Setting a control group
 
-Web接客ツールでは、担当者は、Webとアプリのどちらの接客でも、一定の割合のユーザーを、接客を表示しない未実施グループに設定できる。ユーザーは、接客を表示するグループと未実施グループのどちらかに無作為に振り分けられる。両グループの指標は同じ期間に同じ行動データから集計されるので、季節や流入元の変化などの背景要因は、両グループに同じように作用する。そのため、担当者は、両グループの指標の差を施策の効果として読める。KARTEも、接客の効果を測るために、一定の割合で未実施グループを設定することを推奨している（[KARTEサポートサイト](https://support.karte.io/post/56iDXawY96B3xYfSqhzD7Q)）。
+In a web engagement tool, the marketer can assign a fixed percentage of users, for both web and app engagements, to a control group that does not see the engagement. The tool assigns each user at random to either the group that sees the engagement or the control group. The tool aggregates the metrics of both groups from the same behavior data over the same period, so background factors such as the season and changes in traffic sources affect both groups in the same way. Therefore, the marketer can read the difference in the metrics between the two groups as the effect of the campaign. KARTE also recommends setting a control group at a fixed percentage to measure the effect of engagements ([KARTE support site](https://support.karte.io/post/56iDXawY96B3xYfSqhzD7Q)).
 
-## 結論
+## Conclusion
 
-組織がWeb接客ツールを使うと、文書1の問題1〜3は解消される。文書1で問題の原因としたのは、行動データを集めるツールと接客を配信するツールが分かれ、配信するツールがWebとアプリでも分かれていることであった。Web接客ツールを使うと、Webとアプリのどちらでも、イベントの蓄積から接客の配信までが1つのツールの中で行われる。
+When an organization uses a web engagement tool, Problems 1 to 3 in Document 1 are resolved. Document 1 identified the cause of the problems as follows: the tool that collects behavior data and the tool that delivers engagements are separate, and the delivery tool is also split between the web and the app. With a web engagement tool, everything from storing events to delivering engagements happens inside one tool on both the web and the app.
 
-## 参考文献
+## References
 
-- ITセレクト編集部（2026）「[【2026年最新】Web接客ツールのおすすめ比較｜訪問者の体験向上やコンバージョン改善を実現](https://www.itmedia.co.jp/itselect/web-customer-service/)」、ITmedia
-- KARTEサポートサイト「[サイト回遊中にカートに残っている商品数をお知らせ](https://support.karte.io/post/56iDXawY96B3xYfSqhzD7Q)」、株式会社プレイド
+- IT Select editorial team (2026), "[\[Latest for 2026\] Comparison of recommended web engagement tools: improving visitor experience and conversions](https://www.itmedia.co.jp/itselect/web-customer-service/)", ITmedia
+- KARTE support site, "[Notify visitors of the number of items left in their cart while they browse the site](https://support.karte.io/post/56iDXawY96B3xYfSqhzD7Q)", PLAID, Inc.

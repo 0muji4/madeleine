@@ -1,50 +1,50 @@
-# PRD: ユーザーIDの紐付け
+# PRD: Linking user IDs
 
-## 背景
+## Background
 
-同じユーザーが複数の端末でサイトを使い分けることは珍しくない。パソコンでオンラインショッピングをしたユーザーの約3割は、購入する前に別のモバイル端末で商品を見ていた（[Criteo, 2017](https://netshop.impress.co.jp/node/4964)）。そのため担当者は、別の端末での行動も合わせて表示するポップアップを決めたい。たとえば、パソコンで商品をカートに入れたまま購入しなかったユーザーが翌日にスマートフォンで再び訪れたときに、クーポンを表示する。しかし、このプロダクトはユーザーをビジターIDで識別している。ビジターIDはブラウザごとに異なるので、過去N日間の行動の条件が数えられるのは同じブラウザで起きた行動だけである。Google タグ マネージャー（GTM）で行動を残すCookieも、ブラウザごとに分かれる。つまり、このプロダクトもGTMも1つのブラウザを1人のユーザーとして扱っている。以上より、担当者は端末を替えて検討を続けるユーザーに前の端末での行動に合った案内を表示できない。この課題を解決するために、ログインしたユーザーのユーザーIDをビジターIDに紐付ける。
+It is common for the same user to use a site on multiple devices. About 30% of the users who shopped online on a PC had viewed the product on a different mobile device before purchasing ([Criteo, 2017](https://netshop.impress.co.jp/node/4964)). Therefore, the marketer wants to decide which popup to show based also on the user's behavior on other devices. For example, the marketer shows a coupon when a user who added a product to the cart on a PC without purchasing it visits again on a smartphone the next day. However, this product identifies users by visitor ID. Visitor IDs differ for each browser, so behavior conditions over the past N days can count only the behaviors that occurred in the same browser. The cookies that Google Tag Manager (GTM) uses to keep behaviors are also separate for each browser. That is, both this product and GTM treat one browser as one user. For these reasons, the marketer cannot show users who switch devices while they continue to consider a purchase a message that matches their behavior on the previous device. To solve this problem, this product links the user ID of a logged-in user to the visitor ID.
 
-## アプローチ
+## Approach
 
-ログインしたユーザーには、Webサイトが会員ごとに割り当てたユーザーIDがある。ユーザーIDはブラウザが違っても変わらない。そのため、配信サーバーが同じユーザーIDのビジターIDを1人のユーザーとしてまとめれば、上の例のユーザーにもクーポンを表示できる（図1）。
+A logged-in user has a user ID that the website assigned to each member. The user ID does not change even when the browser differs. Therefore, if the delivery server groups the visitor IDs with the same user ID as one user, the delivery server can also show the coupon to the user in the example above (Figure 1).
 
-![図1 現状と実現後の比較](images/prd-user-id-1.png)
+![Figure 1 Current state compared with the state after linking user IDs](images/prd-user-id-1.png)
 
-図1 現状と実現後の比較。同じ会員が前日にパソコンで商品をカートに入れ、翌日にスマートフォンでログインした場合を示す。現状では、配信サーバーは2つのビジターIDを別のユーザーとして記録するので、スマートフォンのユーザーの add\_to\_cart は0回であり、ポップアップは表示されない。実現後は、同じユーザーIDに紐付いた2つのビジターIDを1人のユーザーとして記録するので、パソコンでの add\_to\_cart が数えられ、スマートフォンにもポップアップが表示される。
+Figure 1: Current state compared with the state after linking user IDs. The figure shows a case in which the same member added a product to the cart on a PC on the previous day and logged in on a smartphone the next day. In the current state, the delivery server records the two visitor IDs as different users, so the smartphone user has 0 add\_to\_cart events, and the popup is not shown. After linking user IDs, the delivery server records the two visitor IDs linked to the same user ID as one user, so the delivery server counts the add\_to\_cart on the PC, and the popup is also shown on the smartphone.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　配信サーバーは、ビジターIDとユーザーIDの紐付けを受け付ける。
+#### R1 The delivery server accepts links between visitor IDs and user IDs.
 
-ビジターIDはブラウザごとに異なるので、同じ会員がパソコンとスマートフォンでログインすると1つのユーザーIDに2つのビジターIDが紐付く（表1）。
+Visitor IDs differ for each browser, so when the same member logs in on a PC and on a smartphone, two visitor IDs are linked to one user ID (Table 1).
 
-| ビジターID | ブラウザ | ユーザーID |
+| Visitor ID | Browser | User ID |
 | --- | --- | --- |
-| v-7f3a | パソコンのChrome | u-1001 |
-| v-5e21 | スマートフォンのSafari | u-1001 |
+| v-7f3a | Chrome on a PC | u-1001 |
+| v-5e21 | Safari on a smartphone | u-1001 |
 
-#### R2　配信サーバーは、同じユーザーIDに紐付いたすべてのビジターIDのイベントを、1人のユーザーのイベントとして記録する。
+#### R2 The delivery server records the events of all visitor IDs linked to the same user ID as the events of one user.
 
-このイベントには、紐付く前にそのビジターIDで起きたイベントも含める。ユーザーはログインせずに商品を見て回り、購入手続きの段階で初めてログインすることがある。紐付く前の行動を除くと、こうしたユーザーの検討の大半が数えられない。
+These events include the events that occurred under that visitor ID before the link. A user sometimes browses products without logging in and logs in for the first time at the checkout step. If the delivery server excluded the behavior before the link, most of such a user's consideration would not be counted.
 
-配信サーバーが1人のユーザーとして記録するので、行動の条件の回数はユーザーIDごとに数えられる。同じポップアップを同じユーザーに一度だけ表示する決まりも、ユーザーIDごとに当てはまる。表2の例では、ポップアップの配信期間は2026-12-21 00:00に始まる。表示する条件は、過去1日間に add\_to\_cart が1回以上かつ purchase が1回未満であることである。
+Because the delivery server records the events as one user, the delivery server counts the occurrences in behavior conditions per user ID. The rule that the delivery server shows the same popup to the same user only once also applies per user ID. In the example in Table 2, the delivery period of the popup starts at 2026-12-21 00:00. The condition for showing the popup is that add\_to\_cart occurred 1 or more times and purchase occurred fewer than 1 time in the past 1 day.
 
-| 時刻 | ビジターID | 起きたこと | ポップアップ |
+| Time | Visitor ID | What happened | Popup |
 | --- | --- | --- | --- |
-| 12-20 15:00 | v-7f3a（パソコン、u-1001でログイン中） | add\_to\_cart | なし（配信期間の前） |
-| 12-21 10:00 | v-5e21（スマートフォン） | ページビュー | 表示しない（v-5e21の過去1日間に add\_to\_cart 0回） |
-| 12-21 10:02 | v-5e21 | u-1001でログイン | 表示する（u-1001の過去1日間に add\_to\_cart 1回、purchase 0回） |
-| 12-21 20:00 | v-7f3a | ページビュー | 表示しない（u-1001には表示済み） |
+| 12-20 15:00 | v-7f3a (PC, logged in as u-1001) | add\_to\_cart | None (before the delivery period) |
+| 12-21 10:00 | v-5e21 (smartphone) | Page view | Not shown (v-5e21 has 0 add\_to\_cart in the past 1 day) |
+| 12-21 10:02 | v-5e21 | Logs in as u-1001 | Shown (u-1001 has 1 add\_to\_cart and 0 purchase in the past 1 day) |
+| 12-21 20:00 | v-7f3a | Page view | Not shown (already shown to u-1001) |
 
-#### R3　配信サーバーは、ログアウトした後や別のユーザーIDでログインした後に届いたイベントを、それまでとは別のユーザーのイベントとして記録する。
+#### R3 The delivery server records events that arrive after a logout, or after a login with a different user ID, as the events of a different user from before.
 
-ログアウトした後のブラウザは、別の人が使うことがある。紐付けがそのままだと、次の人の行動が前の会員の行動として数えられる。家族で共有するパソコンがその例である。また、ログアウトを経ずに別のユーザーIDが届くこともある。ログインの有効期限が切れた後に、別の会員がログインした場合である。この場合も同じ理由で、その後に届いたイベントを別のユーザーのイベントとして記録する。それより前に起きたイベントは、前のユーザーのイベントのまま残る。
+After a logout, another person may use the browser. If the link remained, the delivery server would count the next person's behavior as the previous member's behavior. A PC that a family shares is an example. In addition, a different user ID may arrive without a logout. This happens when a different member logs in after the login has expired. In this case too, for the same reason, the delivery server records the events that arrive afterwards as the events of a different user. The events that occurred before then remain the events of the previous user.
 
-## 扱わない範囲
+## Out of scope
 
-- ログインしていないユーザーを行動や端末の情報から別のブラウザの同じ人と推定して合わせること
-- アプリで発生したイベントの収集
-- 2つのユーザーIDを1人のユーザーとして合わせること
-- 会員ランクのようなユーザーの属性を使う配信条件
+- Inferring from behavior or device information that a user who is not logged in is the same person as a user in another browser, and combining them
+- Collecting events that occur in apps
+- Combining two user IDs as one user
+- Delivery conditions that use user attributes such as membership rank

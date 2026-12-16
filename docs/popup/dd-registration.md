@@ -1,114 +1,114 @@
-# DD: ポップアップの登録
+# DD: Registering popups
 
-## 背景
+## Background
 
-PRD: ポップアップの登録は、配信サーバーが、担当者がテンプレートの各項目に入力した値をポップアップとして登録し（R1）、1つのポップアップにつき1組の配信条件の登録を受け付けること（R2）を求める。
+PRD: Registering popups requires that the delivery server register the values that a marketer entered in each field of the template as a popup (R1), and that it accept registration of one set of delivery conditions per popup (R2).
 
-テンプレートの項目のうち、見出し、本文、ボタンの文言、ボタンのリンク先は短い文字列であり、配信条件も文字列と日時である。配信サーバーは、これらをポップアップの行としてPostgreSQLに保存すればよい。これに対し、画像はファイルであり、ブラウザはポップアップを表示するときに画像をどこかから読み込む。そのため、画像を誰がどこに置き、どの大きさまで受け付けるかによって、組織が用意するものと、配信サーバーが送る転送量が変わる。
+Of the template fields, the headline, body, button label, and button URL are short strings, and the delivery conditions are also strings and date-times. The delivery server only needs to store these in PostgreSQL as a popup row. In contrast, an image is a file, and the browser loads the image from somewhere when it shows the popup. Therefore, who places the image where, and up to what size the delivery server accepts it, change what the organization must provide and the amount of data that the delivery server transfers.
 
-この DD が答える問いは、配信サーバーが担当者の指定する画像をどう受け付けてどこに保存し、どの大きさまで受け付ければ、担当者がエンジニアに頼まずにポップアップを作れるか（R1）である。
+The question that this DD answers is how the delivery server should accept the image that the marketer specifies, where it should store the image, and up to what size it should accept the image, so that marketers can create popups without asking engineers (R1).
 
-## 概要
+## Overview
 
-担当者と配信サーバーは、次の順にポップアップを登録する（図1）。
+The marketer and the delivery server register a popup in the following order (Figure 1).
 
-1. 担当者は、運用者向けのページを開き、テンプレートの各項目の値と配信条件を入力する。
-2. 担当者は、画像をファイルのアップロードか、https で始まるURLの入力で指定する（Q1）。
-3. 配信サーバーは、アップロードされた画像の形式と幅とバイト数を検査し、上限を超える画像を受け付けない（Q2）。
-4. 配信サーバーは、受け付けた画像を、内容のハッシュをキーとしてPostgreSQLに保存する。ポップアップの行は、画像をこのハッシュか、入力されたURLで参照する（Q1）。
-5. 配信サーバーは、Webサイトと同じオリジンの /madeleine/images/<ハッシュ> で画像を返す（Q1）。
+1. The marketer opens the operator pages and enters the values of each template field and the delivery conditions.
+2. The marketer specifies the image either by uploading a file or by entering a URL that starts with https (Q1).
+3. The delivery server checks the format, width, and byte size of the uploaded image, and does not accept images that exceed the limits (Q2).
+4. The delivery server stores the accepted image in PostgreSQL, keyed by the hash of its content. The popup row refers to the image by this hash or by the entered URL (Q1).
+5. The delivery server serves the image at /madeleine/images/\<hash> on the same origin as the website (Q1).
 
-![図1 ポップアップを登録する構成](images/dd-registration-1.svg)
+![Figure 1: Configuration for registering popups](images/dd-registration-1.svg)
 
-図1 ポップアップを登録する構成。中央は配信サーバー、右はPostgreSQLを示す。色付きの枠は、Q1で決める画像の置き場所と返し方である。括弧内は、その処理を決める論点である。
+Figure 1: Configuration for registering popups. The center shows the delivery server, and the right shows PostgreSQL. The colored boxes are where images are stored and how they are served, which Q1 decides. The parentheses show the design question that decides each process.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の2つである。
+Of this configuration, the following two parts involve trade-offs between options and require a decision.
 
-- 画像の置き場所（Q1、R1）：組織が用意するものがPostgreSQLのままで済む代わりに、アップロードされた画像の転送は配信サーバーが担う。
-- 画像の大きさ（Q2、R1）：配信サーバーが画像を変換する処理を持たずに済む代わりに、上限を超える画像は、担当者が縮小してからアップロードする。
+- Where to store images (Q1, R1): The organization only needs to provide PostgreSQL, as before; in exchange, the delivery server handles the transfer of uploaded images.
+- Image size (Q2, R1): The delivery server does not need image conversion; in exchange, marketers shrink images that exceed the limits before they upload them.
 
-## Q1 画像の置き場所
+## Q1 Where to store images
 
-R1を満たすには、担当者がエンジニアに頼まずに画像を指定できる必要がある。このプロダクトは、各組織が自分のサーバーで動かすオープンソースソフトウェアなので、画像を扱う環境は組織によって異なる。メディアの配信先をすでに持つ組織では、担当者がそこに画像を置き、広告配信ツールなどにURLを入力している。一方、メディアの配信先を持たない組織もある。
+To satisfy R1, marketers must be able to specify images without asking engineers. This product is open-source software that each organization runs on its own servers, so the environment for handling images differs by organization. In organizations that already have a media host, marketers place images there and enter the URLs into tools such as ad delivery tools. On the other hand, some organizations do not have a media host.
 
-### 採用案：アップロードされた画像をPostgreSQLに保存し、URLの入力も受け付ける
+### Chosen design: Store uploaded images in PostgreSQL and also accept URLs
 
-配信サーバーは、担当者がアップロードした画像を、内容のSHA-256をキーとしてPostgreSQLのbytea列に保存する。ポップアップの行は、画像をこのハッシュで参照する。PostgreSQLのwikiも、画像のようなファイルをデータベースに置くなら、簡単さを理由にbyteaを勧めている（[PostgreSQL](https://wiki.postgresql.org/wiki/BinaryFilesInDB)）。
+The delivery server stores images that marketers upload in a PostgreSQL bytea column, keyed by the SHA-256 of their content. The popup row refers to the image by this hash. The PostgreSQL wiki also recommends bytea for its simplicity when you put files such as images in the database ([PostgreSQL](https://wiki.postgresql.org/wiki/BinaryFilesInDB)).
 
-配信サーバーは、画像を /madeleine/images/<ハッシュ> で返し、Cache-Control: public, max-age=31536000, immutable を付ける。URLには内容のハッシュが入っているので、画像の内容が変わればURLも変わる。そのため、ブラウザは同じURLの画像を読み直す必要がなく、同じ画像を2回読み込まない。同じ理由で、配信サーバーも、一度PostgreSQLから読んだ画像をメモリに保持し、次からはメモリから返せる。
+The delivery server serves images at /madeleine/images/\<hash> with Cache-Control: public, max-age=31536000, immutable. Because the URL contains the hash of the content, the URL changes when the image content changes. Therefore, the browser never needs to reload the image at the same URL, and it does not load the same image twice. For the same reason, the delivery server can also keep an image in memory once it has read the image from PostgreSQL, and serve it from memory from then on.
 
-画像をPostgreSQLに置いても、保存領域やバックアップに与える影響は小さい。画像の数は、担当者が登録したポップアップの数で決まり、ユーザーやイベントの数では増えない。担当者が1年に500個のポップアップを登録し、1枚がQ2で決める上限の200KBだとしても、1年に保存する画像は100MBである。これに対し、同じPostgreSQLに記録するイベントは、1件を300バイトとすると、1日に約9GB（3,000万件 × 300バイト）増える。
+Storing images in PostgreSQL has little impact on storage or backups. The number of images depends on the number of popups that marketers register, and does not grow with the number of users or events. Even if marketers register 500 popups a year and each image is 200KB, the limit that Q2 decides, the images stored in a year total 100MB. In contrast, the events recorded in the same PostgreSQL grow by about 9GB a day (30 million events × 300 bytes), assuming 300 bytes per event.
 
-配信サーバーは、メディアの配信先にある画像を参照するURLも受け付ける。メディアの配信先を持つ組織では、担当者は同じ画像を配信サーバーにアップロードし直さずに済み、画像の転送も配信サーバーを通らない。ただし、URLは https で始まるものに限る。HTTPSのページがHTTPの画像を読み込むと、ブラウザは混在コンテンツとして扱うためである（[MDN](https://developer.mozilla.org/ja/docs/Web/Security/Mixed_content)）。
+The delivery server also accepts URLs that refer to images on a media host. In organizations that have a media host, marketers do not need to upload the same image to the delivery server again, and image transfers do not pass through the delivery server. However, the delivery server accepts only URLs that start with https. This is because the browser treats an HTTP image that an HTTPS page loads as mixed content ([MDN](https://developer.mozilla.org/ja/docs/Web/Security/Mixed_content)).
 
-URLで指定した画像を使う組織では、WebサイトがContent Security Policyで画像の読み込み元を制限しているとき、エンジニアがメディアの配信先のドメインを img-src に一度だけ加える。この作業はポップアップごとには要らないので、R1に反しない。アップロードした画像は同じオリジンから読み込まれるので、img-src に 'self' があればよい。
+In organizations that use images specified by URL, if the website restricts image sources with a Content Security Policy, an engineer adds the media host's domain to img-src once. This work is not needed for each popup, so it does not violate R1. Uploaded images are loaded from the same origin, so 'self' in img-src is enough.
 
-ポップアップが画像をハッシュで参照するので、画像の置き場所を後でオブジェクトストレージに移すときも、変更は配信サーバーの中で済む。配信サーバーは、返す画像のURLを変えるか、/madeleine/images/<ハッシュ> へのリクエストに、移した先へのリダイレクトを返せばよい。
+Because popups refer to images by hash, moving image storage to object storage later requires changes only inside the delivery server. The delivery server can either change the image URLs that it returns, or return a redirect to the new location for requests to /madeleine/images/\<hash>.
 
-### 棄却案：アップロードされた画像をオブジェクトストレージに置く
+### Rejected alternative: Place uploaded images in object storage
 
-Amazon S3のようなオブジェクトストレージに画像を置き、ブラウザにそこから読み込ませる方法も考えられる。自分のサーバーで動かすオープンソースソフトウェアでも、Mastodonは、アップロードされたファイルをS3互換のオブジェクトストレージに置ける（[Mastodon](https://docs.joinmastodon.org/admin/optional/object-storage/)）。この方法では、画像の転送が配信サーバーを通らない。
+Another option is to place images in object storage such as Amazon S3 and have the browser load them from there. Even among open-source software that people run on their own servers, Mastodon can place uploaded files in S3-compatible object storage ([Mastodon](https://docs.joinmastodon.org/admin/optional/object-storage/)). With this method, image transfers do not pass through the delivery server.
 
-しかし、この方法では、組織はPostgreSQLに加えてオブジェクトストレージを用意する必要がある。一方、配信サーバーが画像を返す転送量は小さい。仮に1日100万人の全員が、200KBの画像を含むポップアップを1日1回表示しても、転送量は1日に200GBである。これは平均で約2.3MB/s（約19Mbps）であり、ピーク時に平均の3倍が届くとしても約56Mbpsである。オブジェクトストレージを必須にしても、組織が得るのは、この転送を配信サーバーから外すことだけである。そのため、アップロードされた画像はPostgreSQLに置く。
+However, with this method, the organization must provide object storage in addition to PostgreSQL. On the other hand, the amount of data that the delivery server transfers to serve images is small. Even if all of 1 million daily users each showed a popup with a 200KB image once a day, the transfer would be 200GB a day. This is about 2.3MB/s (about 19Mbps) on average, and even if three times the average arrives at peak, it is about 56Mbps. Making object storage mandatory would gain the organization only the removal of this transfer from the delivery server. Therefore, the delivery server puts uploaded images in PostgreSQL.
 
-### 棄却案：アップロードされた画像を配信サーバーのディスクに置く
+### Rejected alternative: Place uploaded images on the delivery server's disk
 
-配信サーバーが、アップロードされた画像を自分のディスクにファイルとして置く方法も考えられる。Mastodonは、既定ではこの方法で、アップロードされたファイルをサーバーに置く（[Akamai](https://www.akamai.com/cloud/guides/linode-object-storage-with-mastodon/)）。
+Another option is for the delivery server to place uploaded images as files on its own disk. By default, Mastodon uses this method to place uploaded files on the server ([Akamai](https://www.akamai.com/cloud/guides/linode-object-storage-with-mastodon/)).
 
-しかし、配信サーバーをコンテナで動かすと、コンテナを置き換えたときに画像が消える。また、配信サーバーを複数台で動かすと、ある台にアップロードした画像を別の台が返せない。どちらの場合も、登録したポップアップの画像が表示されなくなり、R1に反する。これを避けるには共有のボリュームが要り、組織が用意するものが増える。
+However, if the delivery server runs in a container, the images disappear when the container is replaced. Also, if the delivery server runs on multiple machines, one machine cannot serve an image that was uploaded to another machine. In both cases, the images of registered popups stop showing, which violates R1. Avoiding this requires a shared volume, which adds to what the organization must provide.
 
-## Q2 画像の大きさ
+## Q2 Image size
 
-テンプレートは、ポップアップの幅を480 CSSピクセルまでとし、画像をその幅で表示する。高精細な画面は1 CSSピクセルを2画素以上で描くので、幅960ピクセルまでの画像は画面で見分けられる。それより大きな画像を送っても、ユーザーに見える画質は変わらず、転送量だけが増える。そのため、配信サーバーは、幅960ピクセルを超える画像を保存しないようにする必要がある。ただし、R1は、担当者が入力した値をそのまま登録することを求める。
+The template limits the popup width to 480 CSS pixels and shows the image at that width. High-resolution screens draw 1 CSS pixel with 2 or more device pixels, so the difference in images up to 960 pixels wide is visible on screen. Sending a larger image does not change the image quality that users see, and only increases the transfer. Therefore, the delivery server needs to avoid storing images wider than 960 pixels. However, R1 requires that the delivery server register the values that the marketer entered as they are.
 
-### 採用案：上限を超える画像を受け付けない
+### Chosen design: Do not accept images that exceed the limits
 
-配信サーバーは、JPEG、PNG、WebP、GIFのどれかで、幅が960ピクセル以下、バイト数が200KB以下の画像だけを受け付ける。上限を超える画像には、上限の値を示して登録を断る。担当者は、画像を縮小してからアップロードし直す。担当者は画像編集ソフトなどで自分で画像を縮小できるので、この方法でもエンジニアに頼まずにポップアップを作れる（R1）。
+The delivery server accepts only images that are JPEG, PNG, WebP, or GIF, 960 pixels wide or less, and 200KB or less. For an image that exceeds a limit, the delivery server rejects the registration and shows the limit. The marketer shrinks the image and uploads it again. Marketers can shrink images themselves with image editing software and similar tools, so they can still create popups without asking engineers with this method (R1).
 
-200KBは、Q1で見積もった画像の転送を、ピーク時でも約56Mbpsに収める値である。幅960ピクセルの写真がこの上限に収まるかは、実装のときに確かめる。
+200KB is the value that keeps the image transfer estimated in Q1 to about 56Mbps even at peak. Whether a 960-pixel-wide photo fits within this limit will be confirmed during implementation.
 
-### 棄却案：配信サーバーが縮小して保存する
+### Rejected alternative: The delivery server shrinks and stores images
 
-配信サーバーが、上限を超える画像を幅960ピクセルに縮小し、保存し直す方法も考えられる。この方法では、担当者は大きな画像をそのままアップロードできる。
+Another option is for the delivery server to shrink images that exceed the limit to 960 pixels wide and store them again. With this method, marketers can upload large images as they are.
 
-しかし、配信サーバーが画像をデコードして再エンコードすると、ユーザーには担当者が入力した画像と違う画像が表示され、R1に反する。再エンコードすると画質が変わり、形式が変わることもある。Goの標準ライブラリはJPEG、PNG、GIFにエンコードできるが、WebPにエンコードする手段を持たない（[Go](https://pkg.go.dev/golang.org/x/image/webp)）ので、WebPの画像は別の形式に変わる。また、アニメーションGIFは、すべてのコマを縮小し直す必要がある。担当者が自分で縮小すれば、担当者は表示される画像を登録の前に確かめられる。
+However, if the delivery server decodes and re-encodes an image, users see an image that differs from the one the marketer entered, which violates R1. Re-encoding changes the image quality and sometimes changes the format. Go's standard library can encode JPEG, PNG, and GIF, but has no way to encode WebP ([Go](https://pkg.go.dev/golang.org/x/image/webp)), so WebP images would change to another format. Also, animated GIFs require resizing every frame. If marketers shrink images themselves, they can check the image that will be shown before they register it.
 
-## 詳細設計
+## Detailed design
 
-### 運用者向けのページ
+### Operator pages
 
-配信サーバーは、ポップアップの登録のページを、参照のページと同じく、ループバックのアドレスで待ち受けるサーバーに置く。担当者は、配信サーバーのホストへのポート転送で、このページを開く。
+The delivery server places the popup registration pages, like the viewing pages, on the server that listens on a loopback address. The marketer opens these pages through port forwarding to the delivery server's host.
 
-一覧のページは、ポップアップを登録日時の新しい順に並べる。担当者が直前に登録したポップアップを、一覧の先頭で確かめられるようにするためである。
+The list page sorts popups by registration time, newest first. This lets marketers check the popup that they just registered at the top of the list.
 
-配信サーバーは、登録と変更のリクエストのうち、Originヘッダーが運用者向けのページのオリジンと一致するものだけを受け付ける。担当者のブラウザで開いた別のサイトが、ループバックのアドレスにフォームを送り、ポップアップを書き換えることを防ぐためである。Hostヘッダーの検査はDNSリバインディングを防ぐが、このようなフォームの送信は防がない。
+The delivery server accepts only the registration and update requests whose Origin header matches the origin of the operator pages. This prevents another site opened in the marketer's browser from sending a form to the loopback address and rewriting popups. Checking the Host header prevents DNS rebinding, but it does not prevent such form submissions.
 
-### ポップアップの行
+### Popup row
 
-配信サーバーは、1つのポップアップを次の値として保存する。
+The delivery server stores one popup as the following values.
 
-| 値 | 内容 |
+| Value | Content |
 | --- | --- |
-| ID | 配信サーバーが登録のときに付けるUUID |
-| 見出し、本文、ボタンの文言 | 担当者が入力した文字列。見出しとボタンの文言は必須、本文は任意 |
-| 画像 | アップロードした画像のハッシュか、https で始まるURLのどちらか一方。任意 |
-| ボタンのリンク先 | / で始まるパスか、https で始まるURL。必須 |
-| 表示するページ | URLのパスと、完全一致か前方一致か |
-| 配信期間 | 開始日時と終了日時 |
-| 登録日時 | 登録したときの日時。変更しても変わらない |
+| ID | A UUID that the delivery server assigns at registration |
+| Headline, body, button label | Strings that the marketer entered. The headline and the button label are required, and the body is optional |
+| Image | Either the hash of an uploaded image or a URL that starts with https. Optional |
+| Button URL | A path that starts with / or a URL that starts with https. Required |
+| Target page | A URL path, and whether it is an exact match or a prefix match |
+| Delivery period | Start time and end time |
+| Registration time | The time of registration. Does not change when the popup is updated |
 
-登録日時を変更で変えないのは、同じページに当てはまるポップアップの中から最も新しいものを選ぶときに、担当者が後から登録したものを新しいとするためである。
+The registration time does not change on update so that, when the delivery server selects the newest popup among the popups that match the same page, the popup that the marketer registered later counts as newer.
 
-配信サーバーは、ボタンのリンク先として、/ で始まり // で始まらないパスか、https で始まるURLだけを受け付ける。javascript: で始まるURLを受け付けると、ボタンを押したユーザーのブラウザで任意のスクリプトが動くためである。
+The delivery server accepts as a button URL only a path that starts with / and does not start with //, or a URL that starts with https. This is because accepting a URL that starts with javascript: would run an arbitrary script in the browser of the user who presses the button.
 
-### 配信期間のタイムゾーン
+### Time zone of the delivery period
 
-配信サーバーは、担当者が入力した配信期間の日時を、参照のページと同じく、TZで指定したタイムゾーンの日時として解釈し、UTCで保存する。
+The delivery server interprets the date-times of the delivery period that the marketer enters, like the viewing pages do, as date-times in the time zone specified by TZ, and stores them in UTC.
 
-## 参考文献
+## References
 
-- PostgreSQL wiki「[BinaryFilesInDB](https://wiki.postgresql.org/wiki/BinaryFilesInDB)」
-- MDN「[混在コンテンツ](https://developer.mozilla.org/ja/docs/Web/Security/Mixed_content)」
-- Mastodon「[Configuring object storage](https://docs.joinmastodon.org/admin/optional/object-storage/)」
-- Akamai「[How to Use Linode Object Storage with Mastodon](https://www.akamai.com/cloud/guides/linode-object-storage-with-mastodon/)」
-- Go「[golang.org/x/image/webp](https://pkg.go.dev/golang.org/x/image/webp)」
+- PostgreSQL wiki "[BinaryFilesInDB](https://wiki.postgresql.org/wiki/BinaryFilesInDB)"
+- MDN "[Mixed content](https://developer.mozilla.org/ja/docs/Web/Security/Mixed_content)"
+- Mastodon "[Configuring object storage](https://docs.joinmastodon.org/admin/optional/object-storage/)"
+- Akamai "[How to Use Linode Object Storage with Mastodon](https://www.akamai.com/cloud/guides/linode-object-storage-with-mastodon/)"
+- Go "[golang.org/x/image/webp](https://pkg.go.dev/golang.org/x/image/webp)"

@@ -1,83 +1,83 @@
-# 3. 提案するプロダクト
+# 3. The proposed product
 
-## 概要
+## Overview
 
-我々は、Webサイトとモバイルアプリを運営する組織のために、文書2で定義したWeb接客ツールを、オープンソースソフトウェアとして作る。このプロダクトの目標は、組織の担当者が、ユーザーごとに蓄積した行動を配信条件にした接客を、Webサイトとアプリに1つの仕組みで配信し、その効果を確かめられるようにすることである。この目標の3つの部分は、文書1の3つの問題に1つずつ対応する。蓄積した行動を配信条件にすることは問題1に、Webサイトとアプリに1つの仕組みで配信することは問題2に、効果を確かめることは問題3に対応する。
+We are building the web engagement tool defined in Document 2 as open source software for organizations that run websites and mobile apps. The goal of this product is to let an organization's marketers deliver engagements whose delivery conditions use behavior stored per user to websites and apps through one mechanism, and check the effectiveness of those engagements. The three parts of this goal correspond one to one to the three problems in Document 1. Using stored behavior as delivery conditions corresponds to Problem 1, delivering to websites and apps through one mechanism corresponds to Problem 2, and checking effectiveness corresponds to Problem 3.
 
-このプロダクトは、サイトやアプリに組み込むSDKと、組織が自分のサーバーで動かす配信サーバーの2つからなる。我々は、このプロダクトを7つの機能に分け、イベントの計測から順に1つずつ作る。
+This product consists of two parts: SDKs that engineers embed in sites and apps, and a delivery server that the organization runs on its own server. We divide this product into seven features and build them one at a time, starting with event measurement.
 
-## 利用者と対象
+## Audience and scope
 
-このプロダクトの利用者は、Webサイトとアプリを運営する組織の担当者とエンジニアである。エンジニアは、SDKをサイトやアプリに組み込み、配信サーバーを組織のサーバーで動かす。担当者は、配信サーバーに接客を登録し、効果を確認する。対象は、組織が運営するWebサイトと、iOSとAndroidのアプリである。ユーザーには、ログインせずにサイトやアプリを使う人も含む。
+The people who use this product are the marketers and engineers of organizations that run websites and apps. Engineers embed the SDKs in sites and apps and run the delivery server on the organization's server. Marketers register engagements on the delivery server and check their effectiveness. The product targets websites that the organization runs and iOS and Android apps. Users include people who use the site or app without logging in.
 
-1つの配信サーバーは、1つの組織のサイトとアプリのイベントだけを扱う。エンジニアは、配信サーバーを、組織が用意する1台のサーバーで動かす。配信サーバーの前段の構成（ロードバランサーやCDNの有無など）は組織ごとに異なるので、配信サーバーは、構成に依存する値を設定で受け取る。組織は、計測したイベントを、削除すると決めるまで残せる。
+One delivery server handles only the events of one organization's site and apps. Engineers run the delivery server on one server that the organization provides. The setup in front of the delivery server (such as whether there is a load balancer or a CDN) differs by organization, so the delivery server receives values that depend on the setup through its configuration. The organization can keep measured events until it decides to delete them.
 
-我々は、このプロダクトを、最初に鈴木が運営するWebサイトとアプリに組み込む。このアプリは、iOSとAndroidを合わせて1日に数十万人のユーザーに使われ、Webサイトも同じ程度のユーザーに使われる。各機能の要件の規模は、この利用を基準に決める。
+We first embed this product in the website and app that Suzuki runs. Hundreds of thousands of users a day use this app across iOS and Android, and about the same number of users use the website. We set the scale in each feature's requirements based on this usage.
 
-## 構成要素
+## Components
 
-このプロダクトは、SDKと配信サーバーの2つからなる（図3）。エンジニアは、SDKをWebサイト、iOSアプリ、Androidアプリのそれぞれに組み込み、配信サーバーを組織のサーバーで動かす。ユーザーがサイトやアプリを使うと、SDKから配信サーバーへイベントが送信され、配信サーバーからSDKへ接客が配信される。担当者は、接客を配信サーバーに登録し、効果を確認する。ここでの接客は、表示の内容と配信条件の組であり、表示の形式はポップアップに限る。ポップアップ1種類で文書2の4つの役割をすべて確かめられ、表示の形式を増やしても、このプロダクトが担う役割は増えないためである。4つの役割をSDKと配信サーバーにどう分けるかは、各機能のDDで決める。
+This product consists of two parts: the SDK and the delivery server (Figure 3). Engineers embed the SDK in each of the website, the iOS app, and the Android app, and run the delivery server on the organization's server. When a user uses the site or app, the SDK sends events to the delivery server, and the delivery server delivers engagements to the SDK. Marketers register engagements on the delivery server and check their effectiveness. An engagement here is a pair of display content and delivery conditions, and the display format is limited to popups. This is because the popup format alone is enough to verify all four roles in Document 2, and adding display formats does not add to the roles that this product covers. The DD of each feature decides how to divide the four roles between the SDK and the delivery server.
 
-![図3 提案するプロダクトの構成要素](images/product-3.svg)
+![Figure 3: Components of the proposed product](images/product-3.svg)
 
-図3 提案するプロダクトの構成要素。エンジニアは、3つのSDKを組み込み、配信サーバーを組織のサーバーで動かす。担当者は、配信サーバーに接客を登録し、効果を確認する。SDKと配信サーバーの間の両向きの矢印は、イベントの送信と接客の配信を示す。
+Figure 3: Components of the proposed product. Engineers embed the three SDKs and run the delivery server on the organization's server. Marketers register engagements on the delivery server and check their effectiveness. The two-way arrows between the SDKs and the delivery server show event sending and engagement delivery.
 
-## 機能の一覧
+## Feature list
 
-我々は、このプロダクトを次の7つの機能に分けて作る。1つの機能は、完了した時点で担当者かエンジニアが新しい操作を1つ試せる単位とする。機能の順序は、各機能が自分より前の機能だけを前提とするように決めた。
+We build this product as the following seven features. Each feature is a unit that, when complete, lets a marketer or an engineer try one new operation. We ordered the features so that each feature depends only on the features before it.
 
-### 機能1 イベントの計測
+### Feature 1: Measuring events
 
-機能1が完了すると、このプロダクトは、Webサイトのページビューと、エンジニアが指定したカスタムイベントを計測し、担当者は、それらをユーザーごとに発生した順に参照できる。この機能は、文書2の役割のうち、ユーザーごとの行動データの蓄積を担う。
+When Feature 1 is complete, this product measures page views on the website and custom events that engineers specify, and marketers can view them per user in order of occurrence. Of the roles in Document 2, this feature covers storing behavior data per user.
 
-文書1の問題1を解いて、ユーザーごとに蓄積した行動を配信条件にするには、このプロダクトは、まずユーザーごとの行動を、発生から数秒で参照できる形で蓄積する必要がある。配信条件を扱う機能4と機能5、効果を確かめる機能7は、いずれもこの蓄積を前提とする。このため、機能1を最初に置く。
+To solve Problem 1 in Document 1 and use behavior stored per user as delivery conditions, this product first needs to store each user's behavior in a form that marketers can view within a few seconds of its occurrence. Features 4 and 5, which handle delivery conditions, and Feature 7, which checks effectiveness, all depend on this storage. Therefore, Feature 1 comes first.
 
-### 機能2 ライブビュー
+### Feature 2: Live view
 
-機能2が完了すると、担当者は、いまWebサイトを使っているユーザーの人数と、そのユーザーが見ているページと起こしているイベントの数を、イベントの発生から10秒以内に確認できる。この機能は、機能1で蓄積したユーザーごとの行動データを集計して示す。
+When Feature 2 is complete, marketers can check, within 10 seconds of the events occurring, the number of users currently using the website, the pages those users are viewing, and the number of events they generate. This feature aggregates and shows the per-user behavior data that Feature 1 stores.
 
-機能1では、担当者は、ユーザーを1人ずつ選んで、そのユーザーのイベントを参照する。これに対し、機能2では、担当者は、過去30分間にイベントが発生したユーザーの人数を、ページ別の人数とイベント名別のイベント数とともに確認できる。担当者は、機能4と機能5で配信条件を作る前に、ライブビューで、どのページやイベントに何人程度のユーザーがいるかを確かめられる。このため、機能2を配信条件の機能より前に置く。
+In Feature 1, the marketer selects users one at a time and views that user's events. In contrast, in Feature 2, the marketer can check the number of users who generated events in the past 30 minutes, together with the number of users per page and the number of events per event name. Before creating delivery conditions in Features 4 and 5, the marketer can use the live view to check roughly how many users are on which pages and events. Therefore, Feature 2 comes before the delivery condition features.
 
-### 機能3 ポップアップ
+### Feature 3: Popups
 
-機能3が完了すると、担当者は、配信サーバーに登録した接客を、リリースせずにWebサイトに配信できる。この機能は、接客の配信を担う。
+When Feature 3 is complete, marketers can deliver engagements registered on the delivery server to the website without a release. This feature covers delivering engagements.
 
-Webサイトでは、担当者は、文書1のGTMを使っても、リリースせずにポップアップを配信できる。したがって、機能3だけで担当者ができることは、GTMによる配信と同じである。機能3は、後の機能の土台として置く。機能4と機能5は、機能3の配信に、行動を使う配信条件を加える。機能6は、同じ配信の仕組みをアプリに広げる。機能7は、機能3で配信する接客を比較の対象とする。
+On the website, marketers can also deliver popups without a release by using GTM from Document 1. Therefore, what marketers can do with Feature 3 alone is the same as delivery with GTM. Feature 3 serves as the base for later features. Features 4 and 5 add delivery conditions that use behavior to the delivery in Feature 3. Feature 6 extends the same delivery mechanism to apps. Feature 7 uses the engagements that Feature 3 delivers as the target of comparison.
 
-### 機能4 セッション内の配信条件
+### Feature 4: In-session delivery conditions
 
-機能4が完了すると、担当者は、ユーザーがそのセッション（サイトやアプリを使い始めてから、30分間操作がなくなるまでの一連の操作）で行った行動を、配信条件に使える。この機能は、行動データにもとづく配信を担う。
+When Feature 4 is complete, marketers can use the behavior that a user performed in the session (the series of actions from when the user starts using the site or app until 30 minutes pass without activity) as delivery conditions. This feature covers delivery based on behavior data.
 
-この機能は、問題1のうち、直前の複数の行動を配信条件に使うために、エンジニアが施策ごとにコードを書く必要があることを解く。機能4では、担当者は、接客を配信サーバーに登録するときに、セッション内の行動の条件を指定する。機能4は、機能1で蓄積した行動と機能3の配信を組み合わせるので、機能3の後に置く。
+This feature solves the part of Problem 1 in which engineers need to write code for each campaign to use multiple recent actions as delivery conditions. In Feature 4, marketers specify in-session behavior conditions when they register an engagement on the delivery server. Feature 4 combines the behavior that Feature 1 stores with the delivery of Feature 3, so it comes after Feature 3.
 
-### 機能5 ユーザーIDの紐付けとセグメント
+### Feature 5: Linking user IDs and segments
 
-機能5が完了すると、エンジニアは、ログインしたユーザーのユーザーIDをビジターIDに紐付けられ、担当者は、セッションをまたいだ累計の行動を配信条件に使える。担当者は、条件に合うユーザーの集まり（セグメント）を定義し、配信条件に使う。この機能は、ユーザーごとの行動データの蓄積と、行動データにもとづく配信を担う。
+When Feature 5 is complete, engineers can link the user ID of a logged-in user to the visitor ID, and marketers can use cumulative behavior across sessions as delivery conditions. Marketers define groups of users who match conditions (segments) and use them as delivery conditions. This feature covers storing behavior data per user and delivery based on behavior data.
 
-この機能は、問題1のうち、累計の行動を配信条件に使うには、担当者がGA4の集計を待つ必要があることを解く。機能5では、累計の行動も、発生から数秒で配信条件に反映される。セッションをまたいだ行動をまとめるには、このプロダクトは、同じユーザーを複数のセッションとブラウザにわたって識別する必要がある。このため、機能5は、セッション内の行動だけを扱う機能4の後に置く。
+This feature solves the part of Problem 1 in which marketers need to wait for GA4 aggregation to use cumulative behavior as delivery conditions. In Feature 5, cumulative behavior is also reflected in delivery conditions within a few seconds of its occurrence. To combine behavior across sessions, this product needs to identify the same user across multiple sessions and browsers. Therefore, Feature 5 comes after Feature 4, which handles only in-session behavior.
 
-### 機能6 モバイルSDK
+### Feature 6: Mobile SDK
 
-機能6が完了すると、担当者とエンジニアは、機能1〜5を、iOSとAndroidのアプリでも使える。この機能は、機能1〜5が担う役割を、アプリにも広げる。
+When Feature 6 is complete, marketers and engineers can use Features 1 to 5 in iOS and Android apps as well. This feature extends the roles that Features 1 to 5 cover to apps.
 
-この機能は、文書1の問題2を解く。機能6では、担当者は、Webサイトとアプリの接客を、1つの配信サーバーに登録する。ログインしたユーザーについては、担当者は、機能5で紐付けたユーザーIDを使って、同じユーザーのWebサイトとアプリの行動をまとめて配信条件に使える。
+This feature solves Problem 2 in Document 1. In Feature 6, marketers register website and app engagements on one delivery server. For logged-in users, marketers can use the user IDs linked in Feature 5 to combine the same user's website and app behavior in delivery conditions.
 
-機能1〜5をWebサイトで先に作るのは、Webサイトがストアの審査なしにリリースでき、我々が各機能を短い周期で試せるためである。機能6では、我々は、Webサイトで固まった機能1〜5の動作を、iOSとAndroidのアプリで再現する。
+We build Features 1 to 5 on the website first because the website can be released without store review, so we can try each feature in short cycles. In Feature 6, we reproduce on iOS and Android apps the behavior of Features 1 to 5 that has settled on the website.
 
-### 機能7 効果測定
+### Feature 7: Measuring effectiveness
 
-機能7が完了すると、担当者は、未実施グループを設定し、接客の効果を確認できる。この機能は、未実施グループの設定を担う。
+When Feature 7 is complete, marketers can set a control group and check the effectiveness of engagements. This feature covers setting a control group.
 
-この機能は、文書1の問題3を解く。機能7では、担当者は、接客を登録するときに未実施グループを設定し、未実施グループのユーザーと、接客を配信したユーザーの行動を比べる。機能7は、機能3〜5で配信する接客を、Webサイトとアプリの両方で比較の対象とするので、最後に置く。
+This feature solves Problem 3 in Document 1. In Feature 7, marketers set a control group when they register an engagement, and compare the behavior of users in the control group with the behavior of users who received the engagement. Feature 7 uses the engagements that Features 3 to 5 deliver as targets of comparison on both the website and the app, so it comes last.
 
-### 全体像
+### Overall picture
 
-図4は、7つの機能を作り終えたときの、このプロダクトの全体像を示す。各機能は、SDKと配信サーバーに部品を加える。機能1は、イベントの受付と記録を作る。機能2から機能7は、その上に、ライブビュー、接客の登録と配信、配信条件、ユーザーIDの紐付け、モバイルSDK、効果の比較を加える。
+Figure 4 shows the overall picture of this product after all seven features are built. Each feature adds components to the SDK and the delivery server. Feature 1 builds event intake and recording. On top of that, Features 2 to 7 add the live view, engagement registration and delivery, delivery conditions, linking user IDs, the mobile SDKs, and effect comparison.
 
-![図4 7つの機能を作り終えたときのプロダクトの全体像](images/product-4.svg)
+![Figure 4: Overall picture of the product after all seven features are built](images/product-4.svg)
 
-図4 7つの機能を作り終えたときのプロダクトの全体像。左はユーザーの端末、中央はWebサイトのロードバランサーと既存のシステム、右は配信サーバーを示す。各部品の右上の数字は、その部品を加える機能である。色付きの枠は、実装済みの機能1が作った部品である。破線の枠は、Webサイトの既存の部品である。配信サーバーは、WebサイトのAPIサーバーやDBとは別に動く。Webサイトは、ロードバランサーを通して、配信サーバーとイベントと接客をやり取りする。アプリと配信サーバーの間の破線は、まだ経路を決めていないやり取りを示す。
+Figure 4: Overall picture of the product after all seven features are built. The left side shows the user's device, the center shows the website's load balancer and existing systems, and the right side shows the delivery server. The number at the top right of each component is the feature that adds that component. Colored frames are components that Feature 1, which is already implemented, built. Dashed frames are existing components of the website. The delivery server runs separately from the website's API server and DB. The website exchanges events and engagements with the delivery server through the load balancer. The dashed line between the app and the delivery server shows an exchange whose route is not yet decided.
 
-## 参考文献
+## References
 
-- Google「[\[GA4\] セッション](https://support.google.com/analytics/answer/12798876?hl=ja)」、アナリティクス ヘルプ
+- Google, "[\[GA4\] Sessions](https://support.google.com/analytics/answer/12798876?hl=ja)", Analytics Help

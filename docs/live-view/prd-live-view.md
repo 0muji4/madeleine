@@ -1,32 +1,32 @@
-# PRD: ライブビュー
+# PRD: Live view
 
-## 背景
+## Background
 
-担当者は、どのユーザーに案内を表示するかを行動を使った配信条件で決める。たとえば、`/cart` を見ていて `add_to_cart` を起こしたユーザーにクーポンを表示する。この条件に当てはまるユーザーが数人しかいなければ、案内はほとんど表示されない。そのため、担当者は配信条件を作る前に、その条件に何人程度のユーザーが当てはまるかを見積もる必要がある。
+The marketer uses delivery conditions based on behavior to decide which users see a message. For example, the marketer shows a coupon to users who are viewing `/cart` and trigger `add_to_cart`. If only a few users match this condition, the message is rarely shown. Therefore, before creating a delivery condition, the marketer needs to estimate roughly how many users match that condition.
 
-現状、担当者はこの人数を見積もれない。このプロダクトでは担当者はユーザーを1人ずつ選んでそのユーザーのイベントを参照するので、同時に数千人のユーザーがいるサイトでは人数を数えきれない。GA4のリアルタイムレポートは、過去30分間のアクティブユーザー数、ページ別の表示回数、イベント名別のイベント数を示す（[Google](https://support.google.com/analytics/answer/9271392?hl=ja)）。しかし、GA4の数はGA4に送られたイベントにもとづく。そのため、Webサイトがカスタムイベントを片方にだけ送る場合やイベント名が両者で異なる場合には、GA4の数はこのプロダクトの配信条件に当てはまる人数と一致するとは限らない。
+Currently, the marketer cannot estimate this number. In this product, the marketer selects users one at a time and views that user's events, so on a site with thousands of simultaneous users, the marketer cannot count them all. The GA4 Realtime report shows the number of active users in the last 30 minutes, views per page, and event counts per event name ([Google](https://support.google.com/analytics/answer/9271392?hl=ja)). However, GA4's numbers are based on the events sent to GA4. Therefore, when a website sends a custom event to only one of the two, or when event names differ between the two, GA4's numbers do not necessarily match the number of users who match this product's delivery conditions.
 
-つまり、担当者は、配信条件が何人に当てはまるかを知らないまま配信条件を作ることになる。以上より、担当者は、ほとんど表示されない接客を作ってしまうことを防げない。この課題を解決するために、このプロダクトが記録したイベントから、いまWebサイトを使っているユーザーの人数と、そのユーザーが見ているページと起こしているイベントの数を集計して示すライブビューという画面を導入する。
+That is, the marketer creates delivery conditions without knowing how many users they match. For these reasons, the marketer cannot avoid creating engagements that are rarely shown. To solve this problem, this product introduces a screen called live view. Live view aggregates the events that this product recorded and shows the number of users currently using the website, and the counts of the pages those users are viewing and the events they are triggering.
 
-## アプローチ
+## Approach
 
-このプロダクトは、自分で集めたイベントから、Webサイトの利用中のユーザーの人数と、そのユーザーが見ているページと起こしているイベントの数を集計し、イベントの発生から10秒以内に示す（図1）。上の例では、担当者はいま `/cart` を見ているユーザーの人数と、過去30分間に `add_to_cart` が起きた回数を確かめてから、配信条件を作れる。
+This product aggregates the events that it collects itself into the number of users currently using the website and the counts of the pages those users are viewing and the events they are triggering. This product shows these numbers within 10 seconds of each event's occurrence (Figure 1). In the example above, the marketer can check the number of users currently viewing `/cart` and the number of times `add_to_cart` occurred in the last 30 minutes before creating the delivery condition.
 
-![図1 現状とライブビューの実現後の比較](images/prd-live-view-1.png)
+![Figure 1 Current state compared with the state after live view is introduced](images/prd-live-view-1.png)
 
-図1 現状とライブビューの実現後の比較。上段は現状、下段はライブビューの実現後を示す。図中の数は、後に示す表1の例から集計した値である。
+Figure 1: Current state compared with the state after live view is introduced. The top row shows the current state, and the bottom row shows the state after live view is introduced. The numbers in the figure are aggregated from the example in Table 1 shown later.
 
-## 新しく導入する概念
+## New concepts
 
-### アクティブユーザー
+### Active users
 
-アクティブユーザーは、過去30分間に1件以上のイベントが発生したユーザーである。30分は、セッションの区切り（30分間操作がなくなるまで）と同じ長さであり、アクティブユーザーはセッションが終わっていないユーザーである。
+An active user is a user for whom at least one event occurred in the last 30 minutes. 30 minutes is the same length as the session boundary (a session lasts until 30 minutes pass without activity), and an active user is a user whose session has not ended.
 
-### 例
+### Example
 
-表1は、10:30の時点で過去40分間に4人のユーザーのブラウザで発生したイベントの例である。
+Table 1 shows example events that occurred in the browsers of 4 users during the 40 minutes before 10:30.
 
-| 発生日時 | ビジターID | イベント名 | URL |
+| Occurrence time | Visitor ID | Event name | URL |
 | --- | --- | --- | --- |
 | 09:50 | v-4b10 | page\_view | / |
 | 10:02 | v-7f3a | page\_view | /items/123 |
@@ -37,44 +37,44 @@
 | 10:28 | v-9e11 | page\_view | /items/456 |
 | 10:29 | v-9e11 | add\_to\_cart | /items/456 |
 
-このプロダクトは、このイベントから10:30の時点の数を次のように集計する。
+This product aggregates these events into the following counts as of 10:30.
 
-- アクティブユーザー数は3人である。v-4b10の最後のイベントは40分前なので、v-4b10は数えない。
-- ページ別のアクティブユーザー数は、`/cart` が1人、`/items/456` が2人である。サイトを離れたことはイベントとして届かないので、25分前に `/cart` を開いたままの v-7f3a は、`/cart` にいるユーザーとして数える。
-- イベント名別のイベント数は、`page_view` が5件、`add_to_cart` が2件である。
+- The number of active users is 3. The last event of v-4b10 occurred 40 minutes ago, so this product does not count v-4b10.
+- The number of active users per page is 1 for `/cart` and 2 for `/items/456`. Leaving the site does not arrive as an event, so this product counts v-7f3a, which opened `/cart` 25 minutes ago and still has it open, as a user on `/cart`.
+- The number of events per event name is 5 for `page_view` and 2 for `add_to_cart`.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　配信サーバーは、過去30分間のアクティブユーザー数と1分ごとのアクティブユーザー数の推移をライブビューに示す。
+#### R1 The delivery server shows in live view the number of active users in the last 30 minutes and the per-minute trend of active users.
 
-1分ごとのアクティブユーザー数は、その1分間にイベントが発生したユーザーの数である。過去30分間のアクティブユーザー数は、配信条件に当てはまりうるユーザーの数の上限になる。1分ごとの推移を見ると、担当者はいまの人数が一時的に増えたものか続いている値かを見分けられる。
+The per-minute number of active users is the number of users for whom an event occurred during that minute. The number of active users in the last 30 minutes is the upper bound on the number of users who can match a delivery condition. By looking at the per-minute trend, the marketer can tell whether the current number is a temporary increase or a sustained value.
 
-#### R2　配信サーバーは、アクティブユーザー数を各ユーザーが今いるページ別にライブビューに示す。
+#### R2 The delivery server shows in live view the number of active users per page that each user is currently on.
 
-ページ別の人数は、ページを使った配信条件に当てはまる人数の目安になる。各ユーザーが今いるページは、そのユーザーの最後のページビューのページとする。ページはURLのパスで区別する。クエリパラメータを含めて区別すると、同じページが商品IDやキャンペーン名ごとに別のページとして数えられ、人数が細かく分かれるためである。
+The number of users per page indicates roughly how many users match a delivery condition that uses a page. The page that a user is currently on is the page of that user's last page view. The delivery server distinguishes pages by the URL path. If the delivery server included query parameters to distinguish pages, it would count the same page as separate pages for each product ID or campaign name, and the numbers of users would be split into small parts.
 
-#### R3　配信サーバーは、過去30分間のイベント数をイベント名別にライブビューに示す。
+#### R3 The delivery server shows in live view the number of events in the last 30 minutes per event name.
 
-カスタムイベントは、カートへの追加のように配信条件に使う行動を示す。イベント名別の数を見ると、担当者は配信条件に使いたいイベントがどの程度起きているかを確かめられる。
+Custom events represent behaviors used in delivery conditions, such as adding to the cart. By looking at the counts per event name, the marketer can check how often the events that the marketer wants to use in delivery conditions occur.
 
-### 非機能要件
+### Non-functional requirements
 
-#### N1　配信サーバーは、イベントの発生から10秒以内にそのイベントをライブビューの数値に反映する。
+#### N1 The delivery server reflects each event in the live view numbers within 10 seconds of the event's occurrence.
 
-反映が遅いと、担当者は数分前のサイトの様子をいまの様子として読む。10秒は、イベントを発生から記録するまでにかかる最大5秒にライブビューの数値の更新に使う5秒を加えた値である。
+If the delivery server reflects events slowly, the marketer reads the state of the site from several minutes ago as its current state. 10 seconds is the sum of up to 5 seconds to record an event after its occurrence and 5 seconds to update the live view numbers.
 
-#### N2　配信サーバーは、担当者がライブビューを開いている間も、毎秒1,000件のイベントが届くピーク時を含めてイベントを発生から5秒以内に記録する。
+#### N2 While the marketer has live view open, the delivery server records each event within 5 seconds of its occurrence, including at peak times when 1,000 events arrive per second.
 
-ライブビューの集計には、過去30分間のイベントが要る。毎秒1,000件のイベントが届くと、30分間のイベントは180万件になる。この集計のためにイベントの記録が遅れると、配信条件にもとづく接客の表示も遅れる。
+The live view aggregation needs the events of the last 30 minutes. When 1,000 events arrive per second, the events of 30 minutes amount to 1.8 million. If this aggregation delays the recording of events, the display of engagements based on delivery conditions is also delayed.
 
-## 扱わない範囲
+## Out of scope
 
-- 個々のユーザーのビジターIDやイベントを示すこと
-- ページとイベント名を組み合わせた条件に当てはまるユーザー数を示すこと
-- 過去30分より前の期間を集計すること
+- Showing the visitor IDs or events of individual users
+- Showing the number of users who match a condition that combines a page and an event name
+- Aggregating periods earlier than the last 30 minutes
 
-## 参考文献
+## References
 
-- Google「[\[GA4\] リアルタイム レポート](https://support.google.com/analytics/answer/9271392?hl=ja)」、アナリティクス ヘルプ
+- Google, "[\[GA4\] Realtime report](https://support.google.com/analytics/answer/9271392?hl=ja)", Analytics Help

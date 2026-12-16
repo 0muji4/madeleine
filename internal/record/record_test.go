@@ -137,6 +137,67 @@ func TestRecorderRecordsEachEventOnce(t *testing.T) {
 	}
 }
 
+func TestRecorderPassesNewlyRecordedEventsToRecorded(t *testing.T) {
+	event := collect.Event{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+		Name:       "page_view",
+		Params:     map[string]any{},
+		URL:        "https://www.example.com/items/123",
+		OccurredAt: time.Date(2026, 12, 13, 10, 1, 10, 0, time.UTC),
+		ReceivedAt: time.Date(2026, 12, 13, 10, 5, 0, 0, time.UTC),
+	}
+	resent := event
+	resent.ReceivedAt = time.Date(2026, 12, 13, 10, 6, 0, 0, time.UTC)
+	other := collect.Event{
+		ID:         "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b",
+		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+		Name:       "add_to_cart",
+		Params:     map[string]any{"item_id": "123"},
+		URL:        "https://www.example.com/items/123",
+		OccurredAt: time.Date(2026, 12, 13, 10, 1, 15, 0, time.UTC),
+		ReceivedAt: time.Date(2026, 12, 13, 10, 6, 0, 0, time.UTC),
+	}
+	sameID := other
+	sameID.Name = "view_item"
+
+	tests := []struct {
+		name     string
+		requests [][]collect.Event
+		// want は、リクエストごとに Recorded が受け取るイベントである。
+		want [][]collect.Event
+	}{
+		{
+			name:     "resent with a new event",
+			requests: [][]collect.Event{{event}, {resent, other}},
+			want:     [][]collect.Event{{event}, {other}},
+		},
+		{
+			name:     "twice in one request",
+			requests: [][]collect.Event{{other, sameID}},
+			want:     [][]collect.Event{{other}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+			var got [][]collect.Event
+			recorder.Recorded = func(events []collect.Event) { got = append(got, events) }
+
+			for _, events := range tt.requests {
+				if err := recorder.Record(t.Context(), events); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("events passed to Recorded mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestRecorderRecordsFirstOfEventsWithSameIDInOneRequest(t *testing.T) {
 	t.Parallel()
 	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))

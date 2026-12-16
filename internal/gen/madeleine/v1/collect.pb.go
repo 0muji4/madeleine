@@ -274,7 +274,7 @@ func (*Value_BoolValue) isValue_Kind() {}
 // 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
 type CollectResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ポップアップを表示する契機のイベントの分だけ並ぶ。
+	// ポップアップを表示する契機となったイベントごとに 1 つずつ並ぶ。
 	Decisions []*PopupDecision `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
 	// 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
 	ConditionEventNames []string `protobuf:"bytes,2,rep,name=condition_event_names,json=conditionEventNames,proto3" json:"condition_event_names,omitempty"`
@@ -329,10 +329,10 @@ func (x *CollectResponse) GetConditionEventNames() []string {
 // 1 件のイベントを契機に表示するポップアップ。
 type PopupDecision struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ポップアップを決めた契機のイベントの ID。
+	// ポップアップを決める契機となったイベントの ID。
 	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	Popup   *Popup `protobuf:"bytes,2,opt,name=popup,proto3" json:"popup,omitempty"`
-	// 契機のイベントの発生から表示までの待ち時間（ミリ秒）。
+	// 契機となったイベントの発生から表示までの待ち時間（ミリ秒）。
 	DelayMs       uint32 `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3" json:"delay_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

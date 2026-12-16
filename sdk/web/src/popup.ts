@@ -68,7 +68,7 @@ dialog::backdrop {
 `;
 
 /**
- * 配信サーバーがイベントごとに決めたポップアップを、そのイベントの発生から決められた時間がたった時点で表示する。
+ * 配信サーバーがイベントごとに決めたポップアップを、そのイベントの発生から決められた時間が経過した時点で表示する。
  * 1 つのページに表示するポップアップは 1 つまでである。
  */
 export class PopupScheduler {
@@ -82,7 +82,7 @@ export class PopupScheduler {
   /** track は、ポップアップの表示、クリック、閉じる操作をイベントとして送る。 */
   constructor(private readonly track: (name: string, params: Params) => void) {}
 
-  /** ユーザーが今いるページで発生したイベントを受け取る。ページビューを受け取ると、前のページのポップアップを捨てる。 */
+  /** ユーザーが今いるページで発生したイベントを受け取る。ページビューを受け取ると、前のページのポップアップを破棄する。 */
   eventOccurred(event: Event): void {
     if (event.name === 'page_view') {
       clearTimeout(this.timer);
@@ -93,7 +93,7 @@ export class PopupScheduler {
   }
 
   /**
-   * response のうち、今いるページのイベントを契機とするポップアップを、契機のイベントの発生から delayMs たった時点で表示する。
+   * response のうち、今いるページのイベントを契機とするポップアップを、契機となったイベントの発生から delayMs が経過した時点で表示する。
    * その時点より後に届いたときは、すぐに表示する。表示を待つポップアップがあれば、後から届いたものに替える。
    */
   receive(response: CollectResponse): void {

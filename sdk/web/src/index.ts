@@ -62,7 +62,7 @@ function trackPageView(): void {
 function addEvent(name: string, params: Params): void {
   const event = createEvent(name, params, recordedURL(location, queryParams));
   popups.eventOccurred(event);
-  // 配信サーバーがポップアップを決める契機のイベントは、表示が遅れないように、まとめる時間を待たずに送る。
+  // 配信サーバーがポップアップを決める契機となるイベントは、表示が遅れないように、まとめて送るのを待たずに送る。
   if (name === 'page_view' || loadConditionEventNames().includes(name)) {
     queue.addWithoutWaiting(event);
   } else {

@@ -4,29 +4,29 @@ package madeleine.v1;
 
 option go_package = "github.com/0muji4/madeleine/internal/gen/madeleine/v1;madeleinev1";
 
-// SDK が 1 回のリクエストで送るイベントのまとまり。
+// The batch of events that the SDK sends in one request.
 message CollectRequest {
-  // 送信日時（ブラウザの時計、UNIX 時間のミリ秒）。
+  // Sent time (browser clock, Unix time in milliseconds).
   int64 sent_at_ms = 1;
   repeated Event events = 2;
 }
 
-// SDK が計測した 1 件のイベント。
+// One event that the SDK measured.
 message Event {
-  // SDK が発生時に付ける UUIDv4。再送でも同じ値を送る。
+  // A UUIDv4 that the SDK assigns when the event occurs. Retries send the same value.
   string event_id = 1;
-  // page_view、add_to_cart などのイベント名。
+  // The event name, such as page_view or add_to_cart.
   string name = 2;
   map<string, Value> params = 3;
-  // Web サイトが指定したクエリパラメータだけを残した URL。
+  // The URL with only the query parameters that the website specified.
   string url = 4;
-  // 発生日時（ブラウザの時計、UNIX 時間のミリ秒）。
+  // Occurrence time (browser clock, Unix time in milliseconds).
   int64 occurred_at_ms = 5;
-  // 発生時にログインしていた会員の、Web サイトが割り当てたユーザー ID。ログインしていなければ空である。
+  // The user ID that the website assigned to the member who was logged in when the event occurred. Empty if no one was logged in.
   string user_id = 6;
 }
 
-// イベントパラメータの値。文字列、整数、小数、真偽値のどれか 1 つを持つ。
+// The value of an event parameter. It holds one of a string, an integer, a float or a boolean.
 message Value {
   oneof kind {
     string string_value = 1;
@@ -36,30 +36,30 @@ message Value {
   }
 }
 
-// 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
+// The response that the delivery server returns to a request whose events it accepted.
 message CollectResponse {
-  // ポップアップを表示する契機となったイベントごとに 1 つずつ並ぶ。
+  // One for each event that triggers a popup.
   repeated PopupDecision decisions = 1;
-  // 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
+  // The event names used in the behavior conditions of the popups in their delivery period that are not yet shown to the visitor.
   repeated string condition_event_names = 2;
 }
 
-// 1 件のイベントを契機に表示するポップアップ。
+// A popup to show, triggered by one event.
 message PopupDecision {
-  // ポップアップを決める契機となったイベントの ID。
+  // The ID of the event that triggered the decision.
   string event_id = 1;
   Popup popup = 2;
-  // 契機となったイベントの発生から表示までの待ち時間（ミリ秒）。
+  // The delay in milliseconds from the occurrence of the triggering event to the display.
   uint32 delay_ms = 3;
 }
 
-// SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。
+// The values of the fields of the modal template of a popup that the SDK draws.
 message Popup {
   string popup_id = 1;
   string headline = 2;
-  // 空なら、SDK は本文を描かない。
+  // If empty, the SDK does not draw the body.
   string body = 3;
-  // /madeleine/images/<ハッシュ> か、https で始まる URL。空なら、SDK は画像を描かない。
+  // /madeleine/images/<hash> or a URL starting with https. If empty, the SDK does not draw an image.
   string image_url = 4;
   string button_label = 5;
   string button_url = 6;

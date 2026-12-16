@@ -1,4 +1,4 @@
-// Package record は、配信サーバーが受け取ったイベントを PostgreSQL に記録する。
+// Package record records in PostgreSQL the events that the delivery server received.
 package record
 
 import (
@@ -12,12 +12,12 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 )
 
-// eventIDRetention は、同じイベントの 2 回目が届くまでの 11 分に余裕を足した値である。
-// collect が 11 分より古いイベントを除くので、2 回目は 1 回目から 11 分以内に届く。
+// eventIDRetention is the 11 minutes within which the second copy of an event arrives, plus a margin.
+// collect drops events older than 11 minutes, so the second copy arrives within 11 minutes of the first.
 const eventIDRetention = 15 * time.Minute
 
-// recordSQL は、recent_event_ids にイベント ID を追加できたイベントだけを events に記録し、記録したイベントの入力での位置を返す。
-// 1 つのリクエストに同じイベント ID のイベントが 2 つあるときは、別のリクエストで届いたときと同じく、先のイベントを記録する。
+// recordSQL records in events only the events whose IDs it could add to recent_event_ids, and returns the input positions of the recorded events.
+// When one request has two events with the same event ID, it records the first one, as it does when they arrive in separate requests.
 const recordSQL = `
 WITH input AS (
 	SELECT *
@@ -37,15 +37,15 @@ WITH input AS (
 )
 SELECT min(position) FROM input JOIN recorded USING (event_id) GROUP BY event_id ORDER BY 1`
 
-// Recorder は、イベントを PostgreSQL に記録する。
+// Recorder records events in PostgreSQL.
 type Recorder struct {
 	Pool *pgxpool.Pool
-	// Recorded は、Record が新しく記録したイベントを、記録が確定した後に受け取る。
+	// Recorded receives the events that Record newly recorded, after the recording is committed.
 	Recorded func(events []collect.Event)
 }
 
-// Record は、events のうち初めて届いたイベントだけを 1 つの SQL 文で記録し、各ビジターの期間を events で区切り直す。
-// 区切り直せなかったときは、SDK が再送する events で区切り直す。
+// Record records only the events in events that arrived for the first time, in one SQL statement, and splits the periods of each visitor again by events.
+// If it cannot split them, it splits them by the events that the SDK sends again.
 func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	n := len(events)
 	ids, visitorIDs, names, urls := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
@@ -67,7 +67,7 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	if r.Recorded != nil {
 		recorded := make([]collect.Event, len(positions))
 		for i, p := range positions {
-			// WITH ORDINALITY の位置は 1 から始まる。
+			// WITH ORDINALITY positions start at 1.
 			recorded[i] = events[p-1]
 		}
 		r.Recorded(recorded)
@@ -84,15 +84,15 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	return nil
 }
 
-// DeleteExpiredEventIDs は、now の 15 分より前に届いたイベント ID を recent_event_ids から削除する。
+// DeleteExpiredEventIDs deletes from recent_event_ids the event IDs that arrived more than 15 minutes before now.
 func (r *Recorder) DeleteExpiredEventIDs(ctx context.Context, now time.Time) error {
 	_, err := r.Pool.Exec(ctx, "DELETE FROM recent_event_ids WHERE received_at < $1", now.Add(-eventIDRetention))
 	return err
 }
 
-// CreateEventPartitions は、now の月と翌月の events のパーティションがなければ作る。
+// CreateEventPartitions creates the partitions of events for the month of now and the next month if they do not exist.
 func (r *Recorder) CreateEventPartitions(ctx context.Context, now time.Time) error {
-	// タイムゾーンの設定を変えても境界が変わらないように、UTC の月初で分ける。
+	// Split at the start of UTC months, so that changing the time zone setting does not move the boundaries.
 	now = now.UTC()
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, from := range []time.Time{month, month.AddDate(0, 1, 0)} {

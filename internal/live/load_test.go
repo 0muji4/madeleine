@@ -29,7 +29,7 @@ func TestLoadRebuildsTheAggregation(t *testing.T) {
 	if diff := cmp.Diff(exampleSnapshot, a.Snapshot(exampleNow)); diff != "" {
 		t.Errorf("Snapshot() mismatch (-want +got):\n%s", diff)
 	}
-	// Load は、30 分より前に発生した最初のビジターのイベントを読み出さない。
+	// Load does not read the event of the first visitor that occurred more than 30 minutes ago.
 	if got, want := len(a.visitors), 3; got != want {
 		t.Errorf("the aggregation has %d visitors, want %d", got, want)
 	}

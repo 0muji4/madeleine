@@ -68,21 +68,21 @@ dialog::backdrop {
 `;
 
 /**
- * 配信サーバーがイベントごとに決めたポップアップを、そのイベントの発生から決められた時間が経過した時点で表示する。
- * 1 つのページに表示するポップアップは 1 つまでである。
+ * Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred.
+ * A page shows at most one popup.
  */
 export class PopupScheduler {
-  // 今いるページで発生したイベントの発生日時（UNIX 時間のミリ秒）を、イベント ID ごとに覚える。
+  // Remember, for each event ID, the occurrence time (Unix time in milliseconds) of the events on the current page.
   private pageEvents = new Map<string, number>();
   private shownOnPage = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  // 配信サーバーが popup_impression を記録するより先に、同じタブの次のページに同じポップアップが届くことがあるので、表示した ID をタブで覚える。
+  // The same popup can arrive on the next page of the same tab before the delivery server records the popup_impression, so remember the shown IDs per tab.
   private readonly shown = new Set(loadShownPopupIDs());
 
-  /** track は、ポップアップの表示、クリック、閉じる操作をイベントとして送る。 */
+  /** track sends displaying, clicking and closing a popup as events. */
   constructor(private readonly track: (name: string, params: Params) => void) {}
 
-  /** ユーザーが今いるページで発生したイベントを受け取る。ページビューを受け取ると、前のページのポップアップを破棄する。 */
+  /** Receives an event that occurred on the user's current page. A page view discards the popups of the previous page. */
   eventOccurred(event: Event): void {
     if (event.name === 'page_view') {
       clearTimeout(this.timer);
@@ -93,8 +93,8 @@ export class PopupScheduler {
   }
 
   /**
-   * response のうち、今いるページのイベントを契機とするポップアップを、契機となったイベントの発生から delayMs が経過した時点で表示する。
-   * その時点より後に届いたときは、すぐに表示する。表示を待つポップアップがあれば、後から届いたものに替える。
+   * Shows each popup in response triggered by an event on the current page when delayMs has passed since the triggering event occurred.
+   * If it arrives after that time, it shows the popup at once. If a popup is waiting to be shown, a later one replaces it.
    */
   receive(response: CollectResponse): void {
     for (const {eventId, popup, delayMs} of response.decisions) {
@@ -131,7 +131,7 @@ function showPopup(popup: Popup, track: (name: string) => void): void {
 
   const dialog = document.createElement('dialog');
   dialog.setAttribute('aria-labelledby', 'headline');
-  // Web サイトの CSS で継承されたプロパティを、.popup の all: initial で打ち消す。
+  // Reset the properties inherited from the website's CSS with all: initial on .popup.
   const content = document.createElement('div');
   content.className = 'popup';
   const headline = document.createElement('h2');
@@ -161,7 +161,7 @@ function showPopup(popup: Popup, track: (name: string) => void): void {
   close.addEventListener('click', () => dialog.close());
   content.append(action, close);
   dialog.append(content);
-  // showModal で開いた dialog は、Escape キーで閉じ、閉じると開く前にフォーカスがあった要素にフォーカスを戻す。
+  // A dialog opened with showModal closes on the Escape key and, when it closes, returns focus to the element that had it before it opened.
   dialog.addEventListener('close', () => {
     track('popup_close');
     host.remove();

@@ -9,7 +9,7 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 )
 
-// exampleEvents は、4 人のビジターのイベントである。最初のビジターの最後のイベントだけが、exampleNow の 30 分より前に発生した。
+// exampleEvents are the events of 4 visitors. Only the last event of the first visitor occurred more than 30 minutes before exampleNow.
 var (
 	exampleNow    = time.Date(2026, 12, 16, 10, 30, 0, 0, time.UTC)
 	exampleEvents = []collect.Event{
@@ -34,7 +34,7 @@ var (
 func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 	tests := []struct {
 		name string
-		// events は、Add に渡す順に並べる。
+		// events are in the order in which they are passed to Add.
 		events []collect.Event
 		want   Snapshot
 	}{

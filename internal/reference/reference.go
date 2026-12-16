@@ -1,4 +1,4 @@
-// Package reference は、記録したイベントをエンジニアが参照するページを提供する。
+// Package reference provides pages on which engineers view recorded events.
 package reference
 
 import (
@@ -7,14 +7,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Pages は、記録したイベントを参照するページである。
+// Pages serves the pages for viewing recorded events.
 type Pages struct {
 	pool     *pgxpool.Pool
 	location *time.Location
 }
 
-// NewPages は、pool のデータベースに記録したイベントを参照するページを返す。
-// ページで指定する日付は、location の日付として扱う。
+// NewPages returns the pages for viewing the events recorded in the database of pool.
+// Dates specified on the pages are treated as dates in location.
 func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
 	return &Pages{pool: pool, location: location}
 }

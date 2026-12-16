@@ -1,4 +1,4 @@
 -- +goose Up
--- 配信サーバーは、起動するとき、過去 30 分間に発生したイベントを読み出してライブビューの集計を作り直す。
--- イベントはおおむね発生日時の順に記録されるので、BRIN インデックスで、読み出すページの範囲を絞れる。
+-- At startup, the delivery server reads the events of the past 30 minutes to rebuild the live view aggregation.
+-- Events are recorded roughly in order of occurrence time, so a BRIN index narrows down the range of pages to read.
 CREATE INDEX events_by_occurred_at ON events USING brin (occurred_at);

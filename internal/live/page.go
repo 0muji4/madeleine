@@ -12,13 +12,13 @@ import (
 	"time"
 )
 
-// chartHeight は、1 分ごとのアクティブユーザー数の棒グラフの高さ（ピクセル）である。
+// chartHeight is the height in pixels of the bar chart of active users per minute.
 const chartHeight = 100
 
-// barWidth は、棒グラフの 1 分あたりの幅（ピクセル）である。
+// barWidth is the width in pixels of one minute in the bar chart.
 const barWidth = 20
 
-// minuteLayout は、ページに示す分の書式である。
+// minuteLayout is the format of the minutes shown on the page.
 const minuteLayout = "15:04"
 
 var pageTemplate = template.Must(template.New("live").Parse(`<!DOCTYPE html>
@@ -65,18 +65,18 @@ type count struct {
 	Count int
 }
 
-// Pages は、過去 30 分間のアクティブユーザー数とイベント数を示すページである。
+// Pages serves the page that shows the numbers of active users and events in the past 30 minutes.
 type Pages struct {
 	aggregation *Aggregation
 	location    *time.Location
 }
 
-// NewPages は、aggregation の数値を示すページを返す。時刻は location の時刻で示す。
+// NewPages returns the page that shows the numbers of aggregation. It shows times in location.
 func NewPages(aggregation *Aggregation, location *time.Location) *Pages {
 	return &Pages{aggregation: aggregation, location: location}
 }
 
-// Show は、ライブビューのページを返す。
+// Show returns the live view page.
 func (p *Pages) Show(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().In(p.location)
 	if err := writePage(w, p.aggregation.Snapshot(now), now); err != nil {
@@ -84,7 +84,7 @@ func (p *Pages) Show(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writePage は、now の時点の数値 s を示すページを w に書く。
+// writePage writes to w the page that shows the numbers s at now.
 func writePage(w io.Writer, s Snapshot, now time.Time) error {
 	data := pageData{
 		At:          now.Format(time.TimeOnly),
@@ -114,7 +114,7 @@ func writePage(w io.Writer, s Snapshot, now time.Time) error {
 	return pageTemplate.Execute(w, data)
 }
 
-// sortedCounts は、counts を数の多い順に並べる。数が同じものは、名前の順に並べる。
+// sortedCounts sorts counts in descending order of count, and by name for equal counts.
 func sortedCounts(counts map[string]int) []count {
 	var sorted []count
 	for name, n := range counts {

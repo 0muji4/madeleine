@@ -13,11 +13,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ImageHandler は、パスの hash の画像を返す。
+// ImageHandler serves the image whose hash is hash in the path.
 type ImageHandler struct {
 	pool *pgxpool.Pool
 	mu   sync.RWMutex
-	// cache は、一度 PostgreSQL から読んだ画像である。ハッシュが同じ画像の内容は変わらないので、消さずに保つ。
+	// cache holds the images once read from PostgreSQL. The content of an image with the same hash never changes, so they are kept without eviction.
 	cache map[string]storedImage
 }
 
@@ -26,7 +26,7 @@ type storedImage struct {
 	content     []byte
 }
 
-// NewImageHandler は、pool のデータベースに保存した画像を返すハンドラーを返す。
+// NewImageHandler returns a handler that serves the images stored in the database of pool.
 func NewImageHandler(pool *pgxpool.Pool) *ImageHandler {
 	return &ImageHandler{pool: pool, cache: map[string]storedImage{}}
 }
@@ -50,7 +50,7 @@ func (h *ImageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", img.contentType)
-	// URL のハッシュが同じなら内容も同じなので、ブラウザは同じ URL の画像を読み直さなくてよい。
+	// The same hash in the URL means the same content, so browsers do not need to load an image with the same URL again.
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("ETag", `"`+hash+`"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")

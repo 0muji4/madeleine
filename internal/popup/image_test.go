@@ -87,7 +87,7 @@ func TestCheckImageRejectsImages(t *testing.T) {
 	}
 }
 
-// encode は、幅 width、高さ height の画像を format で書き出す。
+// encode writes an image of width × height in format.
 func encode(t *testing.T, format string, width, height int) []byte {
 	t.Helper()
 	img := image.NewGray(image.Rect(0, 0, width, height))
@@ -116,7 +116,7 @@ func read(t *testing.T, name string) []byte {
 	return b
 }
 
-// setBits は、content の各位置のバイトに、ビットを立てた値を返す。
+// setBits returns content with the bits set in the byte at each position.
 func setBits(content []byte, bits map[int]byte) []byte {
 	b := bytes.Clone(content)
 	for i, v := range bits {
@@ -125,7 +125,7 @@ func setBits(content []byte, bits map[int]byte) []byte {
 	return b
 }
 
-// pad は、画像の後ろに 0 を足して n バイトにする。デコーダーは画像の終わりより後を読まない。
+// pad appends zeros to the image to make it n bytes. Decoders do not read past the end of an image.
 func pad(content []byte, n int) []byte {
 	return append(content, make([]byte, n-len(content))...)
 }

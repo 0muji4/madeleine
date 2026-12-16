@@ -13,7 +13,7 @@ const testdata = (name: string) =>
     name,
   );
 
-// Go と TypeScript のテストが共通に使うメッセージ。proto/format_test.go の want と同じ値にする。
+// The message that the Go and TypeScript tests share. Keep it equal to want in proto/format_test.go.
 const want = create(CollectRequestSchema, {
   sentAtMs: 1797160920000n,
   events: [
@@ -33,7 +33,7 @@ const want = create(CollectRequestSchema, {
 });
 
 describe('CollectRequest', () => {
-  // UPDATE_FIXTURES=1 npm test で、TypeScript でシリアライズした want を書き出す。
+  // UPDATE_FIXTURES=1 npm test writes want serialized by TypeScript.
   if (process.env.UPDATE_FIXTURES) {
     writeFileSync(
       testdata('collect_request_ts.binpb'),
@@ -41,8 +41,8 @@ describe('CollectRequest', () => {
     );
   }
 
-  // map の要素をシリアライズする順序は Protocol Buffers の仕様で定まっていないので、
-  // バイト列ではなくデシリアライズした結果を比べる。
+  // Protocol Buffers does not define the order in which map entries are serialized,
+  // so compare the deserialized results instead of the bytes.
   for (const name of ['collect_request_go.binpb', 'collect_request_ts.binpb']) {
     it(`decodes ${name}`, () => {
       const got = fromBinary(

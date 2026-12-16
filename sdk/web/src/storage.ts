@@ -5,8 +5,8 @@ import {EventSchema, type Event} from './gen/madeleine/v1/collect_pb.js';
 const key = 'madeleine_events';
 
 /**
- * 保存したイベントを sessionStorage から読み込む。
- * sessionStorage を使えなければ undefined を返し、sessionStorage の文字列をイベントの配列にデシリアライズできなければ空の配列を返す。
+ * Loads the saved events from sessionStorage.
+ * Returns undefined if sessionStorage is unavailable, and an empty array if the string in sessionStorage cannot be deserialized into an array of events.
  */
 export function loadEvents(): Event[] | undefined {
   let saved: string | null;
@@ -27,7 +27,7 @@ export function loadEvents(): Event[] | undefined {
   }
 }
 
-/** イベントを sessionStorage に保存する。保存できなくても例外を投げない。 */
+/** Saves events to sessionStorage. Does not throw even if it cannot save them. */
 export function saveEvents(events: readonly Event[]): void {
   try {
     sessionStorage.setItem(
@@ -35,13 +35,13 @@ export function saveEvents(events: readonly Event[]): void {
       JSON.stringify(events.map(event => toJson(EventSchema, event))),
     );
   } catch {
-    // sessionStorage を使えないときと容量を超えたときは、イベントをメモリだけに保持する。
+    // When sessionStorage is unavailable or full, keep the events only in memory.
   }
 }
 
 const lastSentAtKey = 'madeleine_last_sent_at';
 
-/** このタブで最後にリクエストを送った時刻（UNIX 時間のミリ秒）を sessionStorage から読み込む。読み込めなければ 0 を返す。 */
+/** Loads from sessionStorage the time (Unix time in milliseconds) when this tab last sent a request, or returns 0 if it cannot. */
 export function loadLastSentAtMs(): number {
   try {
     return Number(sessionStorage.getItem(lastSentAtKey) ?? 0) || 0;
@@ -50,18 +50,18 @@ export function loadLastSentAtMs(): number {
   }
 }
 
-/** このタブで最後にリクエストを送った時刻を sessionStorage に保存する。保存できなくても例外を投げない。 */
+/** Saves to sessionStorage the time when this tab last sent a request. Does not throw even if it cannot save it. */
 export function saveLastSentAtMs(ms: number): void {
   try {
     sessionStorage.setItem(lastSentAtKey, String(ms));
   } catch {
-    // sessionStorage を使えないときは、送った時刻をメモリだけに保持する。
+    // When sessionStorage is unavailable, keep the sent time only in memory.
   }
 }
 
 const shownPopupsKey = 'madeleine_shown_popups';
 
-/** このタブで表示したポップアップの ID を sessionStorage から読み込む。読み込めなければ空の配列を返す。 */
+/** Loads from sessionStorage the IDs of the popups shown in this tab, or returns an empty array if it cannot. */
 export function loadShownPopupIDs(): string[] {
   try {
     return JSON.parse(
@@ -72,18 +72,18 @@ export function loadShownPopupIDs(): string[] {
   }
 }
 
-/** このタブで表示したポップアップの ID を sessionStorage に保存する。保存できなくても例外を投げない。 */
+/** Saves to sessionStorage the IDs of the popups shown in this tab. Does not throw even if it cannot save them. */
 export function saveShownPopupIDs(ids: readonly string[]): void {
   try {
     sessionStorage.setItem(shownPopupsKey, JSON.stringify(ids));
   } catch {
-    // sessionStorage を使えないときは、表示したポップアップの ID をメモリだけに保持する。
+    // When sessionStorage is unavailable, keep the IDs of the shown popups only in memory.
   }
 }
 
 const conditionEventNamesKey = 'madeleine_condition_event_names';
 
-/** 行動の条件に使われているイベント名を localStorage から読み込む。読み込めなければ空の配列を返す。 */
+/** Loads from localStorage the event names used in behavior conditions, or returns an empty array if it cannot. */
 export function loadConditionEventNames(): string[] {
   try {
     return JSON.parse(
@@ -95,13 +95,13 @@ export function loadConditionEventNames(): string[] {
 }
 
 /**
- * 行動の条件に使われているイベント名を localStorage に保存し、同じブラウザの別のタブでも使えるようにする。
- * 保存できなくても例外を投げない。
+ * Saves to localStorage the event names used in behavior conditions, so that other tabs of the same browser can use them.
+ * Does not throw even if it cannot save them.
  */
 export function saveConditionEventNames(names: readonly string[]): void {
   try {
     localStorage.setItem(conditionEventNamesKey, JSON.stringify(names));
   } catch {
-    // localStorage を使えないときは、行動の条件に使われているイベントも 1 秒まとめて送る。
+    // When localStorage is unavailable, events used in behavior conditions are also batched for 1 second.
   }
 }

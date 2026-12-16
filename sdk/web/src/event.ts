@@ -7,10 +7,10 @@ import {
   type Value,
 } from './gen/madeleine/v1/collect_pb.js';
 
-/** Web サイトのコードがカスタムイベントとともに渡すイベントパラメータ。 */
+/** Event parameters that the website's code passes with a custom event. */
 export type Params = Record<string, string | number | boolean>;
 
-/** イベント ID とブラウザの時計で測った発生日時を付けたイベントを作る。 */
+/** Creates an event with an event ID and the occurrence time measured by the browser's clock. */
 export function createEvent(name: string, params: Params, url: string): Event {
   return create(EventSchema, {
     eventId: crypto.randomUUID(),

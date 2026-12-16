@@ -16,18 +16,18 @@ import {
 
 const path = '/madeleine/v1/events';
 const batchDelayMs = 1000;
-// ブラウザは keepalive を指定した送信中のリクエストのボディの合計を 64KiB までに制限する。
+// Browsers limit the total body size of in-flight keepalive requests to 64KiB.
 const keepaliveBytes = 64 * 1024;
-// sent_at_ms のフィールドの最大のバイト数（タグの 1 バイトと varint の最大 10 バイト）。
+// The maximum size in bytes of the sent_at_ms field (1 byte of tag and at most 10 bytes of varint).
 const sentAtBytes = 11;
-// 配信サーバーは発生から 11 分より前のイベントを破棄するので、SDK は 10 分を過ぎたイベントを送らない。
+// The delivery server discards events more than 11 minutes old, so the SDK does not send events older than 10 minutes.
 const maxEventAgeMs = 10 * 60 * 1000;
-// 配信サーバーはビジター ID ごとに 1 分間のリクエストの数に上限を設けるので、1 つのタブから送る間隔を空ける。
+// The delivery server limits the number of requests per minute for each visitor ID, so space out the requests from one tab.
 const minSendIntervalMs = 500;
 const firstRetryDelayMs = 1000;
 const maxRetryDelayMs = 60 * 1000;
 
-/** 送っていないイベントを保持し、まとめて配信サーバーに送る。 */
+/** Holds the events not yet sent and sends them to the delivery server in batches. */
 export class EventQueue {
   private readonly events: Event[] = loadEvents() ?? [];
   private readonly sending = new Set<string>();
@@ -37,12 +37,12 @@ export class EventQueue {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastSentAtMs = loadLastSentAtMs();
 
-  /** onResponse は、配信サーバーがイベントを受け付けたリクエストごとに、レスポンスの CollectResponse を受け取る。 */
+  /** onResponse receives the CollectResponse of each request whose events the delivery server accepted. */
   constructor(
     private readonly onResponse: (response: CollectResponse) => void = () => {},
   ) {}
 
-  /** イベントを保持し、1 秒以内に発生したイベントとまとめて送る。 */
+  /** Holds an event and sends it together with the events that occur within 1 second. */
   add(event: Event): void {
     this.events.push(event);
     saveEvents(this.events);
@@ -50,13 +50,13 @@ export class EventQueue {
   }
 
   /**
-   * イベントを保持し、発生したタスクの終わりに、保持しているほかのイベントとまとめて送る。
-   * 前の送信から 0.5 秒たっていなければ、0.5 秒たった時点で送る。
+   * Holds an event and sends it at the end of the current task together with the other held events.
+   * If 0.5 seconds have not passed since the previous send, it sends them when 0.5 seconds have passed.
    */
   addWithoutWaiting(event: Event): void {
     this.events.push(event);
     saveEvents(this.events);
-    // 配信サーバーが止まっている間に、ブラウザがイベントのたびにリクエストを送らないように、再送の間隔を守る。
+    // Keep the retry interval, so that the browser does not send a request for each event while the delivery server is down.
     if (this.failures > 0) {
       this.scheduleFlush();
       return;
@@ -65,27 +65,27 @@ export class EventQueue {
   }
 
   /**
-   * sessionStorage からイベントを読み込み直す。
-   * bfcache から復元されたページは、移った先のページが sessionStorage を更新したあとも、離れたときのイベントをメモリに持っている。
+   * Reloads the events from sessionStorage.
+   * A page restored from the bfcache still holds in memory the events from when it was left, even after the next page updated sessionStorage.
    */
   reload(): void {
     const saved = loadEvents();
-    // sessionStorage を使えないときは、送っていないイベントがメモリにしかないので、メモリのイベントを残す。
+    // When sessionStorage is unavailable, the unsent events exist only in memory, so keep the events in memory.
     if (saved !== undefined) {
       this.events.splice(0, this.events.length, ...saved);
     }
   }
 
   /**
-   * 送信中でないイベントを keepalive の上限に収まるだけ、送信の間隔を待たずにすぐに送る。
-   * 最初のレスポンスが返るまではリクエストを 1 件ずつ送る。
-   * 発生から 10 分を過ぎたイベントと 1 件だけで上限を超えるイベントは、送らずに削除する。
+   * Sends at once, without waiting for the send interval, as many events not being sent as fit within the keepalive limit.
+   * Until the first response returns, it sends one request at a time.
+   * It deletes without sending the events older than 10 minutes and the events that exceed the limit by themselves.
    */
   flush(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
-    // 配信サーバーは、Cookie にビジター ID がないリクエストにビジター ID を発行する。
-    // 最初のレスポンスが返る前に次のリクエストを送ると、そのリクエストにも別のビジター ID が発行される。
+    // The delivery server issues a visitor ID to a request without a visitor ID in its cookie.
+    // If the next request is sent before the first response returns, it is issued a different visitor ID too.
     if (!this.responded && this.sending.size > 0) {
       return;
     }
@@ -103,7 +103,7 @@ export class EventQueue {
         continue;
       }
       const bytes = eventFieldBytes(event);
-      // 1 件だけで上限を超えるイベントはいつまでも送れない。
+      // An event that exceeds the limit by itself can never be sent.
       if (sentAtBytes + bytes > keepaliveBytes) {
         dropped.push(event);
         continue;
@@ -124,9 +124,9 @@ export class EventQueue {
     this.timer ??= setTimeout(() => this.flushAfterInterval(), batchDelayMs);
   }
 
-  /** 前の送信から 0.5 秒たっていればすぐに送り、たっていなければ 0.5 秒たった時点で送る。 */
+  /** Sends at once if 0.5 seconds have passed since the previous send, or when 0.5 seconds have passed otherwise. */
   private flushAfterInterval(): void {
-    // 時計が戻っても、0.5 秒より長くは待たない。
+    // Even if the clock goes back, wait no longer than 0.5 seconds.
     const waitMs = Math.min(
       this.lastSentAtMs + minSendIntervalMs - Date.now(),
       minSendIntervalMs,
@@ -164,7 +164,7 @@ export class EventQueue {
       });
       this.responded = true;
     } catch {
-      // レスポンスが返らなかったときは、配信サーバーに届いたかが分からないので再送する。
+      // If no response returned, it is unknown whether the request reached the delivery server, so retry.
     }
 
     for (const event of batch) {
@@ -175,10 +175,10 @@ export class EventQueue {
       this.scheduleRetry(response);
       return;
     }
-    // 2xx が返ったイベントは記録された。それ以外のステータスコードが返ったイベントは再送しても受け付けられない。
+    // Events that got a 2xx response were recorded. Events that got any other status would not be accepted on retry either.
     this.failures = 0;
     this.remove(batch);
-    // 最初のレスポンスを待っていたイベントと上限に収まらずに残ったイベントを送る。
+    // Send the events that waited for the first response and the events that did not fit within the limit.
     if (this.events.some(event => !this.sending.has(event.eventId))) {
       this.flushAfterInterval();
     }
@@ -187,7 +187,7 @@ export class EventQueue {
     }
   }
 
-  /** 2xx のレスポンスの本文を CollectResponse として読み、onResponse に渡す。 */
+  /** Reads the body of a 2xx response as a CollectResponse and passes it to onResponse. */
   private async read(response: Response): Promise<void> {
     let collected: CollectResponse;
     try {
@@ -196,16 +196,16 @@ export class EventQueue {
         new Uint8Array(await response.arrayBuffer()),
       );
     } catch {
-      // 2xx が返ったので、イベントは記録された。
+      // A 2xx response was returned, so the events were recorded.
       return;
     }
     this.onResponse(collected);
   }
 
-  /** 失敗が続くほど間隔を広げて、保持しているイベントを再送する。 */
+  /** Retries the held events at intervals that grow as failures continue. */
   private scheduleRetry(response: Response | undefined): void {
     this.failures++;
-    // 配信サーバーの停止中に送信に失敗したブラウザの再送が同じ時刻に集中しないように、間隔を 0 から上限までの乱数にする（フルジッター）。
+    // Make the interval a random number from 0 to the cap (full jitter), so that the retries of browsers that failed while the delivery server was down do not concentrate at the same time.
     const backoffMs =
       Math.random() *
       Math.min(maxRetryDelayMs, firstRetryDelayMs * 2 ** (this.failures - 1));
@@ -227,18 +227,18 @@ export class EventQueue {
   }
 }
 
-/** 一時的に受け付けられなかったことを示すステータスコードかどうか。 */
+/** Reports whether the status code means that the request was temporarily not accepted. */
 function isRetryable(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
 }
 
-/** Retry-After ヘッダーの秒数をミリ秒で返す。ヘッダーがないか秒数でなければ 0 を返す。 */
+/** Returns the seconds of the Retry-After header in milliseconds, or 0 if the header is missing or not in seconds. */
 function retryAfterMs(response: Response | undefined): number {
   const seconds = Number(response?.headers.get('Retry-After') ?? 0);
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
 }
 
-/** CollectRequest に 1 件のイベントを加えたときに増えるバイト数。 */
+/** The number of bytes that adding one event to a CollectRequest adds. */
 function eventFieldBytes(event: Event): number {
   const length = toBinary(EventSchema, event).length;
   return 1 + varintBytes(length) + length;

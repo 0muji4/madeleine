@@ -10,7 +10,7 @@ import {
 import {PopupScheduler} from './popup.js';
 
 describe('PopupScheduler', () => {
-  /** 配信サーバーが、行動の条件を持たない年末セールのポップアップを pageView に決めたレスポンスを返す。 */
+  /** Returns a response in which the delivery server decided the year-end sale popup without behavior conditions for pageView. */
   function responseFor(pageView: Event): CollectResponse {
     return create(CollectResponseSchema, {
       decisions: [
@@ -30,7 +30,7 @@ describe('PopupScheduler', () => {
     });
   }
 
-  /** 配信サーバーが、行動の条件を持つクーポンのポップアップを trigger に決めたレスポンスを返す。 */
+  /** Returns a response in which the delivery server decided the coupon popup with behavior conditions for trigger. */
   function couponFor(trigger: Event): CollectResponse {
     return create(CollectResponseSchema, {
       decisions: [
@@ -48,7 +48,7 @@ describe('PopupScheduler', () => {
     });
   }
 
-  /** 表示しているポップアップの Shadow DOM を返す。 */
+  /** Returns the Shadow DOM of the shown popups. */
   function shownPopups(): ShadowRoot[] {
     return [...document.querySelectorAll('madeleine-popup')].map(
       host => host.shadowRoot!,
@@ -311,7 +311,7 @@ describe('PopupScheduler', () => {
     await vi.advanceTimersByTimeAsync(5000);
     const [root] = shownPopups();
     const action = root.querySelector('a')!;
-    // テストのページがリンク先に移らないようにする。
+    // Keep the test page from navigating to the link target.
     action.addEventListener('click', event => event.preventDefault());
     action.click();
     root.querySelector('button')!.click();

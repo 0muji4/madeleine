@@ -13,31 +13,31 @@ import (
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 )
 
-// pageView は、SDK がページビューに付けるイベント名である。
+// pageView is the event name that the SDK gives to page views.
 const pageView = "page_view"
 
-// displayDelay は、行動の条件を持たないポップアップの、ページビューの発生から表示までの待ち時間である。
-// 開いた直後のページをポップアップが覆うと、ユーザーは見ようとした内容をすぐに見られない。
+// displayDelay is the time from a page view to the display of a popup without behavior conditions.
+// If a popup covers a page right after it opens, the user cannot see at once the content they came for.
 const displayDelay = 5 * time.Second
 
-// pageViewReadLimit は、ページビューの条件の判定で 1 回に読み出すページビューの上限である。
-// リロードを続けるページがあっても、判定の時間が一定以下に収まる。
+// pageViewReadLimit is the maximum number of page views read at a time to evaluate page view conditions.
+// It keeps the evaluation time bounded even for a page that is reloaded again and again.
 const pageViewReadLimit = 10000
 
-// Decider は、イベントを契機に、ビジターに表示するポップアップを決める。
+// Decider decides the popups to show a visitor, triggered by events.
 type Decider struct {
 	pool *pgxpool.Pool
 }
 
-// NewDecider は、pool のデータベースを使う Decider を返す。
+// NewDecider returns a Decider that uses the database of pool.
 func NewDecider(pool *pgxpool.Pool) *Decider {
 	return &Decider{pool: pool}
 }
 
-// Decide は、visitorID のビジターの events のうち、ページビューと、行動の条件に使われているイベント名のイベントのそれぞれを契機に、
-// ビジターの最新の期間のユーザーに表示するポップアップと、そのユーザーにまだ表示していないポップアップの条件のイベント名を返す。
+// Decide returns the popups to show the user of the visitor visitorID's latest period, each triggered by a page view or by an event whose name is used in a behavior condition among events,
+// and the event names of the conditions of the popups not yet shown to that user.
 func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
-	// 担当者の登録や変更を次のリクエストから反映するために、毎回 PostgreSQL から取得する。
+	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
 	popups, err := popupsNotShown(ctx, d.pool, visitorID, at)
 	if err != nil {
 		return nil, nil, err
@@ -59,8 +59,8 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect
 	return decisions, names, nil
 }
 
-// decide は、popups のうち、trigger のページに表示し、trigger の時点で配信条件を満たす最初のポップアップを返す。
-// なければ nil を返す。
+// decide returns the first popup in popups that is shown on the page of trigger and meets its delivery conditions at the time of trigger.
+// It returns nil if there is none.
 func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
 	u, err := url.Parse(trigger.URL)
 	if err != nil {
@@ -74,7 +74,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 	}
 	k := &counter{pool: d.pool, visitorID: visitorID, candidates: candidates, end: trigger.OccurredAt}
 	for _, p := range candidates {
-		// decide は、行動の条件を持たないポップアップを、そのページのページビューだけで判定する。
+		// decide evaluates a popup without behavior conditions only by a page view of its page.
 		if len(p.BehaviorConditions) == 0 {
 			if trigger.Name == pageView {
 				return popupDecision(trigger, p, displayDelay), nil
@@ -92,7 +92,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 	return nil, nil
 }
 
-// conditionEventNames は、popups の行動の条件に使われているイベント名を、重複なく名前の順に返す。
+// conditionEventNames returns the event names used in the behavior conditions of popups, without duplicates, in order of name.
 func conditionEventNames(popups []Popup) []string {
 	var names []string
 	for _, p := range popups {
@@ -106,7 +106,7 @@ func conditionEventNames(popups []Popup) []string {
 	return slices.Compact(names)
 }
 
-// pathMatches は、path が pattern に、match の仕方（"exact" か "prefix"）で一致するときに true を返す。
+// pathMatches reports whether path matches pattern in the way match specifies ("exact" or "prefix").
 func pathMatches(path, pattern, match string) bool {
 	if match == "exact" {
 		return path == pattern
@@ -114,21 +114,21 @@ func pathMatches(path, pattern, match string) bool {
 	return strings.HasPrefix(path, pattern)
 }
 
-// counter は、契機となったイベントまでに起きたイベントの回数を、行動の条件ごとの範囲で数える。
+// counter counts the events up to the triggering event, in the range of each behavior condition.
 type counter struct {
 	pool      *pgxpool.Pool
 	visitorID string
-	// candidates は、判定の候補のポップアップである。counter は、候補のページビューの条件の範囲をまとめて、ページビューを 1 回だけ読み出す。
+	// candidates are the popups to evaluate. counter combines the ranges of their page view conditions and reads page views only once.
 	candidates []Popup
-	// end は、契機となったイベントの発生日時である。
+	// end is the occurrence time of the triggering event.
 	end time.Time
-	// sessionStart は、求めるまでゼロ値である。counter は、「このセッション」の条件を数えるときだけ求める。
+	// sessionStart is the zero value until it is needed. counter computes it only to count a "this session" condition.
 	sessionStart  time.Time
 	pageViews     []pageViewAt
 	pageViewsRead bool
 }
 
-// satisfies は、k が数えたイベントの回数が、p の行動の条件を p の組み合わせ方で満たすときに true を返す。
+// satisfies reports whether the counts that k counted meet the behavior conditions of p with p's combination.
 func (k *counter) satisfies(ctx context.Context, p Popup) (bool, error) {
 	for _, c := range p.BehaviorConditions {
 		count, err := k.count(ctx, c)
@@ -149,8 +149,8 @@ func (k *counter) satisfies(ctx context.Context, p Popup) (bool, error) {
 	return p.BehaviorMatch == "all", nil
 }
 
-// count は、c の範囲で c に当てはまるイベントの回数を返す。
-// イベント名の条件では、判定に要るのが c の回数に達したかどうかだけなので、count は c の回数まで数える。
+// count returns the number of events that match c in the range of c.
+// For an event name condition, the evaluation only needs to know whether the count reaches the count of c, so count counts only up to it.
 func (k *counter) count(ctx context.Context, c BehaviorCondition) (int, error) {
 	from, err := k.from(ctx, c)
 	if err != nil {
@@ -173,8 +173,8 @@ func (k *counter) count(ctx context.Context, c BehaviorCondition) (int, error) {
 	return count, nil
 }
 
-// from は、c の回数を数える範囲の始まりを返す。
-// counter は、「過去N日間」の条件を契機の N×24 時間前から、「このセッション」の条件をセッションの始まりから数える。
+// from returns the start of the range in which the count of c is counted.
+// counter counts a "past N days" condition from N×24 hours before the trigger, and a "this session" condition from the session start.
 func (k *counter) from(ctx context.Context, c BehaviorCondition) (time.Time, error) {
 	if c.Days > 0 {
 		return k.end.Add(-time.Duration(c.Days) * 24 * time.Hour), nil
@@ -189,7 +189,7 @@ func (k *counter) from(ctx context.Context, c BehaviorCondition) (time.Time, err
 	return k.sessionStart, nil
 }
 
-// readPageViews は、候補のページビューの条件の範囲で最も早い始まりから、ページビューを読み出す。
+// readPageViews reads page views from the earliest start among the ranges of the candidates' page view conditions.
 func (k *counter) readPageViews(ctx context.Context) error {
 	earliest := k.end
 	for _, p := range k.candidates {
@@ -214,7 +214,7 @@ func (k *counter) readPageViews(ctx context.Context) error {
 	return nil
 }
 
-// popupDecision は、trigger を契機に p を表示する決定を、delay の待ち時間とともに返す。
+// popupDecision returns the decision to show p triggered by trigger, with the delay delay.
 func popupDecision(trigger collect.Event, p Popup, delay time.Duration) *madeleinev1.PopupDecision {
 	imageURL := p.ImageURL
 	if p.ImageHash != "" {

@@ -310,8 +310,8 @@ func TestDecideCountsEventsInTheSession(t *testing.T) {
 		},
 	})
 	decider := NewDecider(pool)
-	// 10:30 のページビューは、前のイベントから 30 分空いたので、新しいセッションの最初のイベントになる。
-	// そのセッションは、20 分ずつ空けたページビューで 11:10 まで続く。
+	// The page view at 10:30 comes 30 minutes after the previous event, so it is the first event of a new session.
+	// That session continues until 11:10 with page views 20 minutes apart.
 	steps := []struct {
 		at   time.Time
 		want []string
@@ -352,7 +352,7 @@ func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
 			{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
 		},
 	})
-	// 各ビジターは、商品ページを開いた後、カートのページをリロードし続け、また商品ページを開いた。
+	// Each visitor opened an item page, kept reloading the cart page, and opened an item page again.
 	tests := []struct {
 		name      string
 		visitorID string
@@ -372,7 +372,7 @@ func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
 			want:      nil,
 		},
 	}
-	// 各ビジターのページビューは 1 秒ごとに起き、最後のページビューが判定の契機になる。
+	// Each visitor's page views occur every second, and the last page view triggers the evaluation.
 	start := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	var events []collect.Event
 	triggers := make(map[string]int)
@@ -405,7 +405,7 @@ func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
 func TestDecideCountsEventsInThePastNDays(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	// PRD: セッションをまたぐ配信条件の表 1 のポップアップである。
+	// This is the popup of Table 1 in PRD: Cross-session delivery conditions.
 	popup := registerPopup(t, pool, Popup{
 		Headline:      "カートの商品に使えるクーポン",
 		ButtonLabel:   "クーポンを受け取る",
@@ -420,7 +420,7 @@ func TestDecideCountsEventsInThePastNDays(t *testing.T) {
 			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
 		},
 	})
-	// 各ビジターは、earlier のイベントの後、at にページを開いた。
+	// Each visitor opened a page at at, after the events of earlier.
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	tests := []struct {
 		name      string
@@ -513,7 +513,7 @@ func TestDecideCombinesThisSessionAndThePastNDays(t *testing.T) {
 			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least", Days: 1},
 		},
 	})
-	// 各ビジターは、earlier のページビューの後、at に /items/103 を開いた。at の 5 分前のページビューは、at と同じセッションに入る。
+	// Each visitor opened /items/103 at at, after the page views of earlier. A page view 5 minutes before at belongs to the same session as at.
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	tests := []struct {
 		name      string
@@ -754,7 +754,7 @@ func TestDecideJudgesOnEventsUsedInBehaviorConditions(t *testing.T) {
 		{VisitorID: "v-7f3a", Name: "view_item", Params: map[string]any{}, URL: "/items/101", OccurredAt: at, ReceivedAt: at},
 	}
 	recordEvents(t, pool, events)
-	// 年末セールのポップアップは、より新しいが、行動の条件を持たないので、カスタムイベントでは判定しない。
+	// The year-end sale popup is newer, but it has no behavior conditions, so a custom event does not trigger its evaluation.
 	want := []string{coupon}
 
 	decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", events, at)
@@ -881,10 +881,10 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 	}
 }
 
-// pageViewID は、Decide に渡すページビューのイベント ID である。
+// pageViewID is the event ID of the page view passed to Decide.
 const pageViewID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
 
-// popupIDs は、decisions のポップアップの ID を、決定の順に返す。
+// popupIDs returns the IDs of the popups in decisions, in order of decision.
 func popupIDs(decisions []*madeleinev1.PopupDecision) []string {
 	var ids []string
 	for _, d := range decisions {
@@ -932,7 +932,7 @@ func recordEvents(t *testing.T, pool *pgxpool.Pool, events []collect.Event) {
 func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	// PRD: ユーザー ID の紐付けの表 2 のポップアップである。
+	// This is the popup of Table 2 in PRD: Linking user IDs.
 	coupon := registerPopup(t, pool, Popup{
 		Headline:      "カートの商品に使えるクーポン",
 		ButtonLabel:   "クーポンを受け取る",
@@ -959,7 +959,7 @@ func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
 		{visitorID: "v-7f3a", userID: "u-1001", at: time.Date(2026, 12, 20, 15, 0, 0, 0, jst), name: "add_to_cart", url: "/items/101"},
 		{visitorID: "v-5e21", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), name: "page_view", url: "/items/101"},
 		{visitorID: "v-5e21", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 2, 0, 0, jst), name: "page_view", url: "/mypage", want: []string{coupon}},
-		// 過去 1 日間に add_to_cart が残る 14:00 に、表示済みであることだけで表示しないことを確かめる。
+		// Check at 14:00, when the add_to_cart of the past day still counts, that the popup is not shown only because it was already shown.
 		{visitorID: "v-7f3a", userID: "u-1001", at: time.Date(2026, 12, 21, 14, 0, 0, 0, jst), name: "page_view", url: "/items/101"},
 	}
 	for _, s := range steps {
@@ -974,7 +974,7 @@ func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
 		if diff := cmp.Diff(s.want, popupIDs(decisions)); diff != "" {
 			t.Errorf("Decide(%q, %s at %v) popup IDs mismatch (-want +got):\n%s", s.visitorID, s.name, s.at, diff)
 		}
-		// SDK は、表示したポップアップのインプレッションを、そのときのユーザー ID とともに送る。
+		// The SDK sends the impression of a shown popup with the user ID at that time.
 		for _, id := range popupIDs(decisions) {
 			shown := impression(s.visitorID, id, s.at.Add(5*time.Second))
 			shown.UserID = s.userID
@@ -1001,7 +1001,7 @@ func TestDecideCountsEventsAfterLogoutAsAnotherUser(t *testing.T) {
 		},
 	})
 	decider := NewDecider(pool)
-	// 共有のパソコンで、u-1001 がカートに入れてログアウトし、u-1002 が購入した後、u-1001 が再びログインした。
+	// On a shared computer, u-1001 added an item to the cart and logged out, u-1002 made a purchase, and then u-1001 logged in again.
 	steps := []struct {
 		userID string
 		at     time.Time
@@ -1046,7 +1046,7 @@ func TestDecideCountsASessionAcrossBrowsers(t *testing.T) {
 			{EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
 		},
 	})
-	// 各ユーザーは、パソコン（pc）で商品をカートに入れた後、at にスマートフォン（phone）でカートのページを開いた。
+	// Each user added an item to the cart on a computer (pc) and then opened the cart page on a smartphone (phone) at at.
 	tests := []struct {
 		name   string
 		pc     string
@@ -1099,7 +1099,7 @@ func TestDecideCountsPageViewsAcrossBrowsers(t *testing.T) {
 		},
 	})
 	decider := NewDecider(pool)
-	// u-1001 は、パソコンで商品を 2 つ見た後、スマートフォンで 3 つ目の商品を見た。
+	// u-1001 viewed 2 items on a computer and then a third item on a smartphone.
 	steps := []struct {
 		visitorID string
 		at        time.Time

@@ -9,9 +9,9 @@ import (
 	"github.com/0muji4/madeleine/internal/reference"
 )
 
-// addRoutes は、Web サイトとユーザーのブラウザから届くリクエストのパスを mux に登録する。
-// Web サイトのロードバランサーは、Web サイトと同じオリジンの /madeleine/ 以下へのリクエストを配信サーバーに転送する。
-// /madeleine/ 以下のリクエストは、合わせて concurrency 件まで同時に処理する。
+// addRoutes registers on mux the paths of requests from the website and users' browsers.
+// The website's load balancer forwards requests under /madeleine/ on the website's origin to the delivery server.
+// The delivery server processes at most concurrency requests under /madeleine/ at the same time.
 func addRoutes(mux *http.ServeMux, concurrency int, events *collect.Handler, images *popup.ImageHandler) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -22,7 +22,7 @@ func addRoutes(mux *http.ServeMux, concurrency int, events *collect.Handler, ima
 	mux.Handle("/madeleine/", collect.LimitConcurrency(concurrency, madeleine))
 }
 
-// addOperatorRoutes は、運用者向けのページのパスを mux に登録する。
+// addOperatorRoutes registers on mux the paths of the operator pages.
 func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *popup.Pages, images *popup.ImageHandler, liveViews *live.Pages) {
 	mux.HandleFunc("GET /visitors", references.Visitors)
 	mux.HandleFunc("GET /visitors/{id}", references.Events)
@@ -32,6 +32,6 @@ func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *
 	mux.HandleFunc("GET /popups/{id}", popups.Edit)
 	mux.HandleFunc("POST /popups/{id}", popups.Update)
 	mux.HandleFunc("GET /live", liveViews.Show)
-	// 変更のページが、登録した画像を示すために読み込む。
+	// The edit page loads it to show the registered image.
 	mux.Handle("GET /madeleine/images/{hash}", images)
 }

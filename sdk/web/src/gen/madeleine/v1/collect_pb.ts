@@ -13,13 +13,13 @@ export const file_madeleine_v1_collect: GenFile = /*@__PURE__*/
   fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIkkKDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50ItIBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMSDwoHdXNlcl9pZBgGIAEoCRpCCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSIgoFdmFsdWUYAiABKAsyEy5tYWRlbGVpbmUudjEuVmFsdWU6AjgBImoKBVZhbHVlEhYKDHN0cmluZ192YWx1ZRgBIAEoCUgAEhMKCWludF92YWx1ZRgCIAEoA0gAEhYKDGRvdWJsZV92YWx1ZRgDIAEoAUgAEhQKCmJvb2xfdmFsdWUYBCABKAhIAEIGCgRraW5kImAKD0NvbGxlY3RSZXNwb25zZRIuCglkZWNpc2lvbnMYASADKAsyGy5tYWRlbGVpbmUudjEuUG9wdXBEZWNpc2lvbhIdChVjb25kaXRpb25fZXZlbnRfbmFtZXMYAiADKAkiVwoNUG9wdXBEZWNpc2lvbhIQCghldmVudF9pZBgBIAEoCRIiCgVwb3B1cBgCIAEoCzITLm1hZGVsZWluZS52MS5Qb3B1cBIQCghkZWxheV9tcxgDIAEoDSJ2CgVQb3B1cBIQCghwb3B1cF9pZBgBIAEoCRIQCghoZWFkbGluZRgCIAEoCRIMCgRib2R5GAMgASgJEhEKCWltYWdlX3VybBgEIAEoCRIUCgxidXR0b25fbGFiZWwYBSABKAkSEgoKYnV0dG9uX3VybBgGIAEoCUJDWkFnaXRodWIuY29tLzBtdWppNC9tYWRlbGVpbmUvaW50ZXJuYWwvZ2VuL21hZGVsZWluZS92MTttYWRlbGVpbmV2MWIGcHJvdG8z");
 
 /**
- * SDK が 1 回のリクエストで送るイベントのまとまり。
+ * The batch of events that the SDK sends in one request.
  *
  * @generated from message madeleine.v1.CollectRequest
  */
 export type CollectRequest = Message<"madeleine.v1.CollectRequest"> & {
   /**
-   * 送信日時（ブラウザの時計、UNIX 時間のミリ秒）。
+   * Sent time (browser clock, Unix time in milliseconds).
    *
    * @generated from field: int64 sent_at_ms = 1;
    */
@@ -39,20 +39,20 @@ export const CollectRequestSchema: GenMessage<CollectRequest> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 0);
 
 /**
- * SDK が計測した 1 件のイベント。
+ * One event that the SDK measured.
  *
  * @generated from message madeleine.v1.Event
  */
 export type Event = Message<"madeleine.v1.Event"> & {
   /**
-   * SDK が発生時に付ける UUIDv4。再送でも同じ値を送る。
+   * A UUIDv4 that the SDK assigns when the event occurs. Retries send the same value.
    *
    * @generated from field: string event_id = 1;
    */
   eventId: string;
 
   /**
-   * page_view、add_to_cart などのイベント名。
+   * The event name, such as page_view or add_to_cart.
    *
    * @generated from field: string name = 2;
    */
@@ -64,21 +64,21 @@ export type Event = Message<"madeleine.v1.Event"> & {
   params: { [key: string]: Value };
 
   /**
-   * Web サイトが指定したクエリパラメータだけを残した URL。
+   * The URL with only the query parameters that the website specified.
    *
    * @generated from field: string url = 4;
    */
   url: string;
 
   /**
-   * 発生日時（ブラウザの時計、UNIX 時間のミリ秒）。
+   * Occurrence time (browser clock, Unix time in milliseconds).
    *
    * @generated from field: int64 occurred_at_ms = 5;
    */
   occurredAtMs: bigint;
 
   /**
-   * 発生時にログインしていた会員の、Web サイトが割り当てたユーザー ID。ログインしていなければ空である。
+   * The user ID that the website assigned to the member who was logged in when the event occurred. Empty if no one was logged in.
    *
    * @generated from field: string user_id = 6;
    */
@@ -93,7 +93,7 @@ export const EventSchema: GenMessage<Event> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 1);
 
 /**
- * イベントパラメータの値。文字列、整数、小数、真偽値のどれか 1 つを持つ。
+ * The value of an event parameter. It holds one of a string, an integer, a float or a boolean.
  *
  * @generated from message madeleine.v1.Value
  */
@@ -136,20 +136,20 @@ export const ValueSchema: GenMessage<Value> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 2);
 
 /**
- * 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
+ * The response that the delivery server returns to a request whose events it accepted.
  *
  * @generated from message madeleine.v1.CollectResponse
  */
 export type CollectResponse = Message<"madeleine.v1.CollectResponse"> & {
   /**
-   * ポップアップを表示する契機となったイベントごとに 1 つずつ並ぶ。
+   * One for each event that triggers a popup.
    *
    * @generated from field: repeated madeleine.v1.PopupDecision decisions = 1;
    */
   decisions: PopupDecision[];
 
   /**
-   * 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
+   * The event names used in the behavior conditions of the popups in their delivery period that are not yet shown to the visitor.
    *
    * @generated from field: repeated string condition_event_names = 2;
    */
@@ -164,13 +164,13 @@ export const CollectResponseSchema: GenMessage<CollectResponse> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 3);
 
 /**
- * 1 件のイベントを契機に表示するポップアップ。
+ * A popup to show, triggered by one event.
  *
  * @generated from message madeleine.v1.PopupDecision
  */
 export type PopupDecision = Message<"madeleine.v1.PopupDecision"> & {
   /**
-   * ポップアップを決める契機となったイベントの ID。
+   * The ID of the event that triggered the decision.
    *
    * @generated from field: string event_id = 1;
    */
@@ -182,7 +182,7 @@ export type PopupDecision = Message<"madeleine.v1.PopupDecision"> & {
   popup?: Popup | undefined;
 
   /**
-   * 契機となったイベントの発生から表示までの待ち時間（ミリ秒）。
+   * The delay in milliseconds from the occurrence of the triggering event to the display.
    *
    * @generated from field: uint32 delay_ms = 3;
    */
@@ -197,7 +197,7 @@ export const PopupDecisionSchema: GenMessage<PopupDecision> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 4);
 
 /**
- * SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。
+ * The values of the fields of the modal template of a popup that the SDK draws.
  *
  * @generated from message madeleine.v1.Popup
  */
@@ -213,14 +213,14 @@ export type Popup = Message<"madeleine.v1.Popup"> & {
   headline: string;
 
   /**
-   * 空なら、SDK は本文を描かない。
+   * If empty, the SDK does not draw the body.
    *
    * @generated from field: string body = 3;
    */
   body: string;
 
   /**
-   * /madeleine/images/<ハッシュ> か、https で始まる URL。空なら、SDK は画像を描かない。
+   * /madeleine/images/<hash> or a URL starting with https. If empty, the SDK does not draw an image.
    *
    * @generated from field: string image_url = 4;
    */

@@ -41,7 +41,7 @@ type visitorsData struct {
 	PageSize   int
 }
 
-// Visitors は、指定した期間にイベントを発生させたビジターの一覧を示す。
+// Visitors shows the list of visitors with events in the specified period.
 func (p *Pages) Visitors(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	data := visitorsData{From: q.Get("from"), To: q.Get("to"), PageSize: pageSize}
@@ -77,8 +77,8 @@ func (p *Pages) Visitors(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// listVisitors は、start 以降 end より前にイベントを発生させたビジター ID のうち、after より後のものを順に最大 pageSize 件返す。
-// more は、さらに後のビジター ID があるときに true になる。
+// listVisitors returns, in order, up to pageSize visitor IDs after after among the visitors with events at or after start and before end.
+// more is true when there are more visitor IDs after them.
 func listVisitors(ctx context.Context, pool *pgxpool.Pool, start, end time.Time, after string) (ids []string, more bool, err error) {
 	rows, err := pool.Query(ctx, `
 		SELECT DISTINCT visitor_id FROM events

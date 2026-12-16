@@ -61,7 +61,7 @@ func TestLimitPerVisitorRejectsRequestsOver300PerMinute(t *testing.T) {
 		}))
 		req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
 		req.AddCookie(&http.Cookie{Name: visitorCookie, Value: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"})
-		// synctest.Test の中の時計は 0 時 0 分 0 秒から始まり、time.Sleep で進む。
+		// The clock in synctest.Test starts at 00:00:00 and advances with time.Sleep.
 		time.Sleep(30 * time.Second)
 		for i := range 300 {
 			rec := httptest.NewRecorder()

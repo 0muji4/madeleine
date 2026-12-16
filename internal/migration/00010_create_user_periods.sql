@@ -1,6 +1,6 @@
 -- +goose Up
--- ビジター ID のイベントをログアウトと別のユーザー ID でのログインで区切った、started_at から ended_at の直前までの期間。
--- 最初の期間は -infinity から始まり、最新の期間の ended_at と、ログインしていない期間の user_id は NULL である。
+-- Periods of a visitor ID's events, separated by logouts and by logins with another user ID, from started_at up to just before ended_at.
+-- The first period starts at -infinity. ended_at of the latest period and user_id of a period without login are NULL.
 CREATE TABLE user_periods (
     visitor_id text NOT NULL,
     started_at timestamptz NOT NULL,

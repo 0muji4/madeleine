@@ -2,10 +2,10 @@ module github.com/0muji4/madeleine
 
 go 1.27.0
 
-// 標準ライブラリの既知の脆弱性が修正されたツールチェーンでビルドする。
+// Build with a toolchain in which the known vulnerabilities of the standard library are fixed.
 toolchain go1.27.5
 
-// SDK の依存パッケージに含まれる Go のコードを、go test ./... などの対象から外す。
+// Exclude the Go code in the SDK's dependencies from go test ./... and similar commands.
 ignore ./sdk/web/node_modules
 
 tool google.golang.org/protobuf/cmd/protoc-gen-go

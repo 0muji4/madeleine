@@ -8,7 +8,7 @@ import (
 
 const visitorCookie = "madeleine_vid"
 
-// Chrome は Cookie の有効期限を 400 日までに制限する。
+// Chrome limits the expiration of cookies to 400 days.
 const visitorCookieMaxAge = 400 * 24 * time.Hour
 
 func setVisitorID(w http.ResponseWriter, r *http.Request) string {
@@ -17,15 +17,15 @@ func setVisitorID(w http.ResponseWriter, r *http.Request) string {
 		id = c.Value
 	}
 	if !validVisitorID(id) {
-		// 128 ビット以上の乱数なので、発行済みのビジター ID と照らし合わせなくても重複しない。
+		// The ID is a random number of 128 bits or more, so it does not collide with issued visitor IDs without checking them.
 		id = rand.Text()
 	}
-	// Safari は、ページと IP アドレスが一致しないレスポンスで設定した Cookie の有効期限を 7 日に制限する。
-	// Cookie にビジター ID があっても毎回設定し直し、IP アドレスが一致したレスポンスで有効期限を元に戻す。
+	// Safari limits to 7 days the expiration of a cookie set by a response whose IP address does not match the page's.
+	// Set the cookie again even if it has a visitor ID, so that a response with a matching IP address restores the expiration.
 	http.SetCookie(w, &http.Cookie{
 		Name:  visitorCookie,
 		Value: id,
-		// Web サイトの他のパスへのリクエストにはこの Cookie を送らせない。
+		// Do not send this cookie with requests to other paths of the website.
 		Path:     "/madeleine/",
 		MaxAge:   int(visitorCookieMaxAge.Seconds()),
 		HttpOnly: true,
@@ -35,7 +35,7 @@ func setVisitorID(w http.ResponseWriter, r *http.Request) string {
 	return id
 }
 
-// validVisitorID は、id が rand.Text の返す形式（英大文字と 2 から 7 の数字からなる 26 文字）かを返す。
+// validVisitorID reports whether id has the format that rand.Text returns (26 characters of uppercase letters and digits 2 to 7).
 func validVisitorID(id string) bool {
 	if len(id) != 26 {
 		return false

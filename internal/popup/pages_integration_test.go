@@ -170,32 +170,47 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
+	zeroTimes := validForm()
+	zeroTimes["condition_event_name"][0] = "add_to_cart"
+	zeroTimes["condition_times"][0] = "0"
+	zeroDays := validForm()
+	zeroDays["condition_event_name"][0] = "add_to_cart"
+	zeroDays["condition_times"][0] = "1"
+	zeroDays["condition_days"][0] = "0"
+	days31 := validForm()
+	days31["condition_event_name"][0] = "add_to_cart"
+	days31["condition_times"][0] = "1"
+	days31["condition_days"][0] = "31"
+	// 配信サーバーは、断った登録のフォームを、入力した値を残して示す。回数と日数の 0 は、空の入力欄として示す。
+	zeroTimesShown := validForm()
+	zeroTimesShown["condition_event_name"][0] = "add_to_cart"
+	zeroDaysShown := validForm()
+	zeroDaysShown["condition_event_name"][0] = "add_to_cart"
+	zeroDaysShown["condition_times"][0] = "1"
 	tests := []struct {
 		name        string
-		row         map[string]string
+		form        url.Values
 		wantMessage string
+		wantForm    url.Values
 	}{
-		{name: "zero_times", row: map[string]string{"event_name": "add_to_cart", "times": "0", "comparison": "less_than"}, wantMessage: "行動の条件の回数には、1 以上の整数を入力してください。"},
-		{name: "zero_days", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "0"}, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。"},
-		{name: "31_days", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "31"}, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。"},
+		{name: "zero_times", form: zeroTimes, wantMessage: "行動の条件の回数には、1 以上の整数を入力してください。", wantForm: zeroTimesShown},
+		{name: "zero_days", form: zeroDays, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。", wantForm: zeroDaysShown},
+		{name: "31_days", form: days31, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。", wantForm: days31},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			form := validForm()
-			for name, value := range tt.row {
-				form["condition_"+name][0] = value
-			}
 			rec := httptest.NewRecorder()
 
-			pages.Create(rec, formRequest("/popups", form))
+			pages.Create(rec, formRequest("/popups", tt.form))
 
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("POST /popups with %s: status = %d, want %d", tt.name, rec.Code, http.StatusBadRequest)
 			}
-			for _, want := range []string{tt.wantMessage, `name="condition_event_name" value="add_to_cart"`} {
-				if !strings.Contains(rec.Body.String(), want) {
-					t.Errorf("POST /popups with %s: body does not contain %q:\n%s", tt.name, want, rec.Body)
-				}
+			if !strings.Contains(rec.Body.String(), tt.wantMessage) {
+				t.Errorf("POST /popups with %s: body does not contain %q:\n%s", tt.name, tt.wantMessage, rec.Body)
+			}
+			if diff := cmp.Diff(tt.wantForm, submittedValues(t, rec.Body)); diff != "" {
+				t.Errorf("POST /popups with %s: submitted form mismatch (-want +got):\n%s", tt.name, diff)
 			}
 		})
 	}

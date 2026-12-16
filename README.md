@@ -1,5 +1,11 @@
 # Madeleine
 
+[![CI](https://github.com/0muji4/madeleine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/0muji4/madeleine/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/0muji4/madeleine)](LICENSE)
+![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Status](https://img.shields.io/badge/Status-Active-brightgreen)
+
 Madeleine is an open source web engagement tool. Its SDK records what users do on your website, and its delivery server, which you run yourself, shows popups to users based on that behavior.
 
 ![A user clicks "Add to cart" on the demo site, and a coupon popup appears](docs/images/demo.gif)

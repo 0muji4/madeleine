@@ -65,6 +65,8 @@ npm run build
 
 SDK は npm のパッケージ `@madeleine/web` として作る。Web サイトは、SDK を自身のコードと一緒にビルドし、`import {init, track} from '@madeleine/web'` で使う。`sdk/web` で `npm pack` を実行すると、ビルドしたパッケージのファイル（`madeleine-web-0.0.0.tgz`）ができる。Web サイトのプロジェクトでは、このファイルを `npm install` する。
 
+ログイン中のページでは、Web サイトは、会員のユーザー ID を `init({userId})` に渡す。ページを読み込み直さずにログインやログアウトをする Web サイトは、そのときに `setUserId` を呼ぶ。配信サーバーは、渡されたユーザー ID を確かめずに使うので、ユーザー ID には、メールアドレスや連番ではなく、推測しにくい会員ごとの ID を使う。
+
 `sdk/web/demo` の Vite のデモは、`/madeleine/` で始まるパスへのリクエストを手元の配信サーバーに転送し、SDK から配信サーバーまでを通して動かす。配信サーバーは `WEBSITE_ORIGIN=http://localhost:5173` で起動しておく。デモのページ（`http://localhost:5173/items/123` など）を開いてボタンを押すと、イベントが記録される。記録したイベントは、参照のページで確かめられる。
 
 ```sh

@@ -182,6 +182,28 @@ describe('init', () => {
     ]);
   });
 
+  it('sends the user ID at the time each event occurs', async () => {
+    const sdk = await loadSDK();
+    sdk.init({userId: '3f8c2a91-6d4e-4b7a-9e15-0c2d8f6a1b74'});
+    // ページビューの送信から、送信の間隔の 0.5 秒をあける。
+    await vi.advanceTimersByTimeAsync(500);
+
+    sdk.track('add_to_cart', {item_id: '123'});
+    sdk.setUserId();
+    sdk.track('view_item', {item_id: '123'});
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const userIds = fetch.mock.calls.map(([, init]) =>
+      fromBinary(CollectRequestSchema, init?.body as Uint8Array).events.map(
+        event => `${event.name} ${event.userId}`,
+      ),
+    );
+    expect(userIds).toEqual([
+      ['page_view 3f8c2a91-6d4e-4b7a-9e15-0c2d8f6a1b74'],
+      ['add_to_cart 3f8c2a91-6d4e-4b7a-9e15-0c2d8f6a1b74', 'view_item '],
+    ]);
+  });
+
   it('does not send a custom event whose name starts with popup_', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const sdk = await loadSDK();

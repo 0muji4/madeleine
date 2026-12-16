@@ -1,173 +1,173 @@
-# DD: セッション内の配信条件
+# DD: In-session delivery conditions
 
-## 背景
+## Background
 
-PRD: セッション内の配信条件は、配信サーバーが、ポップアップの配信条件として行動の条件の登録を受け付けることを求める（R1）。行動の条件は、このセッションで起きたイベントの回数の条件である。配信サーバーは、複数の行動の条件を「すべてに一致」か「いずれかに一致」で組み合わせた登録を受け付ける（R2）。Webサイトは、ユーザーが行動の条件を満たした時点で、表示中のページにポップアップを表示し（R3）、満たしてから1秒以内に表示する（N1）。セッションは、サイトを使い始めてから、30分間操作がなくなるまでの一連の操作である。
+PRD: In-session delivery conditions requires the delivery server to accept the registration of behavior conditions as delivery conditions of a popup (R1). A behavior condition is a condition on the number of events that occurred in this session. The delivery server accepts the registration of multiple behavior conditions combined with "match all" or "match any" (R2). The website shows the popup on the displayed page at the moment the user meets the behavior conditions (R3), and shows it within 1 second after the user meets them (N1). A session is a series of actions from when the user starts using the site until 30 minutes pass without any action.
 
-現状の構成では、N1を満たせない。SDKは、イベントを最大1秒の間まとめてから送り、配信サーバーは、表示するポップアップをそのリクエストのレスポンスで返す。そのため、条件を満たしたイベントが発生してから、まとめて送るための待ち時間だけで1秒を使い切り、さらに配信サーバーとの往復の時間がかかる。また、配信サーバーはセッションの区切りを記録していないので、このセッションで起きたイベントの回数を、今のままでは数えられない。
+The current architecture cannot meet N1. The SDK batches events for up to 1 second before sending them, and the delivery server returns the popup to show in the response to that request. Therefore, after the event that meets the conditions occurs, the wait for batching alone uses up the whole 1 second, and the round trip to the delivery server takes additional time. In addition, the delivery server does not record session boundaries, so as things stand, the delivery server cannot count the events that occurred in this session.
 
-この DD が答える問いは、行動の条件を満たしたことを、誰が、どの時点で、どの範囲のイベントから知れば、満たしてから1秒以内にそのページでポップアップを表示できるかである。
+The question this DD answers is: who must learn that the user met the behavior conditions, at what point, and from which range of events, so that the website can show the popup on that page within 1 second after the user meets the conditions.
 
-## 概要
+## Overview
 
-SDKと配信サーバーは、次の順に、行動の条件を持つポップアップを表示する（図1）。
+The SDK and the delivery server show a popup with behavior conditions in the following order (Figure 1).
 
-1. SDKは、ページビューと、行動の条件に使われているイベント名のイベントを、まとめて送るのを待たずに、すぐに送る（Q2）。ほかのイベントは、これまでどおり最大1秒の間まとめて送る。行動の条件に使われているイベント名は、配信サーバーがレスポンスでSDKに渡す。SDKは、1つのタブから送るリクエストの間隔を0.5秒以上空ける。
-2. 配信サーバーは、リクエストのイベントを記録した後、そのビジターの今のセッションを、記録したイベントの発生日時から求める（Q3）。直前のイベントから30分以上空いたイベントが、今のセッションの始まりである。
-3. 配信サーバーは、リクエストのページビューと、行動の条件に使われているイベントのそれぞれを契機として、今のセッションの始まりから、契機となったイベントまでに起きたイベントの回数を数え、行動の条件を判定する（Q1）。イベント名の条件では、配信サーバーは、条件に当てはまるイベントを新しい順に読み出し、条件の回数に達した時点で読み出しを打ち切る。ページビューの条件では、配信サーバーは、新しい順に最大1万件のページビューを読み出して数える（Q4）。配信サーバーは、表示するページ、配信期間、行動の条件のすべてに当てはまり、そのビジターが表示済みでないポップアップのうち、登録日時が最も新しいものを1つ選ぶ。配信サーバーは、選んだポップアップに、判定の契機になったイベントのIDを付けて、レスポンスで返す。
-4. SDKは、行動の条件を持つポップアップを、届いた時点で表示する。判定の契機になったイベントが起きたページから、ユーザーが別のページに移動していれば、SDKはそのポップアップを表示せずに破棄する。行動の条件を持たないポップアップは、これまでどおり、ページビューの発生から5秒後に表示する。
+1. The SDK sends page views and events whose event name is used in behavior conditions immediately, without waiting to batch them (Q2). The SDK batches other events for up to 1 second, as before. The delivery server passes the event names used in behavior conditions to the SDK in the response. The SDK leaves an interval of at least 0.5 seconds between the requests it sends from one tab.
+2. After the delivery server records the events in the request, it determines the visitor's current session from the occurrence times of the recorded events (Q3). An event that comes 30 minutes or more after the previous event is the start of the current session.
+3. For each page view in the request and each event used in behavior conditions, the delivery server uses that event as the trigger, counts the events that occurred from the start of the current session up to the triggering event, and evaluates the behavior conditions (Q1). For event name conditions, the delivery server reads the matching events from newest to oldest and stops reading when the count reaches the count in the condition. For page view conditions, the delivery server reads up to 10,000 page views from newest to oldest and counts them (Q4). Among the popups that match the target page, the delivery period, and the behavior conditions and that the visitor has not already been shown, the delivery server selects the one with the most recent registration time. The delivery server attaches the ID of the event that triggered the evaluation to the selected popup and returns it in the response.
+4. The SDK shows a popup with behavior conditions as soon as it arrives. If the user has moved from the page where the triggering event occurred to another page, the SDK discards the popup without showing it. The SDK shows a popup without behavior conditions 5 seconds after the page view occurs, as before.
 
-![図1 行動の条件を持つポップアップを表示する構成](images/dd-in-session-1.svg)
+![Figure 1 Architecture for showing popups with behavior conditions](images/dd-in-session-1.svg)
 
-図1 行動の条件を持つポップアップを表示する構成。上段はWebサイトのページの中でSDKが行う処理、下段は配信サーバーの処理を示す。色付きの枠は、この DD の論点で決める処理である。括弧内は、その処理を決める論点である。
+Figure 1: Architecture for showing popups with behavior conditions. The top row shows the processing that the SDK performs in the website page, and the bottom row shows the processing of the delivery server. The colored boxes are the processing that the design questions in this DD decide. The text in parentheses names the design question that decides that processing.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の4つである。
+In this architecture, the following four points involve trade-offs between options and require a decision.
 
-- 行動の条件を判定する場所（Q1、R3、N1）：判定を配信サーバーの1か所に置き、別のタブで起きたイベントも数える代わりに、表示には配信サーバーとの往復を待つ。
-- 判定に使うイベントを送る時点（Q2、N1）：まとめずに送るイベントを判定に使うものに絞る代わりに、配信サーバーは、条件に使われているイベント名をSDKに渡す。また、SDKは、1つのタブのリクエストを1分間に120件までに抑える代わりに、続けて起きた条件のイベントを最大0.5秒遅れて送る。
-- セッションの区切り（Q3、R1）：セッションのための状態を新しく持たない代わりに、配信サーバーは、判定のたびに、そのビジターのイベントを30分ずつさかのぼって検索する。
-- 回数の数え方（Q4、N1）：判定の処理時間を、セッションのイベント数によらず一定以下に抑える代わりに、インデックスが1つ増え、イベントの記録にかかる時間が少し増える。
+- Where to evaluate behavior conditions (Q1, R3, N1): The evaluation lives in one place, the delivery server, and counts events that occurred in other tabs too; in exchange, the display waits for the round trip to the delivery server.
+- When to send the events used for evaluation (Q2, N1): The SDK limits the events it sends without batching to those used for evaluation; in exchange, the delivery server passes the event names used in conditions to the SDK. In addition, the SDK keeps the requests from one tab to 120 or fewer per minute; in exchange, it sends condition events that occur in quick succession up to 0.5 seconds late.
+- Session boundaries (Q3, R1): The delivery server keeps no new state for sessions; in exchange, at each evaluation it searches the visitor's events backward 30 minutes at a time.
+- How to count (Q4, N1): The processing time of an evaluation stays below a fixed limit regardless of the number of events in the session; in exchange, there is one more index, and the time to record events increases slightly.
 
-## Q1 行動の条件を判定する場所
+## Q1 Where to evaluate behavior conditions
 
-R3は、ユーザーが行動の条件を満たした時点での表示を求め、N1は、その遅れを1秒以内とする。行動の条件は、このセッションで起きたイベントの回数で決まる。セッションはビジターごとの一連の操作なので、同じブラウザの別のタブで起きたイベントも、回数に入る。
+R3 requires the website to show the popup at the moment the user meets the behavior conditions, and N1 limits the delay to 1 second. The number of events that occurred in this session determines whether a behavior condition is met. A session is a series of actions per visitor, so events that occurred in other tabs of the same browser also count.
 
-### 採用案：配信サーバーが判定する
+### Chosen design: The delivery server evaluates
 
-配信サーバーは、そのビジターのすべてのタブのイベントを記録している。そのため、配信サーバーは、別のタブで起きたイベントも含めて、このセッションのイベントの回数を数えられる。配信サーバーは、表示済みの判定と同じ処理の中で、行動の条件を判定する。判定の処理が配信サーバーの1か所にあるので、アプリのSDKも同じ判定を使える。
+The delivery server records the events of all of the visitor's tabs. Therefore, the delivery server can count the events in this session, including events that occurred in other tabs. The delivery server evaluates the behavior conditions in the same processing as the already-shown check. Because the evaluation lives in one place, the delivery server, the SDK for apps can also use the same evaluation.
 
-この方法では、SDKは、イベントを送り、配信サーバーが判定してレスポンスを返すまでの往復を待ってから表示する。Q2により、判定に使うイベントはまとめて送るのを待たないので、往復と判定には1秒のほぼすべてを使える。
+With this method, the SDK sends the events and waits for the round trip, in which the delivery server evaluates and returns the response, before showing the popup. Because of Q2, events used for evaluation do not wait to be batched, so the round trip and the evaluation can use almost all of the 1 second.
 
-### 棄却案：SDKが判定する
+### Rejected alternative: The SDK evaluates
 
-Firebase In-App Messaging では、アプリに組み込んだSDKが、トリガーに指定したイベントを契機にメッセージを表示する（[Firebase](https://firebase.google.com/docs/in-app-messaging/modify-message-behavior)）。このプロダクトでも、配信サーバーが、ページを開いたときに、候補のポップアップと行動の条件、このセッションのイベントの回数をSDKに渡す方法が考えられる。その後は、SDKがページの中で起きたイベントを数え、条件を満たした時点で、通信を待たずに表示する。この方法は、往復を待たないので、N1を最も確実に満たす。
+In Firebase In-App Messaging, the SDK built into the app shows a message triggered by an event specified as the trigger ([Firebase](https://firebase.google.com/docs/in-app-messaging/modify-message-behavior)). In this product as well, one possible method is for the delivery server to pass the candidate popups, the behavior conditions, and the number of events in this session to the SDK when a page opens. After that, the SDK counts the events that occur in the page and shows the popup without waiting for communication at the moment the conditions are met. This method does not wait for a round trip, so it meets N1 most reliably.
 
-しかし、SDKは、別のタブで起きたイベントを、次にページを開いて配信サーバーから回数を受け取るまで知らない。たとえば、「/items/ で始まるページのページビューが3回以上」と「add\_to\_cart が1回未満」の両方を満たすユーザーにクーポンを表示するポップアップがあるとする。このポップアップについて、ユーザーがタブAで商品ページを3回見た後、タブBで商品をカートに入れた場合を考える。タブAのSDKは、add\_to\_cart を0回と数えたままなので、タブAで次のイベントが起きると、「add\_to\_cart が1回未満」を満たしたとみなし、カートに入れたユーザーにクーポンを表示する。これは、まだカートに入れていないユーザーに表示するという担当者の意図に反する。さらに、判定の処理を、WebとアプリのSDKにそれぞれ実装し、同じ結果を返すように維持する必要がある。
+However, the SDK does not know about events that occurred in other tabs until the next page opens and it receives the counts from the delivery server. For example, suppose a popup shows a coupon to users who meet both "at least 3 page views of pages whose path starts with /items/" and "add\_to\_cart fewer than 1 time". For this popup, consider a user who views product pages 3 times in tab A and then adds a product to the cart in tab B. The SDK in tab A still counts add\_to\_cart as 0, so when the next event occurs in tab A, it treats "add\_to\_cart fewer than 1 time" as met and shows the coupon to a user who has added a product to the cart. This goes against the marketer's intent to show the coupon to users who have not yet added a product to the cart. Furthermore, the evaluation must be implemented separately in the SDKs for the web and for apps and maintained so that they return the same results.
 
-## Q2 判定に使うイベントを送る時点
+## Q2 When to send the events used for evaluation
 
-Q1により配信サーバーが判定するので、条件を満たしたイベントは、発生から1秒以内に配信サーバーに届き、そのレスポンスがSDKに戻る必要がある（N1）。SDKは、現状、イベントを最大1秒の間まとめて送る。まとめて送るための待ち時間だけで1秒を使い切るので、判定に使うイベントは、まとめて送るのを待たずに送る必要がある。判定に使うイベントは、ページビューと、担当者が行動の条件に指定したイベント名のイベントである。
+Because the delivery server evaluates according to Q1, the event that meets the conditions must reach the delivery server, and the response must return to the SDK, within 1 second after the event occurs (N1). The SDK currently batches events for up to 1 second before sending them. The wait for batching alone uses up the whole 1 second, so the SDK must send the events used for evaluation without waiting to batch them. The events used for evaluation are page views and events whose event name the marketer specified in a behavior condition.
 
-### 採用案：ページビューと、条件に使われているイベントだけを、まとめずに送る
+### Chosen design: Send only page views and events used in conditions without batching
 
-SDKは、ページビューと、行動の条件に使われているイベント名のイベントを、そのイベントが発生したタスクの終了時に送る。同じタスクで発生したほかのイベントも、同じリクエストに入れる。そのため、ページを開いた直後に page\_view とカスタムイベントが同じタスクで発生した場合は、これまでどおり1回のリクエストで送られる。ほかのイベントは、これまでどおり最大1秒の間まとめて送る。
+The SDK sends page views and events whose event name is used in behavior conditions at the end of the task in which the event occurred. The SDK also puts other events that occurred in the same task into the same request. Therefore, if page\_view and a custom event occur in the same task right after a page opens, the SDK sends them in one request, as before. The SDK batches other events for up to 1 second, as before.
 
-配信サーバーは、レスポンスに、配信期間中でそのビジターに表示済みでないポップアップの、行動の条件に使われているイベント名を載せる。表示済みのポップアップは同じビジターに再び表示しないので、その条件のイベントは、まとめずに送る必要がない。SDKは、このイベント名をlocalStorageに保存し、同じブラウザの別のタブでも使う。ページビューをいつもまとめずに送るのは、初めて訪れたユーザーのSDKはまだイベント名を受け取っておらず、最初のページビューで条件を満たすことがあるためである。たとえば「/cart のページビューが1回以上」は、最初のページビューで満たされうる。
+The delivery server includes in the response the event names used in the behavior conditions of popups that are in their delivery period and that the visitor has not already been shown. The delivery server does not show an already-shown popup to the same visitor again, so the SDK does not need to send the events in that popup's conditions without batching. The SDK saves these event names in localStorage and uses them in other tabs of the same browser too. The SDK always sends page views without batching because the SDK of a first-time user has not yet received the event names, and the first page view can meet a condition. For example, the first page view can meet "at least 1 page view of /cart".
 
-この方法で増えるリクエストは、ページを開くたびに多くて1回と、条件に使われているイベントの数の分である。条件に使われていないイベントは、これまでどおりまとめて送られる。
+The requests that this method adds are at most one each time a page opens, plus one for each event used in conditions. Events not used in conditions are batched as before.
 
-条件に使われているイベントが頻繁に起きると、まとめずに送るリクエストの数には上限がなくなる。たとえば、Webサイトがスクロールのたびに送るイベントを、担当者が条件に使うと、1つのタブが1分間に数百件のリクエストを送ることがある。このリクエストは、受付の保護がビジターIDごとに設けた上限を超え、配信サーバーに断られる。断られたリクエストのイベントは再送されて記録されるが、配信サーバーはそのリクエストで判定しないので、ポップアップは表示されない。
+If an event used in conditions occurs frequently, the number of requests sent without batching has no upper limit. For example, if the marketer uses in a condition an event that the website sends on every scroll, one tab can send hundreds of requests per minute. These requests exceed the per-visitor-ID limit set by protecting event intake, and the delivery server rejects them. The SDK resends the events of the rejected requests and the delivery server records them, but the delivery server does not evaluate on that request, so the popup does not appear.
 
-そこで、SDKは、1つのタブから送るリクエストの間隔を0.5秒以上空ける。前の送信から0.5秒以内に条件のイベントが起きたときは、SDKは、前の送信から0.5秒たった時点で送り、その間に起きたイベントも同じリクエストに入れる。そのため、間隔を空けて送るリクエストは、1つのタブで1分間に120件以下に収まる。この間隔のために、続けて起きた条件のイベントの送信は、最大0.5秒遅れる。ただし、タブが非表示になったときは、SDKは、この間隔を待たずに送る。ユーザーがタブを閉じると、待っている間のイベントを送れなくなるからである。
+Therefore, the SDK leaves an interval of at least 0.5 seconds between the requests it sends from one tab. When a condition event occurs within 0.5 seconds after the previous send, the SDK sends it when 0.5 seconds have passed since the previous send, and also puts the events that occurred in the meantime into the same request. Therefore, the requests sent with this interval stay at 120 or fewer per minute for one tab. Because of this interval, the sending of condition events that occur in quick succession is delayed by up to 0.5 seconds. However, when the tab becomes hidden, the SDK sends without waiting for this interval. This is because, if the user closes the tab, the SDK can no longer send the events that are waiting.
 
-### 棄却案：すべてのイベントを、まとめずに送る
+### Rejected alternative: Send all events without batching
 
-SDKが、すべてのイベントを、発生したタスクの終了時に送る方法も考えられる。この方法では、SDKは、どのイベントが条件に使われているかを知る必要がなく、配信サーバーもイベント名を渡す必要がない。
+Another possible method is for the SDK to send all events at the end of the task in which they occurred. With this method, the SDK does not need to know which events are used in conditions, and the delivery server does not need to pass event names.
 
-しかし、行動の条件を使わないWebサイトでも、リクエストの数が、これまで1秒の間にまとめていたイベントの数だけ増える。たとえば、1秒の間に別々のタスクで5件のイベントが発生すれば、リクエストは1回から5回になる。どちらの方法もN1を満たすので、頻繁に起こる送信を増やさない採用案を採る。
+However, even on websites that do not use behavior conditions, the number of requests increases by the number of events that were previously batched within 1 second. For example, if 5 events occur in separate tasks within 1 second, the requests increase from 1 to 5. Both methods meet N1, so this DD adopts the chosen design, which does not increase the frequent sending.
 
-## Q3 セッションの区切り
+## Q3 Session boundaries
 
-R1の行動の条件は、このセッションで起きたイベントの回数である。セッションは、サイトを使い始めてから、30分間操作がなくなるまでの一連の操作である。この DD では、操作を配信サーバーに記録したイベントとし、セッションをビジターIDごとに区切る。配信サーバーは、イベントにセッションの区切りを記録していないので、回数を数えるには、今のセッションがどのイベントから始まったかを決める必要がある。
+The behavior conditions in R1 are the number of events that occurred in this session. A session is a series of actions from when the user starts using the site until 30 minutes pass without any action. In this DD, an action is an event recorded on the delivery server, and sessions are split per visitor ID. The delivery server does not record session boundaries on events, so to count, the delivery server must determine which event the current session started from.
 
-### 採用案：記録したイベントの発生日時から求める
+### Chosen design: Determine it from the occurrence times of recorded events
 
-配信サーバーは、判定のたびに、契機となったイベントの発生日時から、そのビジターのイベントを30分ずつさかのぼって、今のセッションの始まりを求める。具体的には、配信サーバーは、次の検索を繰り返す。
+At each evaluation, the delivery server determines the start of the current session by searching the visitor's events backward 30 minutes at a time from the occurrence time of the triggering event. Specifically, the delivery server repeats the following search.
 
-1. 基準の日時を、契機となったイベントの発生日時とする。
-2. 基準の日時より前の30分以内に発生したイベントのうち、最も古いものを検索する。
-3. イベントが見つかれば、そのイベントの発生日時を新しい基準の日時として、2に戻る。見つからなければ、その時点の基準の日時が、今のセッションの始まりである。
+1. Set the reference time to the occurrence time of the triggering event.
+2. Search for the oldest event that occurred within the 30 minutes before the reference time.
+3. If an event is found, set its occurrence time as the new reference time and return to step 2. If none is found, the reference time at that point is the start of the current session.
 
-2で見つかったイベントと基準の日時の間にあるイベントは、どれも間隔が30分未満なので、1件ずつ確かめる必要はない。配信サーバーは、既存のインデックス (visitor\_id, occurred\_at, received\_at) を使って、2の検索を行える。
+Between the event found in step 2 and the reference time, every interval between events is less than 30 minutes, so the delivery server does not need to check them one by one. The delivery server can perform the search in step 2 with the existing index (visitor\_id, occurred\_at, received\_at).
 
-この方法で検索を繰り返す回数は、セッションのイベント数ではなく、セッションの長さで決まる。たとえば、不具合のあるページが0.5秒ごとにリロードを1日続けると、そのビジターのセッションは17万2,800件のイベントからなる。150万件のイベントを記録した配信サーバーでは、このセッションの始まりを、50回の検索で求められ、その時間は中央値で0.6 msである。
+With this method, the length of the session, not the number of events in it, determines how many times the search repeats. For example, if a faulty page keeps reloading every 0.5 seconds for a day, the visitor's session consists of 172,800 events. On a delivery server that has recorded 1.5 million events, the delivery server can determine the start of this session in 50 searches, which take 0.6 ms at the median.
 
-この方法では、SDKも配信サーバーも、セッションのための状態を新しく持たない。イベントを記録するテーブルにも列を追加しない。判定のクエリは、行動の条件を持つポップアップが候補にあるときだけ行う。
+With this method, neither the SDK nor the delivery server keeps any new state for sessions. The table that records events also gets no new column. The delivery server runs the evaluation query only when the candidates include a popup with behavior conditions.
 
-### 棄却案：セッションIDを発行してイベントに付ける
+### Rejected alternative: Issue a session ID and attach it to events
 
-GA4は、セッションが始まるとセッションID（ga\_session\_id）を発行し、そのセッションの各イベントに付ける（[Google](https://support.google.com/analytics/answer/9191807)）。このプロダクトでも、配信サーバーが、30分の有効期限を持つCookieでセッションIDを発行し、イベントに付けて記録する方法が考えられる。この方法では、回数を数えるクエリは、セッションIDの一致だけで済む。
+GA4 issues a session ID (ga\_session\_id) when a session starts and attaches it to each event in that session ([Google](https://support.google.com/analytics/answer/9191807)). In this product as well, one possible method is for the delivery server to issue a session ID in a cookie with a 30-minute expiration and to record it attached to events. With this method, the counting query only needs to match the session ID.
 
-しかし、配信サーバーは、イベントを受け付けるたびにCookieの有効期限を延ばし、すべてのイベントにセッションIDを書き込む。この負担は、行動の条件を使わないWebサイトでも、すべてのリクエストにかかる。採用案は、セッションの区切りを既存のインデックスで求めるので、その負担は行動の条件の判定にだけかかる。どちらの方法もR1を満たすので、頻繁に行われるイベントの受け付けの負荷を小さく保てる採用案を採る。
+However, the delivery server extends the cookie's expiration each time it accepts events and writes the session ID to every event. This cost applies to every request, even on websites that do not use behavior conditions. The chosen design determines session boundaries with the existing index, so the cost applies only to the evaluation of behavior conditions. Both methods meet R1, so this DD adopts the chosen design, which keeps the load of the frequent event intake small.
 
-## Q4 回数の数え方
+## Q4 How to count
 
-N1は、ユーザーが行動の条件を満たしてから1秒以内の表示を求める。この要件は、イベントの多いビジターにも当てはまる。1つのセッションのイベント数には上限がない。たとえば、不具合のあるページが0.5秒ごとにリロードを続けると、セッションは途切れず、1日で17万2,800件のイベントからなる。このリクエストの頻度は、受付の保護がビジターIDごとに設けた上限を超えないので、配信サーバーはすべて受け付ける。そのため、配信サーバーは、セッションのイベントがどれだけ多くても、一定の時間内に判定を終える必要がある。
+N1 requires the website to show the popup within 1 second after the user meets the behavior conditions. This requirement also applies to visitors with many events. The number of events in one session has no upper limit. For example, if a faulty page keeps reloading every 0.5 seconds, the session never breaks and consists of 172,800 events in a day. The frequency of these requests does not exceed the per-visitor-ID limit set by protecting event intake, so the delivery server accepts all of them. Therefore, the delivery server must finish the evaluation within a fixed time, however many events the session has.
 
-### 採用案：読み出すイベントの件数に上限を設ける
+### Chosen design: Set an upper limit on the number of events read
 
-配信サーバーは、1回の判定で読み出すイベントの件数に、セッションのイベント数によらない上限を設ける。上限の決め方は、イベント名の条件とページビューの条件で異なる。
+The delivery server sets an upper limit, independent of the number of events in the session, on the number of events it reads in one evaluation. The way to set the limit differs between event name conditions and page view conditions.
 
-イベント名の条件の判定に必要なのは、正確な回数ではなく、回数が条件の回数に達するかどうかである。たとえば「add\_to\_cart が1回以上」は、当てはまるイベントが1件見つかった時点で満たされることが決まり、「add\_to\_cart が1回未満」は、1件見つかった時点で満たされないことが決まる。そこで、配信サーバーは、イベント名を含むインデックス (visitor\_id, name, occurred\_at) を新たに作成する。配信サーバーは、このインデックスを使って、セッションの始まりから契機となったイベントまでの範囲で、条件のイベント名を持つイベントを新しい順に読み出し、条件の回数に達した時点で読み出しを打ち切る。そのため、読み出す件数は条件の回数以下に収まり、ほかのイベント名のイベントがどれだけ多くても増えない。上のリロードが1日続いたビジターでも、「add\_to\_cart が1回以上」の判定は、中央値で0.06 msで終わる。
+To evaluate an event name condition, the delivery server needs to know not the exact count but whether the count reaches the count in the condition. For example, "add\_to\_cart at least 1 time" is decided as met as soon as one matching event is found, and "add\_to\_cart fewer than 1 time" is decided as not met as soon as one is found. Therefore, the delivery server creates a new index that includes the event name (visitor\_id, name, occurred\_at). Using this index, the delivery server reads the events with the event name in the condition, from newest to oldest, within the range from the start of the session to the triggering event, and stops reading when the count reaches the count in the condition. Therefore, the number of events read stays at or below the count in the condition and does not grow however many events with other event names exist. Even for the visitor above whose reloads continued for a day, the evaluation of "add\_to\_cart at least 1 time" finishes in 0.06 ms at the median.
 
-配信サーバーは、ページビューの条件を、URLのパスで判定する。配信サーバーは、表示するページの判定と同じく、パーセントエンコーディングを復号したパスで判定する。PostgreSQLには、パーセントエンコーディングを復号する関数がない。そのため、配信サーバーは、ページビューを新しい順に読み出してから、条件のパスに当てはまるものを数える。この方法では、条件のパスでリロードが続いた場合も、条件に当てはまらないパスでリロードが続いた場合も、読み出す件数はセッションのページビューの数だけ増える。そこで、配信サーバーは、1回の判定で読み出すページビューを1万件までとする。上のインデックスにはURLも含めるので、配信サーバーは、テーブルを読まずにページビューのURLを読み出せる。上のリロードが1日続いたビジターでも、1万件の読み出しと判定は、中央値で5 ms、最大で12 msで終わる。人の操作で、1万件のページビューを30分未満の間隔で途切れずに続けることは考えにくい。そのため、この上限で読み出しを打ち切るのは、リロードを続けるページのようなビジターにほぼ限られる。
+The delivery server evaluates page view conditions by URL path. As with the target page check, the delivery server evaluates using the path with percent-encoding decoded. PostgreSQL has no function that decodes percent-encoding. Therefore, the delivery server reads page views from newest to oldest and then counts those that match the path in the condition. With this method, whether reloads continue on the path in the condition or on a path that does not match the condition, the number of page views read grows with the number of page views in the session. Therefore, the delivery server reads at most 10,000 page views in one evaluation. The index above also includes the URL, so the delivery server can read the URLs of page views without reading the table. Even for the visitor above whose reloads continued for a day, reading and evaluating 10,000 page views finishes in 5 ms at the median and 12 ms at the maximum. A person is unlikely to continue 10,000 page views without a break at intervals of less than 30 minutes. Therefore, the visitors for which this limit cuts off the reading are almost entirely limited to visitors such as pages that keep reloading.
 
-この方法では、インデックスが1つ増えるので、配信サーバーは、イベントを記録するたびにこのインデックスも更新する。10万件のイベントを一度に記録して測ると、インデックスの更新によって、記録にかかる時間は1件あたり約5.5 µs増える。ピーク時の記録は毎秒約1,000件なので（PRD: イベントの記録）、増える処理量はCPU 1コアの約0.5%に相当する。
+With this method, there is one more index, so the delivery server also updates this index each time it records an event. When 100,000 events are recorded at once and measured, the index update increases the recording time by about 5.5 µs per event. Recording at peak is about 1,000 events per second (PRD: Recording events), so the added processing is equivalent to about 0.5% of one CPU core.
 
-### 棄却案：セッションのイベントをすべて読んで数える
+### Rejected alternative: Read all events in the session and count them
 
-配信サーバーが、セッションのイベントをすべて読み出し、条件ごとに数える方法も考えられる。この方法では、インデックスを増やす必要がなく、イベントの記録にかかる時間は変わらない。
+Another possible method is for the delivery server to read all events in the session and count them for each condition. With this method, no additional index is needed, and the time to record events does not change.
 
-しかし、判定の処理時間は、セッションのイベント数に比例する。上のリロードが1日続いたビジターでは、セッションのイベントを読み出すだけで約130 msかかり、リロードのたびにこの判定が繰り返される。この処理時間には上限がないので、リロードが続くほど、そのビジターへの表示までの時間はN1の1秒に近づき、PostgreSQLの処理能力の多くがそのビジターの判定に費やされる。そのため、判定の処理時間に上限を設けられる採用案を採る。
+However, the processing time of the evaluation is proportional to the number of events in the session. For the visitor above whose reloads continued for a day, just reading the events in the session takes about 130 ms, and this evaluation repeats on every reload. This processing time has no upper limit, so the longer the reloads continue, the closer the time until the popup appears for that visitor gets to the 1 second of N1, and much of PostgreSQL's processing capacity goes to that visitor's evaluations. Therefore, this DD adopts the chosen design, which can set an upper limit on the processing time of the evaluation.
 
-## 詳細設計
+## Detailed design
 
-### 行動の条件の保存
+### Storing behavior conditions
 
-配信サーバーは、行動の条件を、新しいテーブルに、ポップアップごとの行として保存する。1行は、イベント名、ページビューのときのURLのパスと一致の仕方、回数、「以上」か「未満」かからなる。ポップアップのテーブルには、組み合わせ方（「すべてに一致」か「いずれかに一致」か）の列を加える。行動の条件を持たないポップアップは、このテーブルに行を持たず、表示するページと配信期間だけで判定される。
+The delivery server stores behavior conditions in a new table, as rows for each popup. A row consists of the event name, the URL path and match type for page views, the count, and "at least" or "fewer than". The popup table gets a column for the combination ("match all" or "match any"). A popup without behavior conditions has no rows in this table, and the delivery server evaluates it only by the target page and the delivery period.
 
-回数は1以上とする。「0回以上」はいつも満たされ、「0回未満」は満たされることがないので、どちらも担当者の意図を表せないためである。
+The count is 1 or more. "At least 0 times" is always met and "fewer than 0 times" is never met, so neither can express the marketer's intent.
 
-### 判定
+### Evaluation
 
-配信サーバーは、リクエストのイベントを記録した後、ページビューと、行動の条件に使われているイベント名のイベントのそれぞれを契機に、次の順に表示するポップアップを決める。
+After the delivery server records the events in the request, it uses each page view and each event whose event name is used in behavior conditions as a trigger, and decides the popup to show in the following order.
 
-1. 契機となったイベントのURLのパスと、リクエストを受け付けた日時で、表示するページと配信期間に当てはまり、そのビジターが表示済みでないポップアップを候補とする。ページビューが契機のときは、行動の条件を持たないポップアップも候補に入る。カスタムイベントが契機のときは、行動の条件を持つポップアップだけが候補に入る。行動の条件を持たないポップアップは、そのページのページビューですでに判定しているためである。
-2. 候補に行動の条件を持つポップアップがあれば、今のセッションの始まりを求め（Q3）、候補の条件に使われているイベント名とパスごとに、セッションの始まりから契機となったイベントまでの回数を数える（Q4）。同じリクエストで契機より後に起きたイベントは数えない。R3は、ユーザーが条件を満たした時点での表示を求めるので、その時点より後のイベントで判定を変えないためである。
-3. 回数を、各ポップアップの組み合わせ方に従って判定し、条件を満たす候補のうち、登録日時が最も新しいものを1つ選ぶ。
+1. Using the URL path of the triggering event and the time the request was accepted, the delivery server takes as candidates the popups that match the target page and the delivery period and that the visitor has not already been shown. When a page view is the trigger, popups without behavior conditions are also candidates. When a custom event is the trigger, only popups with behavior conditions are candidates. This is because the delivery server has already evaluated popups without behavior conditions on the page view of that page.
+2. If the candidates include a popup with behavior conditions, the delivery server determines the start of the current session (Q3) and, for each event name and path used in the candidates' conditions, counts the events from the start of the session up to the triggering event (Q4). The delivery server does not count events in the same request that occurred after the trigger. This is because R3 requires the popup to appear at the moment the user meets the conditions, so events after that moment must not change the evaluation.
+3. The delivery server evaluates the counts according to each popup's combination, and among the candidates that meet their conditions, selects the one with the most recent registration time.
 
-この判定では、「未満」だけからなる条件は、セッションの最初のページビューで満たされる。そのポップアップは、そのページビューから待たずに表示される。
+In this evaluation, a condition made only of "fewer than" is met on the first page view of the session. The SDK shows that popup without waiting after that page view.
 
-### レスポンス
+### Response
 
-配信サーバーは、CollectResponse に、行動の条件に使われているイベント名を加える。PopupDecision は、ページビューだけでなくカスタムイベントも契機になるので、契機となったイベントのIDと、表示までの待ち時間を持つ。フィールド番号は変えないので、フィールド名を変えても、シリアライズしたバイナリは変わらない。
+The delivery server adds the event names used in behavior conditions to CollectResponse. Because custom events, not only page views, can now be triggers, PopupDecision holds the ID of the triggering event and the wait time until display. The field numbers do not change, so renaming fields does not change the serialized binary.
 
 ```proto
 message CollectResponse {
-  // ポップアップを表示する契機となったイベントごとに 1 つずつ並ぶ。
+  // One entry for each event that triggers showing a popup.
   repeated PopupDecision decisions = 1;
-  // 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
+  // Event names used in the behavior conditions of popups that are in their delivery period and not yet shown to the visitor.
   repeated string condition_event_names = 2;
 }
 
 message PopupDecision {
-  // ポップアップを決める契機となったイベントの ID。
+  // ID of the event that triggered the popup decision.
   string event_id = 1;
   Popup popup = 2;
-  // 契機となったイベントの発生から表示までの待ち時間（ミリ秒）。行動の条件を持つポップアップは0。
+  // Wait time (milliseconds) from the occurrence of the triggering event to display. 0 for popups with behavior conditions.
   uint32 delay_ms = 3;
 }
 ```
 
-SDKは、契機となったイベントの発生から delay\_ms が経過した時点でポップアップを表示する。その時点より後に届いたときは、届いた時点で表示する。契機となったイベントのページから、ユーザーが別のページに移動していれば、SDKはそのポップアップを表示せずに破棄する。
+The SDK shows the popup when delay\_ms has elapsed since the triggering event occurred. If the popup arrives after that point, the SDK shows it as soon as it arrives. If the user has moved from the page of the triggering event to another page, the SDK discards the popup without showing it.
 
-### 1つのページに1つまで
+### At most one per page
 
-SDKは、ポップアップを表示したページでは、後から届いたポップアップを破棄する。ページビューで5秒後の表示を待っている間に、行動の条件を持つポップアップが届いたときは、SDKは後者をすぐに表示し、5秒後の表示をやめる。迷っている最中のユーザーへの案内を、先に出すためである。
+On a page where the SDK has shown a popup, the SDK discards popups that arrive later. If a popup with behavior conditions arrives while the SDK is waiting to show a popup 5 seconds after a page view, the SDK shows the latter immediately and cancels the display after 5 seconds. This is to show the guidance first to a user who is hesitating.
 
-### 1秒以内の表示
+### Display within 1 second
 
-条件を満たしたイベントの発生から表示までの時間は、タスクの終了までの待ち時間、送信の間隔を空けるための待ち時間、配信サーバーとの往復の時間、記録と判定のクエリの時間からなる。送信の間隔を空けるための待ち時間は、前の送信から0.5秒以内に起きた条件のイベントだけにかかり、最大0.5秒である。このうち、記録と判定のクエリの時間は、記録したイベントが増えるほど長くなりうる。
+The time from the occurrence of the event that meets the conditions to the display consists of the wait until the end of the task, the wait to leave an interval between sends, the round trip to the delivery server, and the time of the recording and evaluation queries. The wait to leave an interval between sends applies only to condition events that occur within 0.5 seconds after the previous send, and is at most 0.5 seconds. Of these, the time of the recording and evaluation queries can grow as the number of recorded events grows.
 
-10万人のビジターが2か月半の間に送った150万件のイベントを記録した配信サーバーで、直近20分に20件のページビューがあるビジターのリクエストを処理する時間は、p95で2.5 ms、最大で4.8 msである。0.5秒ごとのリロードが1日続いたビジターでも、Q3とQ4で述べたとおり、セッションの始まりは中央値で0.6 msで求められる。イベント名の条件の判定は0.06 ms、ページビューの条件の判定は5 msで終わる。
+On a delivery server that has recorded 1.5 million events sent by 100,000 visitors over two and a half months, processing a request from a visitor with 20 page views in the last 20 minutes takes 2.5 ms at p95 and 4.8 ms at the maximum. Even for a visitor whose reloads every 0.5 seconds continued for a day, as described in Q3 and Q4, the delivery server determines the start of the session in 0.6 ms at the median. The evaluation of an event name condition finishes in 0.06 ms, and the evaluation of a page view condition finishes in 5 ms.
 
-ブラウザ、配信サーバー、PostgreSQLを同じマシンで動かし、Chromeでボタンのクリックからポップアップの表示までを測ると、中央値は21 ms、最大は53 msである。この時間には、ブラウザと配信サーバーの間のネットワークの往復時間が含まれない。そのため、往復がおよそ900 ms未満であれば、表示は1秒以内に収まる。送信の間隔を空けるために0.5秒待った条件のイベントでも、往復がおよそ450 ms未満であれば、表示は1秒以内に収まる。
+When the browser, the delivery server, and PostgreSQL run on the same machine and the time from a button click to the display of the popup is measured in Chrome, the median is 21 ms and the maximum is 53 ms. This time does not include the network round-trip time between the browser and the delivery server. Therefore, if the round trip is less than about 900 ms, the display stays within 1 second. Even for a condition event that waited 0.5 seconds to leave an interval between sends, if the round trip is less than about 450 ms, the display stays within 1 second.
 
-### 運用者向けのページ
+### Operator pages
 
-ポップアップの登録と変更のページに、組み合わせ方の選択と、行動の条件の行を加える。このページは、JavaScriptを使わずに配信サーバーが生成するHTMLのフォームなので、行動の条件の行をあらかじめ5行並べ、空の行は登録しない。一覧のページは、行動の条件を「/items/ で始まるページのページビューが3回以上」のような文で示す。
+The pages for registering and changing popups get a selector for the combination and rows for behavior conditions. These pages are HTML forms that the delivery server generates without JavaScript, so the pages show 5 behavior condition rows in advance, and the delivery server does not register empty rows. The list page shows behavior conditions as sentences such as "at least 3 page views of pages whose path starts with /items/".
 
-## 参考文献
+## References
 
-- Firebase「[Modify behavior of Firebase In-App Messaging messages](https://firebase.google.com/docs/in-app-messaging/modify-message-behavior)」、Firebase Documentation
-- Google「[Dimensions and metrics](https://support.google.com/analytics/answer/9191807)」、アナリティクス ヘルプ
+- Firebase, "[Modify behavior of Firebase In-App Messaging messages](https://firebase.google.com/docs/in-app-messaging/modify-message-behavior)", Firebase Documentation
+- Google, "[Dimensions and metrics](https://support.google.com/analytics/answer/9191807)", Analytics Help

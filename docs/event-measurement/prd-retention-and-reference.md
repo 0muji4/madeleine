@@ -1,35 +1,35 @@
-# PRD: イベントの保持と参照
+# PRD: Retaining and viewing events
 
-## 背景
+## Background
 
-担当者は、ユーザーの行動に合った接客を設計するために、実際のユーザーがどのページをどの順に見て何をしたかを確かめる。
+To design engagements that match user behavior, the marketer checks which pages real users viewed, in what order, and what they did.
 
-そのためには、配信サーバーに記録されたイベントについて、参照するユーザーを一覧から選べることと、そのユーザーのイベントが発生した順に並ぶことが必要である。
+For that, the marketer needs to select the user to view from a list of the events recorded on the delivery server, and needs that user's events to appear in order of occurrence.
 
-しかし、配信サーバーに記録されたイベントを、担当者が参照する手段はまだない。以上より、担当者は、実際のユーザーの行動を確かめないまま接客を設計することになる。この課題を解決するために、配信サーバーは、記録したイベントを保持し、指定されたユーザーのイベントを発生した順に示す。
+However, the marketer has no way yet to view the events recorded on the delivery server. Therefore, the marketer designs engagements without checking the behavior of real users. To solve this problem, the delivery server retains the events it records and shows the events of a specified user in order of occurrence.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　配信サーバーは、指定された期間にイベントを発生させたユーザーのビジターIDの一覧を示す。
+#### R1 The delivery server shows a list of the visitor IDs of the users who generated events in a specified period.
 
-R2でユーザー1人のイベントを示すには、そのユーザーのビジターIDが指定される必要がある。この一覧は、指定するビジターIDを選ぶための候補になる。
+To show the events of one user in R2, the delivery server needs that user's visitor ID to be specified. This list provides the candidates from which the marketer chooses the visitor ID to specify.
 
-#### R2　配信サーバーは、指定されたビジターIDのユーザーのイベントを発生した順に示す。
+#### R2 The delivery server shows the events of the user with a specified visitor ID in order of occurrence.
 
-示す各イベントには、発生日時、イベント名、イベントパラメータ、イベントが発生したページのURLを含める。発生日時からは、行動の間隔が分かる。たとえば、ユーザーが商品をカートに入れてから約2分半後にカートのページを開いたことが分かる。URLからは、カスタムイベントが発生したページが分かる。なお、Webサイトが配信サーバーの停止中のイベントを再開後に再送するので、イベントが記録される順は発生した順と異なることがある。配信サーバーが示す順は記録された順ではなく発生した順とする。
+Each event shown includes the occurrence time, the event name, the event parameters, and the URL of the page where the event occurred. The occurrence times show the intervals between actions. For example, they show that the user opened the cart page about two and a half minutes after adding an item to the cart. The URL shows the page where a custom event occurred. Note that the website resends events that occurred while the delivery server was stopped after the delivery server restarts, so the order in which events are recorded can differ from the order in which they occurred. The delivery server shows events in the order in which they occurred, not the order in which they were recorded.
 
-### 非機能要件
+### Non-functional requirements
 
-#### N1　配信サーバーは、記録したイベントを期限を設けずに保持する。
+#### N1 The delivery server retains recorded events with no time limit.
 
-Webサイトとアプリのユーザーを合わせて1日100万人とし、1人が1日に30件のイベントを発生させるとすると、1日に記録するイベントは3,000万件である。1件を300バイトと仮定すると、記録するイベントは1日で約9 GB（3,000万件 × 300バイト）、1年で約3.3 TB（9 GB × 365日）になる。
+Assume 1 million users a day across the website and the app, each generating 30 events a day. Then the delivery server records 30 million events a day. Assuming 300 bytes per event, the recorded events amount to about 9 GB a day (30 million events × 300 bytes) and about 3.3 TB a year (9 GB × 365 days).
 
-#### N2　配信サーバーは、1週間の期間のビジターIDの一覧を10秒以内に示す。
+#### N2 The delivery server shows the list of visitor IDs for a one-week period within 10 seconds.
 
-R1の一覧は、R2で参照するユーザーを選ぶための候補である。ユーザーを選ぶときに指定する期間は、1週間程度を想定する。10秒は、画面の応答を待つ人が注意をその画面に向け続けられる上限の目安である（[Nielsen Norman Group](https://www.nngroup.com/articles/response-times-3-important-limits/)）。
+The list in R1 provides the candidates for choosing the user to view in R2. We expect the period specified when choosing a user to be about one week. 10 seconds is a guideline for the upper limit of how long a person waiting for a screen to respond can keep their attention on that screen ([Nielsen Norman Group](https://www.nngroup.com/articles/response-times-3-important-limits/)).
 
-## 扱わない範囲
+## Out of scope
 
-- いまWebサイトを使っているユーザーのイベントを、リアルタイムに確認すること
+- Checking in real time the events of users who are using the website right now

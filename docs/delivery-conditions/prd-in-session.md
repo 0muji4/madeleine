@@ -1,64 +1,64 @@
-# PRD: セッション内の配信条件
+# PRD: In-session delivery conditions
 
-## 背景
+## Background
 
-ECサイトでは、商品をカートに入れたユーザーの約7割が、購入を完了せずにサイトを離れる（[Salesforce](https://www.salesforce.com/jp/commerce/cart-abandonment/)）。サイトを離れたユーザーには、サイトの中で案内を表示できない。そのため、担当者は、ユーザーがいまのセッションで行った行動から迷いを読み取り、そのセッションのうちにポップアップを表示したい。たとえば、このセッションで商品ページを3回以上見たのにまだ商品をカートに入れていないユーザーに、クーポンを表示する。しかし、このプロダクトの配信条件は、現状、表示するページと配信期間の2つであり、この条件を指定できない。Google タグ マネージャー（GTM）でも、組み込みのトリガーが条件にできるのは表示中のページの中の行動である（[Google](https://support.google.com/tagmanager/answer/7679410?hl=ja)）。ページをまたぐ行動を条件にするには、行動を記録してCookieに残すJavaScriptをカスタムHTMLタグに書く必要がある（[Portent](https://portent.com/blog/analytics/how-to-implement-cookie-exceptions-and-triggers-in-gtm.htm)）。つまり、セッション内の行動でポップアップを出し分けるたびに、エンジニアの作業が要る。以上より、担当者は、迷っているユーザーへの案内を思い付いたときに試すことができない。この課題を解決するために、このセッションで起きたイベントの回数を、配信条件に加える。
+On e-commerce sites, about 70% of users who add a product to their cart leave the site without completing the purchase ([Salesforce](https://www.salesforce.com/jp/commerce/cart-abandonment/)). Once users leave the site, the marketer cannot show them guidance on the site. Therefore, the marketer wants to read hesitation from the behavior that a user performed in the current session and show a popup within that session. For example, the marketer shows a coupon to a user who viewed product pages 3 or more times in this session but has not yet added a product to the cart. However, the delivery conditions of this product are currently two: the target page and the delivery period, and the marketer cannot specify this condition. In Google Tag Manager (GTM) as well, built-in triggers can use only behavior within the displayed page as a condition ([Google](https://support.google.com/tagmanager/answer/7679410?hl=ja)). To use behavior across pages as a condition, someone must write JavaScript in a Custom HTML tag that records the behavior and stores it in a cookie ([Portent](https://portent.com/blog/analytics/how-to-implement-cookie-exceptions-and-triggers-in-gtm.htm)). That is, each time the marketer targets popups by in-session behavior, an engineer must do work. For these reasons, the marketer cannot try guidance for hesitating users when the marketer thinks of it. To solve this problem, the product adds the number of events that occurred in this session to the delivery conditions.
 
-## アプローチ
+## Approach
 
-このプロダクトは、ユーザーごとのイベントを配信サーバーに記録している。そのため、配信条件にこのセッションで起きたイベントの回数を加えれば、担当者はコードを書かずに上の例の条件を設定できる（図1）。
+This product records each user's events on the delivery server. Therefore, if the delivery conditions include the number of events that occurred in this session, the marketer can set the condition in the example above without writing code (Figure 1).
 
-![図1 現状と実現後の比較](images/prd-in-session-1.png)
+![Figure 1 Comparison of the current state and the state after the change](images/prd-in-session-1.png)
 
-図1 現状と実現後の比較。上段は現状、下段は実現後を示す。現状では、配信サーバーは表示するページと配信期間だけでポップアップを表示するかを決め、ユーザーがページを開いたときにSDKがポップアップを表示する。実現後は、担当者が行動の条件も配信サーバーに登録し、ユーザーが条件を満たした直後にSDKがポップアップを表示する。
+Figure 1: Comparison of the current state and the state after the change. The top row shows the current state, and the bottom row shows the state after the change. Currently, the delivery server decides whether to show a popup based only on the target page and the delivery period, and the SDK shows the popup when the user opens a page. After the change, the marketer also registers behavior conditions on the delivery server, and the SDK shows the popup right after the user meets the conditions.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　配信サーバーは、ポップアップの配信条件として、行動の条件の登録を受け付ける。
+#### R1 The delivery server accepts the registration of behavior conditions as delivery conditions of a popup.
 
-行動の条件は、イベント名、回数、「以上」か「未満」かの3つからなる。ページビューは、イベント名の代わりにURLのパスと一致の仕方（完全一致か前方一致か）で指定する。たとえば「add\_to\_cart、1回、未満」は、このセッションで add\_to\_cart が1回未満であるという条件を表す。このセッションで行ったことは「1回以上」で、まだ行っていないことは「1回未満」で表せるので、行っていないことを表す条件を別に設ける必要はない。また、「ちょうどN回」は「N回以上」と「N+1回未満」を「すべてに一致」で組み合わせて表せるので、等号も設ける必要はない。
+A behavior condition consists of three parts: an event name, a count, and "at least" or "fewer than". For page views, the marketer specifies a URL path and a match type (exact match or prefix match) instead of an event name. For example, "add\_to\_cart, 1 time, fewer than" represents the condition that add\_to\_cart occurred fewer than 1 time in this session. "At least 1 time" represents something the user did in this session, and "fewer than 1 time" represents something the user has not done yet, so the product does not need a separate condition for something the user has not done. In addition, the marketer can represent "exactly N times" by combining "at least N times" and "fewer than N+1 times" with "match all", so the product does not need an equality operator either.
 
-#### R2　配信サーバーは、複数の行動の条件を「すべてに一致」か「いずれかに一致」で組み合わせた登録を受け付ける。
+#### R2 The delivery server accepts the registration of multiple behavior conditions combined with "match all" or "match any".
 
-担当者は、1つのポップアップの行動の条件全体に対して、組み合わせ方を1つだけ選ぶ。2つの組み合わせ方を入れ子にした登録は受け付けない。入れ子がなければ、担当者は登録内容を見るだけで、そのポップアップがどのユーザーに表示されるかが分かる。
+The marketer chooses only one combination for all the behavior conditions of one popup. The delivery server does not accept a registration that nests the two combinations. Without nesting, the marketer can tell which users a popup is shown to just by looking at its registered settings.
 
-表1は、背景の例の条件を登録した例である。テンプレートの項目は省く。
+Table 1 shows an example registration of the condition in the example in the background. The table omits the template fields.
 
-| 設定 | 値 |
+| Setting | Value |
 | --- | --- |
-| 表示するページ | パスが /items/ で始まるページ（前方一致） |
-| 配信期間 | 2026-12-20 00:00 〜 2026-12-31 23:59 |
-| 組み合わせ方 | すべてに一致 |
-| 行動の条件1 | パスが /items/ で始まるページのページビューが3回以上 |
-| 行動の条件2 | add\_to\_cart が1回未満 |
+| Target page | Pages whose path starts with /items/ (prefix match) |
+| Delivery period | 2026-12-20 00:00 – 2026-12-31 23:59 |
+| Combination | Match all |
+| Behavior condition 1 | At least 3 page views of pages whose path starts with /items/ |
+| Behavior condition 2 | add\_to\_cart fewer than 1 time |
 
-#### R3　Webサイトは、ユーザーが行動の条件を満たした時点で、表示中のページにポップアップを表示する。
+#### R3 The website shows the popup on the displayed page at the moment the user meets the behavior conditions.
 
-表示には、表示するページと配信期間の条件も満たしている必要がある。同じポップアップを同じユーザーに一度だけ表示し、1つのページで表示するポップアップを1つまでとする決まりも、そのまま当てはまる。迷っているユーザーに案内を出す機会は、迷っている最中である。次にページを開くまで表示を待つと、条件を満たしたページでサイトを離れたユーザーには表示されない。
+To show the popup, the user must also meet the target page and delivery period conditions. The existing rules also apply as they are: the website shows the same popup to the same user only once, and shows at most one popup on one page. The opportunity to guide a hesitating user is while the user is hesitating. If the website waits until the next page opens to show the popup, users who leave the site on the page where they met the conditions never see it.
 
-表2は、表1のポップアップの配信期間中に、2人のユーザーが同じ日にページを開いた例である。
+Table 2 shows an example in which two users open pages on the same day during the delivery period of the popup in Table 1.
 
-| ビジターID | 時刻 | 発生したイベント | ポップアップ |
+| Visitor ID | Time | Event that occurred | Popup |
 | --- | --- | --- | --- |
-| v-7f3a | 10:00 | /items/101 のページビュー | なし（ページビュー1回） |
-| v-7f3a | 10:01 | /items/102 のページビュー | なし（ページビュー2回） |
-| v-7f3a | 10:02 | /items/103 のページビュー | 表示する（ページビュー3回、add\_to\_cart 0回） |
-| v-2c9d | 10:10 | /items/101 のページビュー | なし（ページビュー1回） |
-| v-2c9d | 10:11 | add\_to\_cart | なし（add\_to\_cart 1回） |
-| v-2c9d | 10:12 | /items/102 のページビュー | なし（ページビュー2回） |
-| v-2c9d | 10:13 | /items/103 のページビュー | なし（ページビュー3回、add\_to\_cart 1回） |
+| v-7f3a | 10:00 | Page view of /items/101 | None (1 page view) |
+| v-7f3a | 10:01 | Page view of /items/102 | None (2 page views) |
+| v-7f3a | 10:02 | Page view of /items/103 | Shown (3 page views, add\_to\_cart 0 times) |
+| v-2c9d | 10:10 | Page view of /items/101 | None (1 page view) |
+| v-2c9d | 10:11 | add\_to\_cart | None (add\_to\_cart 1 time) |
+| v-2c9d | 10:12 | Page view of /items/102 | None (2 page views) |
+| v-2c9d | 10:13 | Page view of /items/103 | None (3 page views, add\_to\_cart 1 time) |
 
-### 非機能要件
+### Non-functional requirements
 
-#### N1　Webサイトは、ユーザーが行動の条件を満たしてから1秒以内にポップアップを表示する。
+#### N1 The website shows the popup within 1 second after the user meets the behavior conditions.
 
-1秒は、操作への応答を待つ間もユーザーの思考の流れが途切れない上限の目安である（[Nielsen Norman Group](https://www.nngroup.com/articles/response-times-3-important-limits/)）。表示がこれより遅れると、ユーザーはすでに次の操作に移っており、ポップアップはその操作を遮ることになる。
+1 second is the approximate upper limit at which the user's flow of thought stays uninterrupted while the user waits for a response to an action ([Nielsen Norman Group](https://www.nngroup.com/articles/response-times-3-important-limits/)). If the popup appears later than this, the user has already moved on to the next action, and the popup interrupts that action.
 
-## 扱わない範囲
+## Out of scope
 
-- イベントパラメータの値を使う行動の条件
-- 行動の順序を使う行動の条件
-- 「すべてに一致」と「いずれかに一致」の入れ子
-- 前のセッションの行動を使う行動の条件
+- Behavior conditions that use the values of event parameters
+- Behavior conditions that use the order of actions
+- Nesting of "match all" and "match any"
+- Behavior conditions that use behavior in previous sessions

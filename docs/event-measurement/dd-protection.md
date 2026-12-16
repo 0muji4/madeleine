@@ -1,93 +1,93 @@
-# DD: 受付の保護
+# DD: Protecting event intake
 
-## 背景
+## Background
 
-PRD: 受付の保護は、配信サーバーが、正しいSDKからは届かない値を持つイベントを記録しないこと（R1）と、大量のリクエストが届いても止まらずに受付を続けること（N1）を求める。
+PRD: Protecting event intake requires the delivery server not to record events with values that a genuine SDK never sends (R1), and to keep accepting requests without stopping, even when a large volume of requests arrives (N1).
 
-配信サーバーは、イベントを受けるパスを認証なしで公開しており、SDKが送るリクエストと同じ形のリクエストは誰でも作れる。そのため、配信サーバーは、リクエストの送り元を信頼できない。この DD が答える問いは、配信サーバーが、届いたリクエストの何を検査し、受け付ける量を何の単位でどう制限するかである。
+The delivery server exposes the path that receives events without authentication, and anyone can build a request with the same form as the requests the SDK sends. Therefore, the delivery server cannot trust the sender of a request. The question this DD answers is what the delivery server validates in the requests it receives, and in what unit and how it limits the volume it accepts.
 
-## 概要
+## Overview
 
-配信サーバーは、届いたリクエストを次の順に扱う。
+The delivery server handles a received request in the following order.
 
-1. 配信サーバーは、受付全体で同時に処理しているリクエストが上限に達していれば、503を返す（Q2）。
-2. 配信サーバーは、CookieのビジターIDごとに1分間のリクエストの数を数え、上限を超えたリクエストには429を返す（Q1）。
-3. 配信サーバーは、Originヘッダー、本文の大きさ、ビジターIDの形式、イベントの発生日時を検査し、正しいSDKから届きうる値を持つイベントだけを記録する（R1）。
-4. 断られたリクエストのイベントは、SDKが間隔を広げながら再送する。
+1. If the number of requests being processed concurrently across the whole intake has reached the limit, the delivery server returns 503 (Q2).
+2. The delivery server counts requests per visitor ID in the cookie over 1 minute, and returns 429 for requests over the limit (Q1).
+3. The delivery server validates the Origin header, the body size, the visitor ID format, and the occurrence time of each event, and records only events with values that a genuine SDK can send (R1).
+4. The SDK resends the events of rejected requests at increasing intervals.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の2つである。
+In this design, the following two points involve a trade-off between alternatives and require a decision.
 
-- 受け付ける量の数え方（Q1、N1）：IPアドレスを共有する多数のユーザーのリクエストを受け付け続けられる代わりに、ビジターIDを偽る送信元を止めるのは、受付全体の上限だけになる。
-- 受付全体の上限の決め方（Q2、N1）：組織ごとにサーバーの性能が異なっても上限の値を調整せずに済む代わりに、遅いリクエストが同時処理の枠を占めると、受け付けられる数が減る。
+- How to count the accepted volume (Q1, N1): The delivery server can keep accepting requests from many users who share an IP address. In exchange, only the limit across the whole intake stops a sender that fakes visitor IDs.
+- How to set the limit across the whole intake (Q2, N1): The limit value needs no tuning even though server performance differs from organization to organization. In exchange, when slow requests occupy the concurrency slots, the number of requests the delivery server can accept decreases.
 
-## Q1 受け付ける量の数え方
+## Q1 How to count the accepted volume
 
-N1を満たすには、配信サーバーは、受け付けるリクエストの数に上限を設け、上限を超えたリクエストを処理せずに断る必要がある。断られたリクエストのイベントは、SDKが発生から10分まで再送する。そのため、正しいユーザーのリクエストを10分を超えて断り続けない限り、そのイベントは記録される。どの単位で数えるかによって、誰のリクエストが断られるかが決まる。
+To meet N1, the delivery server needs to set a limit on the number of requests it accepts, and to reject requests over the limit without processing them. The SDK resends the events of rejected requests for up to 10 minutes after they occur. Therefore, as long as the delivery server does not keep rejecting a genuine user's requests for more than 10 minutes, those events are recorded. The unit of counting determines whose requests are rejected.
 
-### 採用案：ビジターIDごとと、受付全体で数える
+### Chosen design: Count per visitor ID and across the whole intake
 
-配信サーバーは、リクエストの数を2段で数える。1段目は、ビジターIDごとの数である。配信サーバーは、CookieにビジターIDがあるリクエストを、1つのビジターIDあたり1分間に300件まで受け付け、超えたリクエストには429を返す。新しいユーザーの最初のリクエストのように、CookieにビジターIDがないリクエストは、2段目だけで数える。SDKは、1つのタブから送るリクエストの間隔を0.5秒以上空け、タブが非表示になったときだけ、この間隔を待たずに送る（DD: セッション内の配信条件）。そのため、1つのタブが送るリクエストは、1分間に、間隔を空けて送る120件と、タブが非表示になった回数の分である。300件は、同じブラウザで2つのタブを開いた場合の240件に、タブが非表示になる回数として1秒に1回の60件を見込んだ値である。この上限によって、誤りのあるページが同じリクエストを繰り返し送っても、配信サーバーはそのブラウザのリクエストだけを断る。
+The delivery server counts requests at two levels. The first level is the count per visitor ID. The delivery server accepts up to 300 requests per minute for each visitor ID from requests that have a visitor ID in the cookie, and returns 429 for requests beyond that. Requests without a visitor ID in the cookie, such as the first request from a new user, are counted only at the second level. The SDK spaces the requests it sends from one tab at least 0.5 seconds apart, and sends without waiting for this interval only when the tab becomes hidden (DD: In-session delivery conditions). Therefore, the requests one tab sends in 1 minute are the 120 sent at intervals plus one for each time the tab became hidden. 300 is the 240 requests for two tabs open in the same browser plus 60 requests that allow for the tab becoming hidden once per second. With this limit, even when a page with a bug repeatedly sends the same request, the delivery server rejects only that browser's requests.
 
-2段目は、受付全体で同時に処理するリクエストの数である（Q2）。ビジターIDは、送信元がCookieに入れて送る値である。そのため、ビジターIDを偽って送る送信元は、1段目の上限を回避できる。この場合も、2段目の上限によって、配信サーバーは受付を続ける。大手の解析サービスも、同じ2段で数えている。たとえば、Amplitudeは、ユーザーまたは端末ごとの上限と、プロジェクトごとの上限を設けている（[Amplitude](https://amplitude.com/docs/apis/analytics/http-api-batching-retries)）。
+The second level is the number of requests processed concurrently across the whole intake (Q2). The visitor ID is a value that the sender puts in the cookie and sends. Therefore, a sender that fakes visitor IDs can bypass the first-level limit. Even in this case, the delivery server keeps accepting requests because of the second-level limit. Major analytics services also count at the same two levels. For example, Amplitude sets a limit per user or device and a limit per project ([Amplitude](https://amplitude.com/docs/apis/analytics/http-api-batching-retries)).
 
-この方法には、偽のビジターIDによるコストがある。配信サーバーは、ビジターIDごとの数を保持するメモリを一定の量に収めるために、1分間に数えるビジターIDを10万個までとし、上限に達した後は、まだ数えていないビジターIDのリクエストを断る。そのため、送信元が形式の正しい偽のビジターIDを大量に作って送ると、その1分間が終わるまで、まだ数えていない正しいユーザーのリクエストも断られる。断られたイベントはSDKが再送するので、この送信が10分以内に止まれば、そのイベントは記録される。
+This method has a cost from fake visitor IDs. To keep the memory that holds the per-visitor-ID counts within a fixed amount, the delivery server counts at most 100,000 visitor IDs per minute. After reaching that limit, it rejects requests with visitor IDs that it has not counted yet. Therefore, if a sender generates and sends a large number of fake visitor IDs in the correct format, requests from genuine users who have not been counted yet are also rejected until that minute ends. The SDK resends the rejected events, so if this sending stops within 10 minutes, those events are recorded.
 
-### 棄却案：IPアドレスごとに数える
+### Rejected alternative: Count per IP address
 
-送信元のIPアドレスごとに数える方法も考えられる。この方法では、ビジターIDを偽る送信元も、1つのIPアドレスから送る限り止められる。しかし、携帯電話の回線では、多数の利用者が1つのIPアドレスを共有することがある（[Cloudflare](https://blog.cloudflare.com/detecting-cgn-to-reduce-collateral-damage/)）。そのため、IPアドレスごとの上限は、1つのIPアドレスを共有する正しいユーザーのリクエストもまとめて断る。断られたリクエストのイベントは、IPアドレスを共有する他の利用者の送信が続く限り、10分を過ぎても記録されない。これはN1に反する。また、配信サーバーの前段にロードバランサーがあると、配信サーバーから見た送信元はロードバランサーになる。送信元のIPアドレスを求めるには、前段がX-Forwarded-Forヘッダーをどう扱うかに合わせて、組織ごとに設定する必要がある。
+Another option is to count per sender IP address. With this method, the delivery server can stop even a sender that fakes visitor IDs, as long as the sender sends from one IP address. However, on mobile phone networks, many subscribers sometimes share one IP address ([Cloudflare](https://blog.cloudflare.com/detecting-cgn-to-reduce-collateral-damage/)). Therefore, a per-IP-address limit also rejects, all together, the requests of genuine users who share one IP address. The events of the rejected requests are not recorded even after 10 minutes, as long as the other subscribers sharing the IP address keep sending. This violates N1. In addition, if there is a load balancer in front of the delivery server, the sender as seen from the delivery server is the load balancer. To determine the sender's IP address, each organization needs to configure the delivery server to match how the front end handles the X-Forwarded-For header.
 
-### 棄却案：署名したビジターIDと、IPアドレスで数える
+### Rejected alternative: Count by signed visitor ID and by IP address
 
-配信サーバーがビジターIDに署名し、署名の正しいビジターIDだけをビジターIDごとに数え、ビジターIDのないリクエストをIPアドレスごとに数える方法も考えられる。この方法では、送信元はビジターIDを偽れない。しかし、送信元は、ビジターIDのないリクエストを送れば、新しいビジターIDを受け取れる。そのため、送信元は、時間をかけて正しいビジターIDを集めれば、1段目の上限を回避できる。さらに、署名の鍵の管理が加わり、ビジターIDのないリクエストには、IPアドレスごとに数える方法と同じ問題が残る。
+Another option is for the delivery server to sign visitor IDs, count per visitor ID only the visitor IDs with a valid signature, and count requests without a visitor ID per IP address. With this method, the sender cannot fake visitor IDs. However, a sender that sends a request without a visitor ID receives a new visitor ID. Therefore, a sender that collects valid visitor IDs over time can bypass the first-level limit. Furthermore, this method adds signing key management, and requests without a visitor ID keep the same problems as counting per IP address.
 
-## Q2 受付全体の上限の決め方
+## Q2 How to set the limit across the whole intake
 
-受付全体の上限は、配信サーバーとPostgreSQLが処理しきれないほどのリクエストが届いたときに、処理中のリクエストにレスポンスを返し続けるための上限である（N1）。配信サーバーは組織が用意するサーバーで動くので、サーバーの性能は組織ごとに異なる。
+The limit across the whole intake lets the delivery server keep returning responses to the requests it is processing when more requests arrive than the delivery server and PostgreSQL can handle (N1). The delivery server runs on servers that the organization provides, so server performance differs from organization to organization.
 
-### 採用案：同時に処理するリクエストの数で制限する
+### Chosen design: Limit the number of requests processed concurrently
 
-配信サーバーは、同時に処理するリクエストを、PostgreSQLへの接続の上限の4倍までとし、超えたリクエストには待たせずに503を返す。PostgreSQLへの接続の上限を超えたリクエストは、接続が空くのを待つ（DD: イベントの記録）。待つリクエストを接続1本あたり3件までに抑えることで、配信サーバーは、大量のリクエストが届いても、処理中のリクエストにレスポンスを返し続ける。
+The delivery server processes at most 4 times the PostgreSQL connection limit in concurrent requests, and returns 503 without waiting for requests beyond that. Requests beyond the PostgreSQL connection limit wait for a connection to become free (DD: Recording events). By keeping the waiting requests to at most 3 per connection, the delivery server keeps returning responses to the requests it is processing, even when a large volume of requests arrives.
 
-この上限のもとでは、1秒あたりに受け付ける数は、サーバーの速さに合わせて変わる。サーバーが速ければ、1件の処理が早く終わって枠が早く空くので、多くのリクエストを受け付ける。遅ければ、少なく受け付ける。そのため、組織ごとにサーバーの性能が異なっても、上限の値を同じまま使える。
+Under this limit, the number of requests accepted per second changes with the speed of the server. If the server is fast, each request finishes sooner and frees its slot sooner, so the delivery server accepts many requests. If the server is slow, it accepts fewer. Therefore, the same limit value works even though server performance differs from organization to organization.
 
-この方法では、本文をゆっくり送るリクエストが枠を占めると、受け付けられる数が減る。配信サーバーは、リクエストの読み書きに時間の上限を設けて、こうしたリクエストが枠を占め続けることを防ぐ（詳細設計の「読み書きの時間の上限」）。
+With this method, when requests that send their body slowly occupy the slots, the number of requests the delivery server can accept decreases. The delivery server sets time limits on reading and writing requests to prevent such requests from occupying the slots indefinitely ("Time limits on reading and writing" in Detailed design).
 
-### 棄却案：1秒あたりのリクエストの数で制限する
+### Rejected alternative: Limit the number of requests per second
 
-受付全体で1秒あたりに受け付けるリクエストの数に上限を設ける方法も考えられる。nginxのlimit\_reqは、この方法でリクエストを制限する（[nginx](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)）。この方法では、1秒あたりに受け付ける数が、上限の値からそのまま分かる。
+Another option is to set a limit on the number of requests accepted per second across the whole intake. nginx's limit\_req limits requests with this method ([nginx](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)). With this method, the number of requests accepted per second is evident directly from the limit value.
 
-しかし、上限の値は、サーバーが1秒あたりに処理できる数より小さく決める必要があり、そのためには組織ごとにサーバーの処理能力を測る必要がある。値が大きすぎると、PostgreSQLの書き込みが追いつかないときに処理中のリクエストが積み上がり、配信サーバーがレスポンスを返せなくなる。これはN1に反する。値が小さすぎると、サーバーに余力があっても正しいユーザーのリクエストを断る。そのため、同時に処理するリクエストの数で制限する方法を採る。
+However, the limit value must be set lower than the number of requests the server can process per second, and for that, each organization needs to measure its server's processing capacity. If the value is too high, requests in process pile up when PostgreSQL writes cannot keep up, and the delivery server can no longer return responses. This violates N1. If the value is too low, the delivery server rejects genuine users' requests even when the server has spare capacity. Therefore, we choose to limit the number of requests processed concurrently.
 
-## 詳細設計
+## Detailed design
 
-### Originヘッダーの検査
+### Validating the Origin header
 
-配信サーバーは、Originヘッダーの値がWebサイトのオリジンと一致するリクエストだけを受け付ける。ブラウザは、同一オリジンのPOSTのリクエストにも、Originヘッダーを付ける（[MDN](https://developer.mozilla.org/ja/docs/Web/HTTP/Reference/Headers/Origin)）。この検査によって、他のサイトのページがユーザーのブラウザからイベントを送らせても、配信サーバーはそのリクエストを拒否する。ただし、ブラウザ以外のプログラムは、Originヘッダーの値を偽れる。そのため、配信サーバーは、イベントの値も検査する。
+The delivery server accepts only requests whose Origin header value matches the origin of the website. Browsers add the Origin header even to same-origin POST requests ([MDN](https://developer.mozilla.org/ja/docs/Web/HTTP/Reference/Headers/Origin)). With this check, even if a page on another site makes the user's browser send events, the delivery server rejects that request. However, programs other than browsers can fake the Origin header value. Therefore, the delivery server also validates the event values.
 
-### 本文の大きさの上限
+### Body size limit
 
-配信サーバーは、本文が64KiBを超えるリクエストを、本文を読み終える前に断る。SDKが送る本文は、keepaliveの上限により64KiB以下である（DD: イベントの収集）。この上限によって、大きな本文を送り続ける送信元が、配信サーバーのメモリを使い切ることを防ぐ（N1）。
+The delivery server rejects a request whose body exceeds 64 KiB before it finishes reading the body. The body the SDK sends is 64 KiB or less because of the keepalive limit (DD: Collecting events). This limit prevents a sender that keeps sending large bodies from using up the delivery server's memory (N1).
 
-### 発生日時の検査
+### Validating the occurrence time
 
-配信サーバーは、補正後の発生日時が受信日時の1分後より後のイベントを除く。受信日時の11分前より前のイベントを除くことは、DD: イベントの記録で決めた。正しいSDKから届くイベントの補正後の発生日時は、受信日時までに収まる。1分は、時計の補正の誤差に対する余裕である。未来の日時に偽ったイベントを記録すると、ユーザーのイベントを発生した順に並べたときに、そのイベントが常に最後に現れる。
+The delivery server excludes events whose corrected occurrence time is later than 1 minute after the reception time. DD: Recording events decided to exclude events earlier than 11 minutes before the reception time. The corrected occurrence time of an event from a genuine SDK falls at or before the reception time. The 1 minute is a margin for the error in clock correction. If the delivery server records an event faked with a future time, that event always appears last when the user's events are arranged in order of occurrence.
 
-配信サーバーは、範囲を外れたイベントだけを除き、同じリクエストの他のイベントは記録して成功を返す。リクエスト全体を失敗とすると、ブラウザは同じリクエストに含まれる正しいイベントも削除するためである。
+The delivery server excludes only the events out of range, records the other events in the same request, and returns success. If the delivery server failed the whole request, the browser would also delete the genuine events in the same request.
 
-### ビジターIDの形式の検査
+### Validating the visitor ID format
 
-配信サーバーは、CookieのビジターIDが、配信サーバーの発行する形式（英大文字と2から7の数字からなる26文字）でなければ、新しいビジターIDを発行する。この検査によって、送信元がCookieに任意の文字列を入れて送っても、その文字列の代わりに、配信サーバーが発行したビジターIDが記録される。
+If the visitor ID in the cookie is not in the format the delivery server issues (26 characters consisting of uppercase letters and the digits 2 to 7), the delivery server issues a new visitor ID. With this check, even if the sender puts an arbitrary string in the cookie and sends it, the delivery server records the visitor ID it issued instead of that string.
 
-### 読み書きの時間の上限
+### Time limits on reading and writing
 
-配信サーバーは、リクエストの読み込みとレスポンスの書き込みに時間の上限を設ける。本文をゆっくり送り続けるリクエストが、一定の時間で接続と同時処理の枠を手放させるためである。
+The delivery server sets time limits on reading requests and writing responses. This makes a request that keeps sending its body slowly give up its connection and its concurrency slot after a fixed time.
 
-また、配信サーバーは、使い終わった接続を閉じるまでの時間（アイドルタイムアウト）を、前段のロードバランサーのアイドルタイムアウトより長くする。AWSのALBのアイドルタイムアウトは、既定で60秒である（[AWS](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)）。配信サーバーの方が先に接続を閉じると、ALBがその接続にリクエストを送り、クライアントに502を返すことがある（[AWS](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)）。前段の構成は組織ごとに異なるので、配信サーバーは、この値を設定で受け取る。
+In addition, the delivery server sets the time until it closes an idle connection (the idle timeout) longer than the idle timeout of the load balancer in front of it. The idle timeout of an AWS ALB is 60 seconds by default ([AWS](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)). If the delivery server closes a connection first, the ALB may send a request on that connection and return 502 to the client ([AWS](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)). The setup in front of the delivery server differs from organization to organization, so the delivery server takes this value from its configuration.
 
-## 参考文献
+## References
 
-- MDN「[Origin ヘッダー](https://developer.mozilla.org/ja/docs/Web/HTTP/Reference/Headers/Origin)」
-- Amplitude「[Batch and retry HTTP V2 API requests](https://amplitude.com/docs/apis/analytics/http-api-batching-retries)」
-- Cloudflare「[One IP address, many users: detecting CGNAT to reduce collateral effects](https://blog.cloudflare.com/detecting-cgn-to-reduce-collateral-damage/)」
-- nginx「[Module ngx\_http\_limit\_req\_module](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)」
-- AWS「[Edit attributes for your Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)」、Elastic Load Balancing ユーザーガイド
+- MDN, "[Origin header](https://developer.mozilla.org/ja/docs/Web/HTTP/Reference/Headers/Origin)"
+- Amplitude, "[Batch and retry HTTP V2 API requests](https://amplitude.com/docs/apis/analytics/http-api-batching-retries)"
+- Cloudflare, "[One IP address, many users: detecting CGNAT to reduce collateral effects](https://blog.cloudflare.com/detecting-cgn-to-reduce-collateral-damage/)"
+- nginx, "[Module ngx\_http\_limit\_req\_module](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)"
+- AWS, "[Edit attributes for your Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)", Elastic Load Balancing User Guide

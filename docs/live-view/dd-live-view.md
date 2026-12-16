@@ -1,76 +1,76 @@
-# DD: ライブビュー
+# DD: Live view
 
-## 背景
+## Background
 
-PRD: ライブビューは、配信サーバーが、過去30分間のイベントから、アクティブユーザー数とその1分ごとの推移（R1）、今いるページ別のアクティブユーザー数（R2）、イベント名別のイベント数（R3）をライブビューに示すことを求める。配信サーバーは、イベントの発生から10秒以内にそのイベントをライブビューの数値に反映する（N1）。10秒は、イベントを発生から記録するまでの最大5秒と、ライブビューの数値を更新する間隔の5秒からなる。また、配信サーバーは、担当者がライブビューを開いている間も、毎秒1,000件のイベントが届くピーク時を含めて、イベントを発生から5秒以内に記録する（N2）。毎秒1,000件が30分間続くと、集計するイベントは180万件になる。
+PRD: Live view requires the delivery server to show in live view, from the events of the last 30 minutes, the number of active users and its per-minute trend (R1), the number of active users per page that each user is currently on (R2), and the number of events per event name (R3). The delivery server reflects each event in the live view numbers within 10 seconds of the event's occurrence (N1). The 10 seconds consist of up to 5 seconds from occurrence to recording and the 5-second interval at which the live view numbers are updated. In addition, while the marketer has live view open, the delivery server records each event within 5 seconds of its occurrence, including at peak times when 1,000 events arrive per second (N2). If 1,000 events per second continue for 30 minutes, the events to aggregate amount to 1.8 million.
 
-配信サーバーは、イベントを PostgreSQL に記録する。記録したイベントからライブビューの数値を求めると、PostgreSQL は、ピーク時の毎秒1,000件の記録と並行して、5秒ごとに180万件のイベントを集計することになる。
+The delivery server records events in PostgreSQL. If the delivery server computes the live view numbers from the recorded events, PostgreSQL aggregates 1.8 million events every 5 seconds in parallel with recording 1,000 events per second at peak.
 
-この DD が答える問いは、過去30分間のイベントを、どこで、いつ集計すれば、5秒ごとの数値の更新とピーク時の記録を両立できるかである。
+The question that this DD answers is where and when to aggregate the events of the last 30 minutes so that the delivery server achieves both the 5-second updates of the numbers and the recording at peak.
 
-## 概要
+## Overview
 
-配信サーバーは、次の順にライブビューの数値を求める。
+The delivery server computes the live view numbers in the following order.
 
-1. 配信サーバーは、イベントを記録するたびに、新しく記録したイベントを、自身のメモリに持つ集計に加える（Q1）。
-2. 担当者がライブビューのページを開くと、配信サーバーは、メモリ上の集計から R1 から R3 の数値を求め、HTML として返す。ページは、5秒ごとに自身を再読み込みする。
-3. 配信サーバーは、起動するとき、PostgreSQL から過去30分間のイベントを読み出して集計を作り直してから、イベントの受付を始める。
+1. Each time the delivery server records events, it adds the newly recorded events to an aggregate that it holds in its own memory (Q1).
+2. When the marketer opens the live view page, the delivery server computes the R1 to R3 numbers from the in-memory aggregate and returns them as HTML. The page reloads itself every 5 seconds.
+3. When the delivery server starts, it reads the events of the last 30 minutes from PostgreSQL and rebuilds the aggregate before it starts accepting events.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の1つである。
+In this design, the following one point has trade-offs between the alternatives and requires a decision.
 
-- 過去30分間の集計の方法（Q1、N1、N2）：ライブビューの表示のたびに PostgreSQL を検索する代わりに、配信サーバーは集計をメモリに持ち、起動のたびに作り直す。この方法は、1台の配信サーバーがすべてのイベントを受け付ける構成を前提とする。
+- How to aggregate the last 30 minutes (Q1, N1, N2): Instead of querying PostgreSQL each time live view is displayed, the delivery server holds the aggregate in memory and rebuilds it at each startup. This method assumes a setup in which a single delivery server accepts all events.
 
-## Q1 過去30分間の集計の方法
+## Q1 How to aggregate the last 30 minutes
 
-N1 と N2 により、配信サーバーは、担当者がライブビューを開いている間、最大180万件のイベントを集計した結果を5秒ごとに用意しながら、イベントを発生から5秒以内に記録する必要がある。
+By N1 and N2, while the marketer has live view open, the delivery server needs to prepare the result of aggregating up to 1.8 million events every 5 seconds while it records each event within 5 seconds of its occurrence.
 
-### 採用案：記録のたびに、メモリ上の集計に加える
+### Chosen design: Add events to an in-memory aggregate each time they are recorded
 
-配信サーバーは、イベントを記録するたびに、新しく記録したイベントをメモリ上の集計に加える。集計は次の2つを持つ。
+Each time the delivery server records events, it adds the newly recorded events to the in-memory aggregate. The aggregate holds the following two things.
 
-1. ビジターごとに、最後のイベントの発生日時、過去30分のうちイベントが発生した分、最後のページビューのページとその発生日時
-2. イベント名ごとに、過去30分の1分ごとのイベント数
+1. For each visitor: the occurrence time of the last event, the minutes in the last 30 minutes in which events occurred, and the page of the last page view and its occurrence time
+2. For each event name: the number of events per minute over the last 30 minutes
 
-ライブビューの数値は、この集計から次のように求まる。R1 の過去30分間のアクティブユーザー数は、集計が持つビジターの数であり、1分ごとのアクティブユーザー数は、その分にイベントが発生したビジターの数である。R2 の人数は、ビジターを最後のページビューのページで分けた数であり、R3 のイベント数は、イベント名ごとに30分の数を足した数である。R1 の人数を集計が持つビジターの数とするために、配信サーバーは、1分ごとに、過去30分間にイベントが発生していないビジターを集計から除く。そのため、集計の大きさは、アクティブユーザー数に比例する。
+The delivery server derives the live view numbers from this aggregate as follows. For R1, the number of active users in the last 30 minutes is the number of visitors in the aggregate, and the per-minute number of active users is the number of visitors for whom an event occurred in that minute. The R2 numbers are the numbers of visitors grouped by the page of their last page view, and the R3 numbers are the sums of the 30 per-minute counts for each event name. So that the R1 number equals the number of visitors in the aggregate, the delivery server removes from the aggregate, every minute, the visitors for whom no event occurred in the last 30 minutes. Therefore, the size of the aggregate is proportional to the number of active users.
 
-毎秒1,000件が30分間続く180万件のイベントを、1人あたり18件ずつ10万人のビジターが起こした場合を測ると、集計に1件のイベントを加える処理は0.6マイクロ秒で終わる。毎秒1,000件を加えても、この処理が使う時間は、CPU コア1つの時間の0.1%に満たない。集計から R1 から R3 の数値を求める処理は中央値で53 ms で終わり、集計が使うメモリはビジターIDを含めて約60 MB である。
+We measured a case in which 100,000 visitors each triggered 18 events, making up the 1.8 million events of 1,000 events per second over 30 minutes. In this case, adding one event to the aggregate takes 0.6 microseconds. Even when the delivery server adds 1,000 events per second, this processing uses less than 0.1% of the time of one CPU core. Computing the R1 to R3 numbers from the aggregate takes 53 ms at the median, and the aggregate uses about 60 MB of memory, including the visitor IDs.
 
-この方法では、集計は配信サーバーのプロセスのメモリにだけある。そのため、配信サーバーは、起動のたびに、記録したイベントから集計を作り直す（詳細設計）。また、この方法は、配信サーバーが1台であることに依存する。配信サーバーを複数台で動かすと、各台は、自身が受け付けたイベントだけを集計する。配信サーバーは、組織が用意する1台のサーバーで動き、すべてのイベントを受け付けるので、この前提は成り立つ。
+With this method, the aggregate exists only in the memory of the delivery server process. Therefore, the delivery server rebuilds the aggregate from the recorded events at each startup (Detailed design). In addition, this method depends on there being a single delivery server. If the delivery server runs on multiple machines, each machine aggregates only the events that it accepted itself. The delivery server runs on a single server that the organization provides and accepts all events, so this assumption holds.
 
-### 棄却案：表示のたびに、記録したイベントを検索して集計する
+### Rejected alternative: Query and aggregate the recorded events each time live view is displayed
 
-配信サーバーが、ライブビューを表示するたびに、PostgreSQL で過去30分間のイベントを検索して集計する方法も考えられる。Umami は、イベントを PostgreSQL などのデータベースに記録し、リアルタイムの画面が数秒ごとに呼ぶ API で、記録したイベントから数値を返す。この方法では、配信サーバーは、集計のための状態を持たないので、起動時の作り直しが要らず、複数台でも同じ数値を示せる。
+Another possible method is for the delivery server to query and aggregate the events of the last 30 minutes in PostgreSQL each time it displays live view. Umami records events in a database such as PostgreSQL, and its realtime screen calls an API every few seconds that returns numbers from the recorded events. With this method, the delivery server holds no state for the aggregation, so it needs no rebuild at startup and can show the same numbers even on multiple machines.
 
-しかし、過去30分間に180万件のイベントを持つテーブルで、検索に最も有利な条件として発生日時の B-tree インデックスを作って測っても、PostgreSQL は、R1 から R3 の数値を求める検索に、1回の表示あたり合わせて4.4秒かかる。ライブビューは5秒ごとに表示されるので、PostgreSQL は、ライブビューを開いている間、CPU コア1つの時間の約9割をこの集計に使う。表示のたびではなく5秒ごとに1回だけ集計し、その結果を担当者の間で共有しても、PostgreSQL は、この約9割を使い続ける。この集計は、ピーク時に毎秒1,000件を記録する PostgreSQL と同じサーバーで動くので、記録を遅らせ、N2 に反する。
+However, we measured a table that holds 1.8 million events in the last 30 minutes, with a B-tree index on the occurrence time as the most favorable condition for the queries. Even in this case, PostgreSQL takes a total of 4.4 seconds per display for the queries that compute the R1 to R3 numbers. Live view is displayed every 5 seconds, so while the marketer has live view open, PostgreSQL uses about 90% of the time of one CPU core for this aggregation. Even if the delivery server aggregates only once every 5 seconds instead of at each display and shares the result among marketers, PostgreSQL keeps using this approximately 90%. This aggregation runs on the same server as PostgreSQL, which records 1,000 events per second at peak, so the aggregation delays recording and violates N2.
 
-以上より、ピーク時の記録を遅らせずに5秒ごとの更新を満たす採用案を採る。
+For these reasons, this DD adopts the chosen design, which meets the 5-second updates without delaying recording at peak.
 
-## 詳細設計
+## Detailed design
 
-### 集計に加えるイベント
+### Events added to the aggregate
 
-配信サーバーは、PostgreSQL に新しく記録したイベントだけを集計に加える。SDK は、レスポンスを受け取れなかったイベントを再送し、配信サーバーは、同じイベントIDのイベントを1回だけ記録する。そのため、配信サーバーは、イベントを記録する SQL 文から、新しく記録したイベントのIDを受け取る。配信サーバーは、受け取ったIDのイベントを、記録が確定した後に集計に加える。
+The delivery server adds to the aggregate only the events that it newly recorded in PostgreSQL. The SDK resends events for which it did not receive a response, and the delivery server records an event with the same event ID only once. Therefore, the delivery server receives the IDs of the newly recorded events from the SQL statement that records the events. The delivery server adds the events with the received IDs to the aggregate after the recording is committed.
 
-### 発生日時と分の区切り
+### Occurrence time and minute boundaries
 
-配信サーバーは、受け付けたときに補正した発生日時で、イベントを分に振り分ける。再送されたイベントは、発生から最大11分後に届くので、配信サーバーは、届いた時刻ではなく発生日時の分にそのイベントを加える。配信サーバーは、発生日時が30分より前のイベントを集計に加えない。同じく、遅れて届いた古いページビューが今いるページを置き換えないように、配信サーバーは、発生日時が最も新しいページビューのページを、ビジターの今いるページとする。
+The delivery server assigns events to minutes by the occurrence time that it corrected when it accepted the events. Resent events arrive up to 11 minutes after their occurrence, so the delivery server adds such an event to the minute of its occurrence time, not to the minute in which it arrived. The delivery server does not add events whose occurrence time is more than 30 minutes ago to the aggregate. Likewise, so that an old page view that arrives late does not replace the current page, the delivery server uses the page of the page view with the latest occurrence time as the visitor's current page.
 
-### ページの区別
+### Distinguishing pages
 
-配信サーバーは、ページビューの URL から、クエリパラメータとフラグメントを除き、パーセントエンコードを戻したパスでページを区別する。この形は、配信条件のページの判定でパスを比べる形と同じである。そのため、担当者は、ライブビューに示されたパスを、そのまま配信条件のページに入力できる。
+The delivery server distinguishes pages by the path that it obtains from the page view URL by removing the query parameters and the fragment and decoding the percent-encoding. This form is the same as the form in which the delivery server compares paths when it matches the page in a delivery condition. Therefore, the marketer can enter a path shown in live view as is as the page in a delivery condition.
 
-### ライブビューのページ
+### Live view page
 
-配信サーバーは、ライブビューのページを、他の運用者向けのページと同じく、JavaScript を使わない HTML として返す。JavaScript を使わないので、ページは、meta タグの refresh で5秒ごとに自身を再読み込みする。配信サーバーは、イベントを記録した時点で集計に加えるので、イベントは、記録から5秒以内の再読み込みで数値に現れる。そのため、イベントの発生から数値に現れるまでの時間は、記録までの最大5秒と合わせて10秒以内に収まり、N1 を満たす。
+The delivery server returns the live view page, like the other operator pages, as HTML that does not use JavaScript. Because the page does not use JavaScript, the page reloads itself every 5 seconds with the meta refresh tag. The delivery server adds an event to the aggregate when it records the event, so the event appears in the numbers at the reload within 5 seconds of recording. Therefore, the time from an event's occurrence until it appears in the numbers stays within 10 seconds, including up to 5 seconds until recording, and the delivery server meets N1.
 
-### 起動時の作り直し
+### Rebuild at startup
 
-配信サーバーは、起動するとき、発生日時が過去30分以内のイベントを PostgreSQL から読み出して集計を作り直す。イベントのテーブルのインデックスはどれもビジターIDから始まるので、PostgreSQL は、発生日時の範囲でイベントを読み出すとき、テーブル全体を読む。そのため、配信サーバーは、イベントのテーブルに、発生日時の BRIN インデックスを加える。BRIN インデックスは、テーブルの連続するページの範囲ごとに、発生日時の最小値と最大値だけを持つ。イベントはおおむね発生日時の順に記録されるので、PostgreSQL は、BRIN インデックスを使って、過去30分間のイベントを含むページの範囲だけを読む。
+When the delivery server starts, it reads the events whose occurrence time is within the last 30 minutes from PostgreSQL and rebuilds the aggregate. Every index on the events table starts with the visitor ID, so when PostgreSQL reads events by a range of occurrence time, it reads the entire table. Therefore, the delivery server adds a BRIN index on the occurrence time to the events table. A BRIN index holds only the minimum and maximum occurrence time for each range of consecutive pages of the table. Events are recorded roughly in order of occurrence time, so PostgreSQL uses the BRIN index to read only the page ranges that contain the events of the last 30 minutes.
 
-1,000万件のイベント（1.3 GB）を持つテーブルで過去30分間の180万件を読み出すと、BRIN インデックスを使う読み出しは0.3秒、テーブル全体の読み出しは1.0秒かかる。テーブル全体を読む時間は、テーブルの大きさに比例する。PRD: イベントの記録の見積もり（1日100万人、1人あたり1日30件）では、1か月のテーブルは9億件になるので、BRIN インデックスがなければ、起動のたびの読み出しに90秒以上かかる。一方、既存の3つのインデックスを持つテーブルに20件ずつ20万件を記録すると、BRIN インデックスを加えた場合の時間は1.72秒から1.79秒になり、約4%増える。
+When PostgreSQL reads the 1.8 million events of the last 30 minutes from a table that holds 10 million events (1.3 GB), the read that uses the BRIN index takes 0.3 seconds, and the read of the entire table takes 1.0 seconds. The time to read the entire table is proportional to the size of the table. Under the estimate in PRD: Recording events (1 million users per day, 30 events per user per day), the table for one month holds 900 million events, so without the BRIN index, the read at each startup takes more than 90 seconds. On the other hand, when the delivery server records 200,000 events in batches of 20 into a table with the existing 3 indexes, adding the BRIN index changes the time from 1.72 seconds to 1.79 seconds, an increase of about 4%.
 
-BRIN インデックスを使うと、作り直しは、0.3秒の読み出しと、読み出した180万件を集計に加える0.9秒を合わせて、約1.2秒で終わる。配信サーバーは、作り直しを終えた後で、イベントの受付を始める。受付を後にするのは、読み出しと、その間に記録されるイベントの加算が重なると、配信サーバーが同じイベントを二重に数えるか、数え漏らすからである。
+With the BRIN index, the rebuild finishes in about 1.2 seconds: 0.3 seconds for the read and 0.9 seconds to add the 1.8 million read events to the aggregate. The delivery server starts accepting events after it finishes the rebuild. The delivery server starts accepting events afterwards because if the read overlapped with adding the events recorded during the read, the delivery server would count the same event twice or miss it.
 
-## 参考文献
+## References
 
-- Umami「[Get Realtime Data](https://www.mintlify.com/umami-software/umami/api/realtime/get-realtime)」、Umami のドキュメント
+- Umami, "[Get Realtime Data](https://www.mintlify.com/umami-software/umami/api/realtime/get-realtime)", Umami documentation

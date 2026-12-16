@@ -1,54 +1,54 @@
-# PRD: セッションをまたぐ配信条件
+# PRD: Cross-session delivery conditions
 
-## 背景
+## Background
 
-ユーザーの検討は1回のセッションで終わるとは限らない。カートに商品を入れてから1時間以内に購入するユーザーは約7割であり、残りの約3割は1日や1週間といった検討の時間を挟む（[TOKYO GATE](https://www.commercepick.com/archives/85642)）。そのため担当者は、前のセッションの行動から検討の途中にあるユーザーを見つけ、再び訪れたときにポップアップを表示したい。たとえば、前日に商品をカートに入れたまま購入しなかったユーザーが再び訪れたときに、クーポンを表示する。しかし現状、このプロダクトの行動の条件で数えられるのは、このセッションで起きたイベントの回数だけであり、担当者はこの条件を指定できない。Google タグ マネージャー（GTM）で前のセッションの行動を条件にするには、行動を記録してCookieに残すJavaScriptをカスタムHTMLタグに書く必要がある（[Portent](https://portent.com/blog/analytics/how-to-implement-cookie-exceptions-and-triggers-in-gtm.htm)）。さらにSafariは、JavaScriptで発行されたCookieの有効期間を最大7日に制限する（[ITmedia オルタナティブ・ブログ](https://blogs.itmedia.co.jp/agile/2025/06/GTM100DAY_DAY88.html)）。この制限により、Safariのユーザーが7日以上訪れないとそれまでの行動はCookieから消える。つまり、前のセッションの行動でポップアップを出し分けるたびにエンジニアの作業が要り、その作業をしても行動を残せる期間はブラウザに左右される。以上より、担当者は検討の途中で離れたユーザーが戻ってきたときの案内を思い付いても試すことができない。この課題を解決するために、行動の条件で回数を数える期間として、このセッションに加えて過去N日間を選べるようにする。
+A user's consideration does not always end within one session. About 70% of users who add a product to their cart purchase it within 1 hour, and the remaining about 30% take time to consider, such as a day or a week ([TOKYO GATE](https://www.commercepick.com/archives/85642)). Therefore, the marketer wants to find users who are in the middle of considering from their behavior in previous sessions and show them a popup when they visit again. For example, the marketer shows a coupon when a user who added a product to the cart the previous day without purchasing it visits again. However, behavior conditions in this product can currently count only the number of events that occurred in this session, and the marketer cannot specify this condition. To use behavior in previous sessions as a condition in Google Tag Manager (GTM), someone must write JavaScript in a Custom HTML tag that records the behavior and stores it in a cookie ([Portent](https://portent.com/blog/analytics/how-to-implement-cookie-exceptions-and-triggers-in-gtm.htm)). Furthermore, Safari limits the lifetime of cookies set by JavaScript to a maximum of 7 days ([ITmedia Alternative Blog](https://blogs.itmedia.co.jp/agile/2025/06/GTM100DAY_DAY88.html)). Because of this limit, if a Safari user does not visit for 7 days or more, the behavior up to that point disappears from the cookie. That is, each time the marketer targets popups by behavior in previous sessions, an engineer must do work, and even with that work, how long the behavior can be kept depends on the browser. For these reasons, even when the marketer thinks of guidance for users who left in the middle of considering and came back, the marketer cannot try it. To solve this problem, the product lets the marketer choose the past N days, in addition to this session, as the period over which behavior conditions count.
 
-## アプローチ
+## Approach
 
-このプロダクトの配信サーバーは、ユーザーごとのイベントをビジターIDとともに記録し、期限を設けずに保持している。ビジターIDは同じブラウザであれば400日間変わらない。そのため、行動の条件で数える期間を過去N日間に広げれば、担当者はコードを書かずに上の例の条件を設定できる（図1）。
+The delivery server of this product records each user's events with a visitor ID and retains them without an expiration. The visitor ID stays the same for 400 days in the same browser. Therefore, if the period that behavior conditions count is extended to the past N days, the marketer can set the condition in the example above without writing code (Figure 1).
 
-![図1 現状と実現後の比較](images/prd-cross-session-1.png)
+![Figure 1 Comparison of the current state and the state after the change](images/prd-cross-session-1.png)
 
-図1 現状と実現後の比較。上段は、あるユーザーのセッションを時刻の順に並べたもので、間隔は実際の時間の比率ではない。下の2本の帯は、配信サーバーが行動の条件の回数を数える範囲である。現状では、配信サーバーはいまのセッションのイベントだけを数える。実現後は、配信サーバーは判定する時点から24時間前までのイベントを数えるので、前日のセッションの add\_to\_cart も数えられる。
+Figure 1: Comparison of the current state and the state after the change. The top row shows one user's sessions in time order, and the spacing is not proportional to the actual time. The two bars below are the ranges in which the delivery server counts events for behavior conditions. Currently, the delivery server counts only the events in the current session. After the change, the delivery server counts events from 24 hours before the time of evaluation, so it can also count add\_to\_cart in the previous day's session.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　配信サーバーは、行動の条件ごとに回数を数える期間として「このセッション」か「過去N日間」の登録を受け付ける。
+#### R1 The delivery server accepts, for each behavior condition, the registration of "this session" or "past N days" as the period over which it counts.
 
-「このセッション」は、これまでの行動の条件と同じ数え方である。「過去N日間」は判定する時点からN×24時間前までに起きたイベントの回数を表し、このセッションで起きたイベントも含む。過去N日間は暦日ではなく時刻で区切る。暦日で区切ると、数える範囲の長さが判定する時刻によって変わるからである。過去1日間を当日の0時からと数えると、23時に商品をカートに入れたユーザーが翌日の0時5分に再訪したときにその行動は数えられない。
+"This session" counts in the same way as the existing behavior conditions. "Past N days" represents the number of events that occurred from N×24 hours before the time of evaluation, and includes the events that occurred in this session. The past N days are delimited by time, not by calendar day. If they were delimited by calendar day, the length of the counted range would vary with the time of evaluation. If the past 1 day counted from 0:00 of the current day, a user who added a product to the cart at 23:00 and revisited at 0:05 the next day would not have that behavior counted.
 
-Nは1から30までの整数とする。カートに商品を入れてから購入するまでの検討の時間は1日や1週間なので、30日あれば検討の途中にあるユーザーを含められる。それより前の行動は、ユーザーのいまの検討を表すとは限らない。
+N is an integer from 1 to 30. The time users take to consider between adding a product to the cart and purchasing it is a day or a week, so 30 days can include users who are in the middle of considering. Behavior earlier than that does not necessarily represent the user's current consideration.
 
-表1は、背景の例の条件を登録した例である。テンプレートの項目は省く。
+Table 1 shows an example registration of the condition in the example in the background. The table omits the template fields.
 
-| 設定 | 値 |
+| Setting | Value |
 | --- | --- |
-| 表示するページ | パスが / で始まるページ（前方一致） |
-| 配信期間 | 2026-12-20 00:00 〜 2026-12-31 23:59 |
-| 組み合わせ方 | すべてに一致 |
-| 行動の条件1 | 過去1日間に add\_to\_cart が1回以上 |
-| 行動の条件2 | 過去1日間に purchase が1回未満 |
+| Target page | Pages whose path starts with / (prefix match) |
+| Delivery period | 2026-12-20 00:00 – 2026-12-31 23:59 |
+| Combination | Match all |
+| Behavior condition 1 | add\_to\_cart at least 1 time in the past 1 day |
+| Behavior condition 2 | purchase fewer than 1 time in the past 1 day |
 
-表2は、表1のポップアップの配信期間中に3人のユーザーが2026-12-21 10:00にページを開いた例である。
+Table 2 shows an example in which three users open a page at 2026-12-21 10:00 during the delivery period of the popup in Table 1.
 
-| ビジターID | それまでのイベント | ポップアップ |
+| Visitor ID | Earlier events | Popup |
 | --- | --- | --- |
-| v-7f3a | 12-20 15:00 add\_to\_cart | 表示する（過去1日間に add\_to\_cart 1回、purchase 0回） |
-| v-2c9d | 12-20 15:00 add\_to\_cart、12-20 15:05 purchase | 表示しない（過去1日間に purchase 1回） |
-| v-91be | 12-19 09:00 add\_to\_cart | 表示しない（過去1日間に add\_to\_cart 0回） |
+| v-7f3a | 12-20 15:00 add\_to\_cart | Shown (in the past 1 day, add\_to\_cart 1 time, purchase 0 times) |
+| v-2c9d | 12-20 15:00 add\_to\_cart, 12-20 15:05 purchase | Not shown (in the past 1 day, purchase 1 time) |
+| v-91be | 12-19 09:00 add\_to\_cart | Not shown (in the past 1 day, add\_to\_cart 0 times) |
 
-### 非機能要件
+### Non-functional requirements
 
-#### N1　配信サーバーは、同じブラウザから30日ぶりに届いたイベントも前回と同じユーザーのイベントとして記録する。
+#### N1 The delivery server records events that arrive from the same browser after 30 days as events of the same user as before.
 
-配信サーバーがユーザーを識別できなくなると、そのユーザーが過去N日間に行った行動は数えられない。30日はR1で定めたNの上限である。SafariのようにブラウザがCookieの有効期間を短く制限する場合も、この要件を満たす必要がある。
+If the delivery server can no longer identify the user, it cannot count the behavior that the user performed in the past N days. 30 days is the upper limit of N set in R1. The delivery server must meet this requirement even when the browser, like Safari, limits the lifetime of cookies to a short period.
 
-## 扱わない範囲
+## Out of scope
 
-- 別のブラウザや端末で行った行動を合わせて数える行動の条件
-- 日付を指定した期間で数える行動の条件
-- 行動の順序を使う行動の条件（商品をカートに入れた後に購入していない、など）
-- 行動の条件に名前を付けて、複数のポップアップで使い回すこと
+- Behavior conditions that count behavior performed in other browsers or on other devices together
+- Behavior conditions that count over a period specified by dates
+- Behavior conditions that use the order of actions (for example, not purchasing after adding a product to the cart)
+- Naming behavior conditions and reusing them in multiple popups

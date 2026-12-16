@@ -1,28 +1,28 @@
-# PRD: 受付の保護
+# PRD: Protecting event intake
 
-## 背景
+## Background
 
-配信条件は記録されたイベントにもとづくので、記録が正しいことは、行動に合った接客の前提である。このプロダクトは、Webサイトで発生したイベントを配信サーバーに集め、記録し、保持する。配信サーバーは、イベントを受け取るパスを認証なしで公開している。SDKはWebサイトのページの中で動くので、SDKが送るリクエストと同じ形のリクエストは誰でも作れる。
+Delivery conditions are based on recorded events, so correct records are a prerequisite for engagements that match user behavior. This product collects the events that occur on the website on the delivery server, records them, and retains them. The delivery server exposes the path that receives events without authentication. The SDK runs inside the website's pages, so anyone can build a request with the same form as the requests the SDK sends.
 
-このため、悪意のある送信元は2つのことができる。1つは、正しいSDKからは届かない値を持つイベントを送ることである。たとえば、発生日時を1年後に偽ったイベントは、ユーザーのイベントを発生した順に並べたときに常に最後に現れる。もう1つは、大量のリクエストを送り、配信サーバーの処理能力を使い切ることである。悪意がなくても、誤りのあるページが同じリクエストを繰り返し送ると同じことが起こる。
+Therefore, a malicious sender can do two things. One is to send events with values that a genuine SDK never sends. For example, an event whose occurrence time is faked to be one year in the future always appears last when the user's events are arranged in order of occurrence. The other is to send a large volume of requests and use up the processing capacity of the delivery server. Even without malice, the same thing happens when a page with a bug repeatedly sends the same request.
 
-つまり、いまの受付は、正しいSDK以外からの送信を拒めない。以上より、偽ったイベントや大量のリクエストが届くと、正しいユーザーのイベントの記録が損なわれる。この課題を解決するために、配信サーバーのイベントの受付に、届いた値の検査と、リクエストの量の制限を導入する。
+That is, the current intake cannot reject requests from anything other than a genuine SDK. Therefore, when faked events or a large volume of requests arrive, the recording of genuine users' events is impaired. To solve this problem, we introduce validation of the received values and a limit on the volume of requests into the delivery server's event intake.
 
-## 要件
+## Requirements
 
-### 機能要件
+### Functional requirements
 
-#### R1　配信サーバーは、正しいSDKからは届かない値を持つイベントを記録しない。
+#### R1 The delivery server does not record events with values that a genuine SDK never sends.
 
-正しいSDKから届くイベントには、送り元のページ、発生日時、ビジターIDのそれぞれについて満たす条件がある。たとえば、SDKは発生から10分を過ぎたイベントを送らないので、正しいイベントの発生日時は受信した時点の10分前より後にある。この条件を満たさないイベントは、送信元が値を偽ったか、SDK以外から送られたものである。こうしたイベントを記録すると、ユーザーごとのイベントの並びが実際の行動と食い違う。
+Events from a genuine SDK meet conditions on each of the source page, the occurrence time, and the visitor ID. For example, the SDK does not send events more than 10 minutes after they occur, so the occurrence time of a genuine event is later than 10 minutes before the time of reception. An event that does not meet these conditions either has values faked by the sender or was sent by something other than the SDK. If the delivery server records such events, the sequence of events for each user disagrees with the user's actual behavior.
 
-### 非機能要件
+### Non-functional requirements
 
-#### N1　配信サーバーは、大量のリクエストが届いても止まらずに受付を続ける。
+#### N1 The delivery server keeps accepting requests without stopping, even when a large volume of requests arrives.
 
-配信サーバーが止まると、再開するまでの間はすべてのユーザーのイベントが記録されない。一方、大量のリクエストが届いている間は、正しいユーザーのイベントの記録が遅れることは避けられない。SDKは、配信サーバーが受け付けられないときに発生から10分までイベントを再送する。そのため、大量のリクエストが10分以内に収まれば、その間のイベントは再送によって記録される。
+If the delivery server stops, the events of all users go unrecorded until it restarts. On the other hand, while a large volume of requests is arriving, delays in recording genuine users' events are unavoidable. The SDK resends an event for up to 10 minutes after it occurs when the delivery server cannot accept it. Therefore, if the large volume of requests ends within 10 minutes, the events during that time are recorded through resends.
 
-## 扱わない範囲
+## Out of scope
 
-- IPアドレスごとのリクエストの制限。配信サーバーの前段の構成（ロードバランサーやCDNの有無）は組織ごとに異なり、送信元のIPアドレスの求め方も構成によって変わる。そのため、組織が前段のリバースプロキシやWAFで設定する。
-- 10分を超えて続く大量のリクエストと、それによるディスクの使い切り。組織が、前段での遮断とディスクの使用率の監視で備える。
+- Limiting requests per IP address. The setup in front of the delivery server (whether there is a load balancer or a CDN) differs from organization to organization, and how to determine the sender's IP address also depends on that setup. Therefore, the organization configures this limit in the reverse proxy or WAF in front of the delivery server.
+- A large volume of requests that lasts more than 10 minutes, and the disk exhaustion it causes. The organization prepares for these by blocking in front of the delivery server and by monitoring disk usage.

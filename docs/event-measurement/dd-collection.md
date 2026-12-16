@@ -1,182 +1,182 @@
-# DD: イベントの収集
+# DD: Collecting events
 
-## 背景
+## Background
 
-PRD: イベントの収集は、Webサイトが、ページビューとカスタムイベントを送り（R1、R2）、記録してよいクエリパラメータだけを送り（N4）、同じブラウザのイベントに同じビジターIDを付ける（R3）ことを求める。また、配信サーバーが止まっても、Webサイトが普段どおり動き（N1）、停止中やページを閉じる直前のイベントを失わない（N2、N3）ことを求める。
+PRD: Collecting events requires the website to send page views and custom events (R1, R2), to send only the query parameters that may be recorded (N4), and to attach the same visitor ID to events from the same browser (R3). It also requires that, even when the delivery server goes down, the website works as usual (N1) and does not lose events that occur during the outage or just before a page closes (N2, N3).
 
-これらの要件は、ブラウザの中で満たす必要がある。ところが、ブラウザは、イベントやビジターIDを失いやすい場所である。配信サーバーは更新や障害で止まり、ユーザーはいつでもページを閉じる。さらに、SafariのITPは、ブラウザに残した値の保存期間を7日に制限することがある。
+These requirements need to be met inside the browser. However, the browser is a place where events and visitor IDs are easily lost. The delivery server goes down during updates and failures, and users can close a page at any time. Furthermore, Safari's ITP can limit the retention period of values left in the browser to 7 days.
 
-この DD が答える問いは、ブラウザと配信サーバーの間で何をどの形式で送り、何をどこに保持すれば、このようなブラウザからこれらの要件を満たしてイベントを集められるかである。
+The question this DD answers is what the browser and the delivery server should send, in which format, and what they should retain where, so that the product can collect events from such a browser while meeting these requirements.
 
-## 概要
+## Overview
 
-SDKと配信サーバーは、図1の順にイベントを扱う。
+The SDK and the delivery server handle events in the order shown in Figure 1.
 
-1. SDKは、ページビューとカスタムイベントを受け取り、イベントIDと発生日時を付ける。SDKは、URLのうちパスとクエリだけを比べ、どちらかが変わったときにページビューを計測する（Q1）。URLには、Webサイトが指定したクエリパラメータだけを残す（Q2）。
-2. SDKは、イベントを送信が成功するまでsessionStorageに保存する。
-3. SDKは、最大1秒の間に発生したイベントをまとめ（Q4）、`.proto` で定義した形式のバイナリにして（Q5）、Webサイトと同じオリジンのパスに送る（Q3）。
-4. Webサイトのロードバランサーは、そのパスへのリクエストを配信サーバーに転送する（Q3）。
-5. 配信サーバーは、イベントを受け取り、レスポンスのSet-CookieでビジターIDを書き込む（Q3）。
-6. SDKは、配信サーバーのレスポンスを見て、保存していたイベントを削除するか再送するかを決める。
+1. The SDK receives page views and custom events and attaches an event ID and an occurrence time to each. The SDK compares only the path and the query of the URL, and measures a page view when either one changes (Q1). The SDK keeps only the query parameters that the website specifies in the URL (Q2).
+2. The SDK stores events in sessionStorage until they are sent successfully.
+3. The SDK batches the events that occur within up to 1 second (Q4), encodes them into a binary format defined in `.proto` (Q5), and sends them to a path on the same origin as the website (Q3).
+4. The website's load balancer forwards requests to that path to the delivery server (Q3).
+5. The delivery server receives the events and writes the visitor ID with Set-Cookie in the response (Q3).
+6. The SDK checks the delivery server's response and decides whether to delete or resend the stored events.
 
-SDKは、npmのパッケージとしてWebサイトのビルドに組み込まれるので、配信サーバーが止まっている間もページの中で動き、イベントを保持し続ける（Q6）。
+Because the SDK is built into the website as an npm package, it keeps running in the page and keeps retaining events while the delivery server is down (Q6).
 
-![図1 イベントを収集する構成](images/dd-collection-1.svg)
+![Figure 1: Architecture for collecting events](images/dd-collection-1.svg)
 
-図1 イベントを収集する構成。上段はWebサイトのページの中でSDKが行う処理、下段はサーバー側の処理を示す。括弧内は、その処理を決める論点と要件である。
+Figure 1: Architecture for collecting events. The upper row shows the processing that the SDK performs in the website's page, and the lower row shows the processing on the server side. The items in parentheses are the design questions and requirements that determine each step.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の6つである。
+Of this architecture, the following six points involve trade-offs between options and require decisions.
 
-- URLの変化の判定（Q1、R1）：ページ内リンクでの移動でページビューが増えるのを防ぐ代わりに、フラグメントで画面を切り替えるSPAの画面遷移は、同じページビューとして扱われる。
-- URLのクエリの扱い（Q2、R1、N4）：クエリでページを区別するWebサイトはパラメータを指定する必要がある代わりに、パスワードの再設定のトークンのような想定外の値は、既定で除かれる。
-- イベントの送り先とビジターIDの書き込み方（Q3、R3）：Webサイトのサーバーの作りを問わずに使える代わりに、Safariの一部のユーザーには、8日以上空けて再訪したときに新しいビジターIDが発行される。
-- まとめて送るか（Q4）：送信が最大1秒遅れる代わりに、リクエストの数が減る。
-- イベントの形式（Q5）：送った内容を読むにはデシリアライズが要る代わりに、本文はJSONの約半分から6割の大きさになる。
-- SDKの配布の仕方（Q6、N1、N2）：SDKの更新にWebサイトのリリースが要る代わりに、配信サーバーの停止中に開かれたページでもイベントを保持し、再開後に再送できる。
+- Detecting URL changes (Q1, R1): In exchange for preventing page views from increasing on in-page link navigation, the SDK treats screen transitions of SPAs that switch screens with the fragment as the same page view.
+- Handling URL queries (Q2, R1, N4): Websites that distinguish pages by query need to specify those parameters. In exchange, unexpected values, such as password reset tokens, are removed by default.
+- Event destination and how to write the visitor ID (Q3, R3): The design works regardless of how the website's servers are built. In exchange, some Safari users receive a new visitor ID when they return after 8 days or more.
+- Whether to send in batches (Q4): Sending is delayed by up to 1 second. In exchange, the number of requests decreases.
+- Event format (Q5): Reading the sent content requires deserialization. In exchange, the body is about half to 60% of the size of JSON.
+- How to distribute the SDK (Q6, N1, N2): Updating the SDK requires a website release. In exchange, even pages opened while the delivery server is down retain events and can resend them after the server resumes.
 
-## Q1 URLの変化の判定
+## Q1 Detecting URL changes
 
-R1は、ユーザーがどのページをどの順に見たかを計測することを求める。そのため、SDKは、SPAの画面遷移をページビューとして数え、同じページの中での移動は、同じページビューとして扱う必要がある。しかし、SPAの画面遷移と、ページ内リンクでの移動は、どちらもURLを変える。
+R1 requires measuring which pages a user viewed and in what order. Therefore, the SDK needs to count SPA screen transitions as page views and treat navigation within the same page as the same page view. However, both SPA screen transitions and in-page link navigation change the URL.
 
-### 採用案：パスとクエリで判定する
+### Chosen design: Compare the path and the query
 
-SDKは、URLのうちパスとクエリだけを比べて変化を判定し、フラグメント（#以降）は比べる対象から除く。ページ内リンクで移動すると、フラグメントだけが変わる。そのため、この判定では、ページ内リンクでの移動は、同じページビューとして扱われる。その代わりに、フラグメントで画面を切り替えるSPAの画面遷移も、同じページビューとして扱われる。
+The SDK detects changes by comparing only the path and the query of the URL, and excludes the fragment (the part after #) from the comparison. In-page link navigation changes only the fragment. Therefore, with this comparison, in-page link navigation is treated as the same page view. In exchange, screen transitions of SPAs that switch screens with the fragment are also treated as the same page view.
 
-### 棄却案：フラグメントの変化も含めて判定する
+### Rejected alternative: Include fragment changes in the comparison
 
-フラグメントの変化も含めて判定する方法も考えられる。この方法では、フラグメントで画面を切り替えるSPAの画面遷移も計測できる。しかし、ページ内リンクでの移動も、別のページビューとして計測される。その結果、目次や見出しへのリンクを持つページでは、ページビューが実際より多く数えられる。
+Another possible method includes fragment changes in the comparison. With this method, the SDK can also measure screen transitions of SPAs that switch screens with the fragment. However, the SDK also measures in-page link navigation as separate page views. As a result, on pages with links to a table of contents or headings, the SDK counts more page views than actually occur.
 
-どちらの方法でも、R1が求める計測の一部が正しくなくなる。パスとクエリで判定する方法を採るのは、フラグメントで画面を切り替えるSPAは少ないと考えられるためである。たとえば、Vue Routerは、History APIを使うHTML5モードを推奨し、フラグメントを使うハッシュモードはSEOに悪い影響があるとしている（[Vue Router](https://router.vuejs.org/guide/essentials/history-mode)）。
+With either method, part of the measurement that R1 requires becomes incorrect. The design compares the path and the query because SPAs that switch screens with the fragment are considered rare. For example, Vue Router recommends HTML5 mode, which uses the History API, and states that hash mode, which uses the fragment, has a bad impact on SEO ([Vue Router](https://router.vuejs.org/guide/essentials/history-mode)).
 
-## Q2 URLのクエリの扱い
+## Q2 Handling URL queries
 
-商品のページを`/items?id=123`のようにクエリで区別するWebサイトでは、R1が求める「どの商品のページを見たか」は、クエリにしか現れない。一方、URLのクエリには、パスワードの再設定のトークンのような秘密の値や、メールアドレスのような個人情報が含まれることがある。N4は、運用者が記録してよいと決めたクエリパラメータだけを送ることを求める。
+On websites that distinguish product pages by query, as in `/items?id=123`, "which product page the user viewed", which R1 requires, appears only in the query. However, URL queries can contain secret values, such as password reset tokens, and personal information, such as email addresses. N4 requires sending only the query parameters that the operator decides may be recorded.
 
-### 採用案：指定したクエリパラメータだけを送る
+### Chosen design: Send only the specified query parameters
 
-SDKは、初期化のときにWebサイトが指定したクエリパラメータだけをURLに残し、それ以外を除いて送る。指定がなければ、クエリをすべて除く。Webサイトの開発者が想定していなかったパラメータは、既定で除かれるので、N4を満たす。この方法のコストは、クエリでページを区別するWebサイトが、そのパラメータを指定することである。指定し忘れると、異なる商品のページが同じURLとして記録される。
+The SDK keeps in the URL only the query parameters that the website specifies at initialization, and removes the others before sending. If nothing is specified, the SDK removes the whole query. Parameters that the website's developers did not anticipate are removed by default, so this design meets N4. The cost of this design is that websites that distinguish pages by query must specify those parameters. If the website forgets to specify them, the product records pages of different products as the same URL.
 
-### 棄却案：指定したクエリパラメータとメールアドレスを除いて送る
+### Rejected alternative: Send after removing the specified query parameters and email addresses
 
-Webサイトが指定したクエリパラメータと、メールアドレスに見える値だけを除いて送る方法も考えられる。GA4のデータの除去は、この方法である（[Google](https://support.google.com/analytics/answer/6366371?hl=ja)）。この方法では、何も設定しなくても、クエリがすべて残る。しかし、除くパラメータの名前を、Webサイトの運用者があらかじめ知っている必要がある。たとえば、パスワードの再設定のトークンがtという名前でURLに含まれていて、運用者がtを指定し忘れると、トークンが記録される。これは、N4に反する。
+Another possible method removes only the query parameters that the website specifies and values that look like email addresses before sending. GA4's data redaction uses this method ([Google](https://support.google.com/analytics/answer/6366371?hl=ja)). With this method, the whole query remains even without any configuration. However, the website's operator needs to know in advance the names of the parameters to remove. For example, if a password reset token appears in the URL under the name t and the operator forgets to specify t, the product records the token. This violates N4.
 
-### 棄却案：クエリをすべて除いて送る
+### Rejected alternative: Send after removing the whole query
 
-クエリをすべて除き、パスだけを送る方法も考えられる。この方法では、設定が要らず、N4を満たす。しかし、商品のページをクエリで区別するWebサイトでは、どの商品のページを見たかが分からなくなる。これは、R1に反する。
+Another possible method removes the whole query and sends only the path. This method needs no configuration and meets N4. However, on websites that distinguish product pages by query, the product can no longer tell which product page the user viewed. This violates R1.
 
-## Q3 イベントの送り先とビジターIDの書き込み方
+## Q3 Event destination and how to write the visitor ID
 
-R3を満たすには、ユーザーが日を空けて再訪したときも、ビジターIDがブラウザに残っている必要がある。ところが、SafariのITP（Intelligent Tracking Prevention）は、Cookieの書き込み方と、書き込んだレスポンスのIPアドレスによって、Cookieの保存期間を7日に制限する。保存期間が7日になると、8日以上空けて再訪したSafariのユーザーには、新しいビジターIDが発行される。つまり、ビジターIDの保存期間は、配信サーバーがどこでイベントを受け、ビジターIDをどう書き込むかで決まる。
+To meet R3, the visitor ID needs to remain in the browser even when a user returns after several days. However, Safari's ITP (Intelligent Tracking Prevention) limits the retention period of a cookie to 7 days depending on how the cookie is written and on the IP address of the response that wrote it. When the retention period is 7 days, Safari users who return after 8 days or more receive a new visitor ID. That is, the retention period of the visitor ID depends on where the delivery server receives events and how it writes the visitor ID.
 
-### 採用案：Webサイトと同じオリジンのパスで受け、配信サーバーがSet-Cookieで書き込む
+### Chosen design: Receive at a path on the same origin as the website, and have the delivery server write with Set-Cookie
 
-SDKは、Webサイトと同じオリジンのパス（たとえばexample.com/madeleine/）にイベントを送る。Webサイトのロードバランサーは、このパスへのリクエストを配信サーバーに転送する。配信サーバーは、そのレスポンスのSet-CookieでビジターIDを書き込む。Safari 16.4以降は、Set-Cookieで書き込んだCookieも、書き込んだレスポンスのIPアドレスがページのIPアドレスと一致しない場合に、保存期間が7日に制限される。Safariは、IPv4では先頭16ビット、IPv6では先頭64ビットを比べる（[WebKit](https://lists.webkit.org/pipermail/webkit-changes/2022-October/277810.html)）。この方法では、ページとイベントは同じロードバランサーを通るので、Cookieを書き込んだレスポンスとページのIPアドレスは多くの場合に一致する。
+The SDK sends events to a path on the same origin as the website (for example, example.com/madeleine/). The website's load balancer forwards requests to this path to the delivery server. The delivery server writes the visitor ID with Set-Cookie in its response. Since Safari 16.4, Safari also limits the retention period of cookies written with Set-Cookie to 7 days if the IP address of the response that wrote the cookie does not match the IP address of the page. Safari compares the first 16 bits for IPv4 and the first 64 bits for IPv6 ([WebKit](https://lists.webkit.org/pipermail/webkit-changes/2022-October/277810.html)). With this design, the page and the events pass through the same load balancer, so in most cases the IP address of the response that writes the cookie matches that of the page.
 
-ただし、2つのIPアドレスが常に一致するとは限らない。AWSのALBは、有効にしたアベイラビリティーゾーンごとにノードを持ち、DNSはそれらのノードのIPアドレスを返す（[AWS](https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html)）。ブラウザがページとは別のノードへの接続でイベントを送ると、そのレスポンスのIPアドレスはページと一致しないことがある。そこで、配信サーバーは、レスポンスのたびにビジターIDを書き込み直す。Cookieの仕様では、同じ名前、ドメイン、パスのCookieを書き込むと、古いCookieは新しいCookieに置き換えられる（[RFC 6265](https://rfc-editor.org/rfc/rfc6265)）。そのため、一致しないレスポンスが書き込んで保存期間が7日になっても、次に一致したレスポンスが書き込むと保存期間は元の長さに戻る。Safariがこの仕様のとおりに動くことは、実装のときにSafariで確かめる。
+However, the two IP addresses do not always match. An AWS ALB has a node in each enabled Availability Zone, and DNS returns the IP addresses of those nodes ([AWS](https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html)). If the browser sends events over a connection to a different node from the page, the IP address of that response may not match the page. Therefore, the delivery server rewrites the visitor ID in every response. Under the cookie specification, writing a cookie with the same name, domain, and path replaces the old cookie with the new one ([RFC 6265](https://rfc-editor.org/rfc/rfc6265)). Therefore, even if a non-matching response writes the cookie and the retention period becomes 7 days, the retention period returns to its original length when the next matching response writes it. Whether Safari behaves according to this specification is to be verified in Safari during implementation.
 
-この前提のもとでは、ビジターIDが変わるのは、Safariのユーザーの最後の訪問の最後のレスポンスでIPアドレスが一致せず、そのユーザーが8日以上空けて再訪した場合に限られる。この方法は、この場合に限ってR3を満たさない。その代わり、ロードバランサーかCDNでパスを転送できれば、Webサイトのサーバーがどう作られているかに関わらず導入できる。
+Under this assumption, the visitor ID changes only when the IP address does not match in the last response of a Safari user's last visit and that user returns after 8 days or more. This design fails to meet R3 only in this case. In exchange, any website can adopt it, regardless of how its servers are built, as long as a load balancer or CDN can forward the path.
 
-この方法では、配信サーバーがビジターIDを発行して書き込む。そのため、最初のレスポンスが返る前に同じブラウザから別のイベントが届くと、そのイベントにも別のビジターIDが発行され、1つのブラウザが2人のユーザーに分かれる。そこで、SDKは、各ページで最初のリクエストのレスポンスが返るまで、次のイベントの送信を待つ。この待ち時間は通信1往復分であり、配信サーバーがビジターIDを書き込むことのコストである。
+With this design, the delivery server issues and writes the visitor ID. Therefore, if another event from the same browser arrives before the first response returns, the delivery server issues a different visitor ID for that event as well, and one browser is split into two users. To prevent this, the SDK waits to send the next events on each page until the response to the first request returns. This wait is one network round trip, and it is the cost of having the delivery server write the visitor ID.
 
-### 棄却案：Webサイトのサーバーが、ページのレスポンスでSet-Cookieを書き込む
+### Rejected alternative: The website's server writes Set-Cookie in the page response
 
-Webサイトのページを返すサーバーが、HTMLのレスポンスでビジターIDのCookieを書き込む方法も考えられる。Snowplowは、Safari 16.4の制限を避けるために、この方法（ID Service）に対応した（[Snowplow](https://snowplow.io/blog/snowplows-new-id-service-support)）。ページのレスポンスが書き込むので、IPアドレスは必ず一致し、R3を常に満たす。
+Another possible method has the server that returns the website's pages write the visitor ID cookie in the HTML response. Snowplow added support for this method (ID Service) to avoid the Safari 16.4 limit ([Snowplow](https://snowplow.io/blog/snowplows-new-id-service-support)). Because the page response writes the cookie, the IP addresses always match, and this method always meets R3.
 
-しかし、この方法では、Webサイトのサーバーのコードに、Cookieを書き込む処理を加える必要がある。ページを静的なファイルとして配信するWebサイトでは、そのためにCDNで動く処理などを別に用意する必要がある。このプロダクトが提供するのはSDKと配信サーバーであり、Webサイトのサーバーの作りは組織ごとに異なる。そのため、Webサイトのサーバーの作りを問わない採用案を採る。
+However, this method requires adding cookie-writing logic to the code of the website's server. Websites that serve pages as static files need to prepare something separate for this, such as logic that runs on the CDN. The product provides the SDK and the delivery server, and how websites' servers are built differs from organization to organization. Therefore, the design adopts the chosen design, which does not depend on how the website's servers are built.
 
-### 棄却案：サブドメインで受け、Set-Cookieで書き込む
+### Rejected alternative: Receive on a subdomain and write with Set-Cookie
 
-配信サーバーをWebサイトのサブドメイン（たとえばcollect.example.com）で公開し、Set-CookieでビジターIDを書き込む方法も考えられる。サーバーサイドGTMでよく使われる構成であり、Webサイトのロードバランサーに手を加えずに配信サーバーを公開できる。
+Another possible method exposes the delivery server on a subdomain of the website (for example, collect.example.com) and writes the visitor ID with Set-Cookie. This setup is common with server-side GTM, and it lets the delivery server be exposed without changing the website's load balancer.
 
-しかし、配信サーバーはWebサイトとは別のアドレスで動くので、2つのIPアドレスの先頭16ビットが一致するとは限らない。一致しなければ、配信サーバーが書き込むすべてのレスポンスで保存期間が7日になり、採用案と異なり元の長さに戻ることもない。そのため、8日以上空けて再訪したSafariのユーザーには、常に新しいビジターIDが発行される。これは、R3に反する。
+However, the delivery server runs at a different address from the website, so the first 16 bits of the two IP addresses do not always match. If they do not match, every response that the delivery server writes sets the retention period to 7 days, and unlike the chosen design, the retention period never returns to its original length. Therefore, Safari users who return after 8 days or more always receive a new visitor ID. This violates R3.
 
-### 棄却案：ブラウザのスクリプトが書き込む
+### Rejected alternative: A browser script writes the visitor ID
 
-SDKが、CookieまたはlocalStorageにビジターIDを書き込む方法も考えられる。この方法は、配信サーバーをどのアドレスに置いても使える。しかし、Safariでは、スクリプトが書き込んだCookieの保存期間は、最大7日である（[Web担当者Forum](https://webtan.impress.co.jp/e/2019/03/07/32041)）。さらに、Safariは、ユーザーがそのサイトを操作しないまま7日間使われると、localStorageを含む、スクリプトが書き込める保存領域をすべて削除する（[WebKit](https://webkit.org/?p=10218)）。そのため、8日以上空けて再訪したSafariのユーザーには、常に新しいビジターIDが発行される。これは、R3に反する。
+Another possible method has the SDK write the visitor ID to a cookie or localStorage. This method works wherever the delivery server is placed. However, in Safari, the retention period of cookies written by scripts is at most 7 days ([Web Tantousha Forum](https://webtan.impress.co.jp/e/2019/03/07/32041)). Furthermore, when Safari is used for 7 days without the user interacting with the site, Safari deletes all script-writable storage, including localStorage ([WebKit](https://webkit.org/?p=10218)). Therefore, Safari users who return after 8 days or more always receive a new visitor ID. This violates R3.
 
-## Q4 まとめて送るか
+## Q4 Whether to send in batches
 
-このプロダクトは、イベントを発生から5秒以内に示すことを目指す。SDKが複数のイベントをまとめて送ると、まとめて送るための待ち時間は、そのまま送信の遅れになる。
+The product aims to show events within 5 seconds of occurrence. If the SDK sends multiple events in a batch, the wait for batching directly becomes a delay in sending.
 
-### 採用案：最大1秒の間のイベントをまとめて送る
+### Chosen design: Send the events within up to 1 second in a batch
 
-SDKは、イベントが発生すると、そこから1秒の間に発生したイベントとまとめて、1回のリクエストで送る。1人のユーザーのイベントは、短い間隔で続けて発生することがある。たとえば、ページを開いた直後には、page\_viewと複数のカスタムイベントが同時に発生することがある。5件のイベントが同時に発生した場合、まとめて送れば、5回のリクエストが1回になる。その分、配信サーバーが受け付けるリクエストの数が減る。この待ち時間を1秒とすれば、5秒のうち送信と記録には4秒が残る。
+When an event occurs, the SDK batches it with the events that occur within 1 second from then and sends them in one request. One user's events can occur in quick succession. For example, right after a page opens, a page\_view and several custom events can occur at the same time. If 5 events occur at the same time, sending them in a batch turns 5 requests into 1. The number of requests that the delivery server accepts decreases accordingly. If this wait is 1 second, 4 of the 5 seconds remain for sending and recording.
 
-まとめて送るのを待つ間にページが閉じられる場合も、SDKはページが非表示になった時点で送るので、N3を満たす。
+Even when the page is closed while the SDK waits to send a batch, the SDK sends when the page becomes hidden, so the design meets N3.
 
-### 棄却案：1件ずつ送る
+### Rejected alternative: Send events one at a time
 
-イベントが発生した時点で1件ずつ送る方法も考えられる。この方法では、まとめて送るための待ち時間による遅れは生じず、イベントは最も早く配信サーバーに届く。しかし、短い間隔で続けて発生したイベントも別々のリクエストで送られるので、配信サーバーが受け付けるリクエストの数は減らない。1秒の遅れは5秒の目標に比べて小さいので、まとめて送る方法を採る。
+Another possible method sends each event as soon as it occurs. With this method, there is no delay from waiting for a batch, and events reach the delivery server as early as possible. However, events that occur in quick succession are also sent in separate requests, so the number of requests that the delivery server accepts does not decrease. A 1-second delay is small compared with the 5-second target, so the design sends in batches.
 
-## Q5 イベントの形式
+## Q5 Event format
 
-イベントの形式は、配信サーバーのGoとSDKのTypeScriptの間で食い違わない必要がある。そこで、イベントの形式は1か所にスキーマとして定義し、各言語の型はその定義から生成する。また、イベントの送信は、ユーザーがページを見たり操作したりするたびに起こる。
+The event format must not diverge between Go in the delivery server and TypeScript in the SDK. Therefore, the event format is defined as a schema in one place, and the types for each language are generated from that definition. In addition, sending events happens every time a user views or interacts with a page.
 
-### 採用案：`.proto` で定義し、バイナリで送る
+### Chosen design: Define in `.proto` and send as binary
 
-このプロダクトは、イベントの形式をProtocol Buffersで定義し、SDKはイベントをそのバイナリ形式で送る（メッセージの定義は詳細設計の「イベントの形式」）。次の表は、1件のイベントを送るリクエストの本文の大きさである。どちらの形式でも、イベントIDは36文字のUUIDの文字列、日時はミリ秒の整数とする。
+The product defines the event format with Protocol Buffers, and the SDK sends events in its binary format (the message definition is in "Event format" in the detailed design). The following table shows the size of the request body that sends one event. In both formats, the event ID is a 36-character UUID string and times are integers in milliseconds.
 
-| イベント | JSON（バイト） | Protocol Buffersのバイナリ（バイト） |
+| Event | JSON (bytes) | Protocol Buffers binary (bytes) |
 | --- | --- | --- |
-| add\_to\_cart（item\_id=123、price=2980） | 196 | 111 |
+| add\_to\_cart (item\_id=123, price=2980) | 196 | 111 |
 | page\_view | 166 | 77 |
 
-バイナリの本文は、JSONの約半分から6割の大きさになる。SDKはkeepaliveを指定したfetchでイベントを送り、その本文は64KiBまでに制限される（[MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)）。本文が小さい分、1回のリクエストにより多くのイベントが収まり、配信サーバーが読み込む本文も小さくなる。
+The binary body is about half to 60% of the size of JSON. The SDK sends events with fetch with keepalive specified, and that body is limited to 64 KiB ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)). Because the body is smaller, more events fit in one request, and the body that the delivery server reads is also smaller.
 
-この方法では、SDKに、Protocol Buffersのライブラリと生成したコードが加わる。protobuf-esでは、ライブラリと小さなスキーマの生成コードを合わせたブラウザ向けのバンドルは、gzip後で19KB未満である（[Buf](https://buf.build/blog/protobuf-es-performance)）。また、ブラウザの開発者ツールで送った内容を読むには、デシリアライズする手段が必要になる。
+With this design, the Protocol Buffers library and the generated code are added to the SDK. With protobuf-es, the browser bundle containing the library and the generated code for a small schema is under 19 KB after gzip ([Buf](https://buf.build/blog/protobuf-es-performance)). In addition, reading the sent content in the browser's developer tools requires a way to deserialize it.
 
-### 棄却案：JSONで送る
+### Rejected alternative: Send as JSON
 
-`.proto` で定義した型をproto3が定めるJSON形式で送る方法や、OpenAPI（JSON Schema）で定義してJSONで送る方法も考えられる。OpenAPIで定義しても、GoとTypeScriptの型を生成できる。どちらの定義でも、型は1か所から生成されるので、配信サーバーとSDKの間で形式は食い違わない。また、送った内容を開発者ツールでそのまま読める。
+Other possible methods send the types defined in `.proto` in the JSON format that proto3 defines, or define the format with OpenAPI (JSON Schema) and send JSON. A definition in OpenAPI can also generate Go and TypeScript types. With either definition, the types are generated from one place, so the format does not diverge between the delivery server and the SDK. In addition, developers can read the sent content as is in the developer tools.
 
-しかし、本文は上の表のJSONの大きさになり、バイナリの約1.8倍から2.2倍になる。配信サーバーは、イベントを受けるたびにこの本文を読み込む。送った内容を読めることは開発のときに役立つ。それでも、頻繁に起こる送信の処理を軽く保つために、バイナリで送る方法を採る。
+However, the body has the JSON sizes in the table above, about 1.8 to 2.2 times the binary size. The delivery server reads this body every time it receives events. Being able to read the sent content is useful during development. Even so, to keep the frequent sending process light, the design sends binary.
 
-## Q6 SDKの配布の仕方
+## Q6 How to distribute the SDK
 
-N1とN2は、配信サーバーが止まっている間もSDKがページの中で動いていることを前提とする。SDKがこの前提を満たすかどうかは、WebサイトがSDKのコードをどこから読み込むかで決まる。
+N1 and N2 assume that the SDK keeps running in the page while the delivery server is down. Whether the SDK meets this assumption depends on where the website loads the SDK's code from.
 
-### 採用案：npmのパッケージとして配布し、Webサイトのビルドに組み込む
+### Chosen design: Distribute as an npm package and build it into the website
 
-このプロダクトは、SDKをnpmのパッケージとして配布する。Webサイトは、SDKを自身のコードと一緒にビルドし、自身のサーバーやCDNから配信する。そのため、配信サーバーが止まっていても、ページを開いたブラウザはSDKを読み込める。SDKは、停止中に発生したイベントを保持し、配信サーバーの再開後に再送する（N2）。
+The product distributes the SDK as an npm package. The website builds the SDK together with its own code and serves it from its own servers or CDN. Therefore, even when the delivery server is down, a browser that opens the page can load the SDK. The SDK retains events that occur during the outage and resends them after the delivery server resumes (N2).
 
-この方法では、SDKを更新するには、Webサイトが新しいバージョンのSDKでビルドし、リリースする必要がある。そのため、配信サーバーには、古いバージョンのSDKからもイベントが届く。バージョンによる形式の違いは、Q5の `.proto` の定義で吸収する。Protocol Buffersは、フィールドを番号で識別するので、番号を変えずにフィールドを追加すれば、新しい型でも古い型で書いたメッセージを読める（[Protocol Buffers](https://protobuf.dev/programming-guides/proto3/)）。
+With this design, to update the SDK, the website needs to build with a new version of the SDK and release it. Therefore, events also reach the delivery server from old versions of the SDK. The `.proto` definition from Q5 absorbs the format differences between versions. Protocol Buffers identifies fields by number, so if a field is added without changing existing numbers, the new type can read messages written with the old type ([Protocol Buffers](https://protobuf.dev/programming-guides/proto3/)).
 
-### 棄却案：配信サーバーのパスから `<script>` で読み込む
+### Rejected alternative: Load from a path on the delivery server with `<script>`
 
-Webサイトが、配信サーバーのパスに置いたSDKのファイルを、`<script>` で読み込む方法も考えられる。自分のサーバーで動かす解析ツールのMatomoは、この方法で、ブラウザにMatomoのサーバーから matomo.js を読み込ませる（[Matomo](https://matomo.org/faq/faq_19087/)）。この方法では、SDKを更新するときに、Webサイトのリリースを待つ必要がない。
+Another possible method has the website load an SDK file placed at a path on the delivery server with `<script>`. Matomo, a self-hosted analytics tool, uses this method to have the browser load matomo.js from the Matomo server ([Matomo](https://matomo.org/faq/faq_19087/)). With this method, updating the SDK does not need to wait for a website release.
 
-しかし、配信サーバーが止まっている間に開かれたページは、SDKのファイルを読み込めない。ブラウザがファイルをキャッシュしていなければ、そのページではSDKが動かない。そのため、停止中にそのページで発生したイベントは、保持されず、再送もされない。これは、N2に反する。また、SDKが読み込まれないページで、Webサイトのコードがカスタムイベントを送る処理を呼ぶと、エラーが起きる。これを防いでN1を満たすには、SDKを読み込む前の呼び出しをためておく仕組みを、Webサイトのページに別に置く必要がある。
+However, pages opened while the delivery server is down cannot load the SDK file. If the browser has not cached the file, the SDK does not run on that page. Therefore, events that occur on that page during the outage are neither retained nor resent. This violates N2. In addition, on a page where the SDK is not loaded, an error occurs when the website's code calls the function that sends a custom event. To prevent this and meet N1, the website's pages need a separate mechanism that queues calls made before the SDK loads.
 
-## 詳細設計
+## Detailed design
 
-### イベントの発生
+### Event occurrence
 
-SDKは、ページを開いたときと、SPAで画面が切り替わってURLが変わったときに、ページビューを計測する（R1）。SPAは、画面を切り替えるときに、History APIのpushState()またはreplaceState()でURLを書き換える（[Google アナリティクス](https://developers.google.com/analytics/devguides/collection/ga4/single-page-applications?hl=ja)）。また、ユーザーがブラウザの戻ると進むを使うと、popstateイベントが発生する。そこで、SDKは、この3つを契機としてURLを調べ、URLが変わっていればページビューを計測する。URLが変わったかどうかは、Q1で決めた方法で判定する。また、ブラウザが「戻る」「進む」でページをbfcacheから復元すると、ページのスクリプトは読み込み直されず、popstateも発生しない（[web.dev](https://web.dev/articles/bfcache)）。そこで、SDKは、pageshowイベントで復元を検知したときにもページビューを計測する。カスタムイベントは、Webサイトのコードが、イベント名とイベントパラメータを指定してSDKに渡す（R2）。
+The SDK measures a page view when a page opens and when the URL changes because an SPA switches screens (R1). When an SPA switches screens, it rewrites the URL with pushState() or replaceState() of the History API ([Google Analytics](https://developers.google.com/analytics/devguides/collection/ga4/single-page-applications?hl=ja)). In addition, when a user uses the browser's back and forward buttons, a popstate event occurs. Therefore, the SDK checks the URL on these three triggers and measures a page view if the URL has changed. The SDK determines whether the URL has changed with the method decided in Q1. In addition, when the browser restores a page from the bfcache on "back" or "forward", the page's scripts are not reloaded and popstate does not occur ([web.dev](https://web.dev/articles/bfcache)). Therefore, the SDK also measures a page view when it detects a restore with the pageshow event. For custom events, the website's code passes the event name and event parameters to the SDK (R2).
 
-SDKは、URLが変わったかどうかを、記録しないクエリパラメータを除く前のURLで判定する。そのため、記録しないパラメータだけが変わった場合も、ページビューは計測され、前のページビューと同じURLで記録される。
+The SDK determines whether the URL has changed using the URL before it removes the query parameters that are not recorded. Therefore, even when only parameters that are not recorded change, the SDK measures a page view, and the product records it with the same URL as the previous page view.
 
-### イベントの形式
+### Event format
 
-SDKが1回のリクエストで送るメッセージは、次の `.proto` のとおりである。イベントパラメータの値には、商品IDのような文字列と、価格のような数値が混ざる（R2）。そこで、値は、文字列、整数、小数、真偽値のどれか1つを持つ型で表す。ビジターIDは、メッセージに含めず、配信サーバーがCookieから付ける（Q3）。
+The message that the SDK sends in one request is defined in the following `.proto`. Event parameter values mix strings, such as product IDs, and numbers, such as prices (R2). Therefore, a value is represented by a type that holds exactly one of a string, an integer, a floating-point number, or a boolean. The visitor ID is not included in the message; the delivery server attaches it from the cookie (Q3).
 
 ```proto
 syntax = "proto3";
 
-// SDKが1回のリクエストで送るイベントのまとまり
+// A batch of events that the SDK sends in one request
 message CollectRequest {
-  int64 sent_at_ms = 1;          // 送信日時（ブラウザの時計、ミリ秒）
+  int64 sent_at_ms = 1;          // Sending time (browser clock, milliseconds)
   repeated Event events = 2;
 }
 
 message Event {
   string event_id = 1;           // UUIDv4
-  string name = 2;               // page_view、add_to_cart など
-  map<string, Value> params = 3; // イベントパラメータ
-  string url = 4;                // 指定したクエリパラメータだけを残したURL（Q2）
-  int64 occurred_at_ms = 5;      // 発生日時（ブラウザの時計、ミリ秒）
+  string name = 2;               // page_view, add_to_cart, etc.
+  map<string, Value> params = 3; // Event parameters
+  string url = 4;                // URL with only the specified query parameters kept (Q2)
+  int64 occurred_at_ms = 5;      // Occurrence time (browser clock, milliseconds)
 }
 
-// イベントパラメータの値。どれか1つを持つ
+// An event parameter value. Holds exactly one of the following
 message Value {
   oneof kind {
     string string_value = 1;
@@ -187,47 +187,47 @@ message Value {
 }
 ```
 
-### イベントIDと発生日時
+### Event ID and occurrence time
 
-N2の再送では、同じイベントが2回届くことがある。一方、ユーザーが同じ商品を2回カートに入れた場合も、中身が同じイベントが2件届く。この2つの場合は、中身だけでは区別できない。そこで、SDKは、イベントの発生時に一意なイベントIDを付け、再送でも同じイベントIDを送る。イベントIDには、122ビットの乱数を含むUUIDv4を使う。各ブラウザのSDKは、互いに調整せずにイベントIDを生成する。そのため、異なるブラウザのイベントが同じイベントIDを持たないだけの長さの乱数が要る。
+With the resending in N2, the same event can arrive twice. However, when a user adds the same product to the cart twice, two events with the same content also arrive. These two cases cannot be distinguished by content alone. Therefore, the SDK attaches a unique event ID when an event occurs, and sends the same event ID when resending. The event ID is a UUIDv4, which contains 122 random bits. The SDK in each browser generates event IDs without coordinating with other browsers. Therefore, the random part needs to be long enough that events from different browsers do not share an event ID.
 
-SDKは、発生日時をブラウザの時計で記録する。配信サーバーが受け取った日時を発生日時とすると、N2で再送されたイベントは最大で10分遅れた日時を持つからである。ただし、ブラウザの時計は正しいとは限らない。そこで、SDKは送信日時も送り、配信サーバーは受信日時と送信日時の差を時計のずれとみなして、発生日時を補正する。たとえば、時計が3分遅れたブラウザで、ブラウザの時計の09:58:15にイベントが発生し、10:02:00に送られたとする。配信サーバーが10:05:00に受け取ると、ずれは3分（10:05:00 − 10:02:00）であり、補正後の発生日時は10:01:15（09:58:15 + 3分）になる。補正後の発生日時には、送信にかかった時間の分だけ、実際より遅くなる誤差が残る。
+The SDK records the occurrence time with the browser's clock. This is because, if the time when the delivery server receives an event were used as the occurrence time, an event resent under N2 would have a time up to 10 minutes late. However, the browser's clock is not always correct. Therefore, the SDK also sends the sending time, and the delivery server treats the difference between the reception time and the sending time as the clock skew and corrects the occurrence time. For example, suppose that, in a browser whose clock is 3 minutes behind, an event occurs at 09:58:15 by the browser's clock and is sent at 10:02:00. If the delivery server receives it at 10:05:00, the skew is 3 minutes (10:05:00 − 10:02:00), and the corrected occurrence time is 10:01:15 (09:58:15 + 3 minutes). The corrected occurrence time retains an error that makes it later than the actual time by the time the sending took.
 
-### 送信が成功するまでの保持
+### Retention until sending succeeds
 
-SDKは、送信が成功するまで、イベントをsessionStorageに保存する。sessionStorageは、タブごとの保存領域であり、同じタブの中でページを移動しても残り、タブを閉じると消える（[MDN](https://developer.mozilla.org/ja/docs/Web/API/Window/SessionStorage)）。そのため、配信サーバーの停止中にユーザーがページを移動しても、SDKはイベントを再送できる（N2）。localStorageに保存すれば次の訪問でも再送できるが、その再送はN2が求める範囲を超える。配信サーバーからレスポンスが返らない場合や、一時的に受け付けられないことを示すレスポンス（408、429、5xx）が返った場合は、SDKは間隔を広げながら再送する。それ以外の失敗を示すレスポンス（400など）が返った場合は、再送しても受け付けられないので、SDKはそのイベントを削除する。発生から10分を過ぎたイベントも、SDKは削除する。
+The SDK stores events in sessionStorage until they are sent successfully. sessionStorage is per-tab storage that persists across page navigation within the same tab and is cleared when the tab closes ([MDN](https://developer.mozilla.org/ja/docs/Web/API/Window/SessionStorage)). Therefore, even if the user navigates to another page while the delivery server is down, the SDK can resend the events (N2). If the SDK stored events in localStorage, it could also resend them on the next visit, but that resending goes beyond what N2 requires. When the delivery server returns no response, or returns a response that indicates it temporarily cannot accept the request (408, 429, 5xx), the SDK resends with increasing intervals. When the delivery server returns a response that indicates any other failure (such as 400), resending would not be accepted either, so the SDK deletes those events. The SDK also deletes events more than 10 minutes after they occurred.
 
-### 送信
+### Sending
 
-SDKは、keepaliveを指定したfetchでイベントを送る。keepaliveを指定したリクエストは、送ったページが閉じられても中断されない（[MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)）。同じ目的のAPIであるnavigator.sendBeaconは、ブラウザが送信をキューに追加できたかどうかだけを返す（[Chrome for Developers](https://developer.chrome.com/blog/send-beacon-data-in-chrome-39?hl=ja)）。そのため、sendBeaconを使うと、SDKは配信サーバーが受け取ったかどうかを知ることができず、N2の再送を判断できない。
+The SDK sends events with fetch with keepalive specified. A request with keepalive specified is not aborted even if the page that sent it closes ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)). navigator.sendBeacon, an API with the same purpose, returns only whether the browser was able to add the transmission to its queue ([Chrome for Developers](https://developer.chrome.com/blog/send-beacon-data-in-chrome-39?hl=ja)). Therefore, with sendBeacon, the SDK cannot know whether the delivery server received the events, and cannot decide on resending under N2.
 
-Firefoxが133（2024年11月）で対応したので、主要なブラウザはすべてkeepaliveに対応している（[MDN](https://developer.mozilla.org/en-US/Firefox/Releases/133)）。SDKは、Q5で述べた64KiBの上限に本文が収まるように、1回に送るイベントの量に上限を設ける。
+Firefox added support in version 133 (November 2024), so all major browsers support keepalive ([MDN](https://developer.mozilla.org/en-US/Firefox/Releases/133)). The SDK limits the amount of events it sends at once so that the body fits within the 64 KiB limit described in Q5.
 
-タブが非表示になったときは、SDKは、まとめて送るのを待たずに、保存しているイベントを送る。ページを離れるときにデータを送る方法としては、visibilitychangeイベントで送る方法が最も確実である（[MDN](https://developer.mozilla.org/ja-JP/docs/Web/API/Navigator/sendBeacon)）。そのため、ページを移る直前やタブを閉じる直前のイベントも送られる（N3）。
+When the tab becomes hidden, the SDK sends the stored events without waiting for a batch. The most reliable way to send data when leaving a page is to send it on the visibilitychange event ([MDN](https://developer.mozilla.org/ja-JP/docs/Web/API/Navigator/sendBeacon)). Therefore, events just before the user moves to another page or closes the tab are also sent (N3).
 
-SDKは、送信を始めるとすぐに処理を戻す。そのため、配信サーバーがレスポンスを返さなくても、ページの表示と操作は続く（N1）。
+The SDK returns control immediately after it starts sending. Therefore, even if the delivery server returns no response, page display and interactions continue (N1).
 
-### ビジターIDの発行
+### Issuing visitor IDs
 
-配信サーバーは、ビジターIDを持たないブラウザからイベントが届くと、128ビットの乱数をビジターIDとして発行する。128ビットの乱数を使うのは、配信サーバーが発行済みのビジターIDと照らし合わせなくても、異なるブラウザに異なるビジターIDを発行するためである。
+When an event arrives from a browser that has no visitor ID, the delivery server issues a 128-bit random number as the visitor ID. The delivery server uses a 128-bit random number so that it issues different visitor IDs to different browsers without checking against visitor IDs it has already issued.
 
-## 参考文献
+## References
 
-- Philip Walton、Barry Pollard「[Back/forward cache](https://web.dev/articles/bfcache)」、web.dev
-- Google「[シングルページ アプリケーションを測定する](https://developers.google.com/analytics/devguides/collection/ga4/single-page-applications?hl=ja)」、アナリティクス 開発者向けガイド
-- MDN「[Window: sessionStorage プロパティ](https://developer.mozilla.org/ja/docs/Web/API/Window/SessionStorage)」
-- MDN「[Firefox 133 release notes for developers](https://developer.mozilla.org/en-US/Firefox/Releases/133)」
-- Chrome for Developers「[ビーコンデータを送信する（Chrome 39）](https://developer.chrome.com/blog/send-beacon-data-in-chrome-39?hl=ja)」
-- MDN「[Navigator: sendBeacon() メソッド](https://developer.mozilla.org/ja-JP/docs/Web/API/Navigator/sendBeacon)」
-- 柳井 隆道、Web担編集部「[AppleがITP 2.1導入決定。JavaScript生成cookieの保存期間が7日間へ。どう対処するかまとめた](https://webtan.impress.co.jp/e/2019/03/07/32041)」、Web担当者Forum
-- Wenson Hsieh「[Cap cookie lifetimes to 7 days for responses from third party IP addresses](https://lists.webkit.org/pipermail/webkit-changes/2022-October/277810.html)」、webkit-changes
-- AWS「[Elastic Load Balancing の仕組み](https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html)」、Elastic Load Balancing ユーザーガイド
-- A. Barth「[RFC 6265: HTTP State Management Mechanism](https://rfc-editor.org/rfc/rfc6265)」、IETF
-- Snowplow「[Snowplow's New ID Service Support: Avoid the impact of ITP on cookie expiration](https://snowplow.io/blog/snowplows-new-id-service-support)」
-- John Wilander「[Full Third-Party Cookie Blocking and More](https://webkit.org/?p=10218)」、WebKit
-- MDN「[RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)」
-- Buf「[Protobuf-ES performance](https://buf.build/blog/protobuf-es-performance)」
-- Protocol Buffers「[Language Guide (proto 3)](https://protobuf.dev/programming-guides/proto3/)」
-- Matomo「[Matomo FAQ（faq\_19087）](https://matomo.org/faq/faq_19087/)」
-- Vue Router「[Different History modes](https://router.vuejs.org/guide/essentials/history-mode)」
-- Google「[個人を特定できる情報（PII）を送信しないようにするためのヒント](https://support.google.com/analytics/answer/6366371?hl=ja)」、アナリティクス ヘルプ
+- Philip Walton, Barry Pollard, "[Back/forward cache](https://web.dev/articles/bfcache)", web.dev
+- Google, "[Measure single-page applications](https://developers.google.com/analytics/devguides/collection/ga4/single-page-applications?hl=ja)", Analytics developer guides
+- MDN, "[Window: sessionStorage property](https://developer.mozilla.org/ja/docs/Web/API/Window/SessionStorage)"
+- MDN, "[Firefox 133 release notes for developers](https://developer.mozilla.org/en-US/Firefox/Releases/133)"
+- Chrome for Developers, "[Send beacon data in Chrome 39](https://developer.chrome.com/blog/send-beacon-data-in-chrome-39?hl=ja)"
+- MDN, "[Navigator: sendBeacon() method](https://developer.mozilla.org/ja-JP/docs/Web/API/Navigator/sendBeacon)"
+- Takamichi Yanai, Web Tantousha Forum editorial team, "[Apple introduces ITP 2.1: retention of JavaScript-set cookies limited to 7 days, and how to respond](https://webtan.impress.co.jp/e/2019/03/07/32041)", Web Tantousha Forum
+- Wenson Hsieh, "[Cap cookie lifetimes to 7 days for responses from third party IP addresses](https://lists.webkit.org/pipermail/webkit-changes/2022-October/277810.html)", webkit-changes
+- AWS, "[How Elastic Load Balancing works](https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html)", Elastic Load Balancing User Guide
+- A. Barth, "[RFC 6265: HTTP State Management Mechanism](https://rfc-editor.org/rfc/rfc6265)", IETF
+- Snowplow, "[Snowplow's New ID Service Support: Avoid the impact of ITP on cookie expiration](https://snowplow.io/blog/snowplows-new-id-service-support)"
+- John Wilander, "[Full Third-Party Cookie Blocking and More](https://webkit.org/?p=10218)", WebKit
+- MDN, "[RequestInit](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)"
+- Buf, "[Protobuf-ES performance](https://buf.build/blog/protobuf-es-performance)"
+- Protocol Buffers, "[Language Guide (proto 3)](https://protobuf.dev/programming-guides/proto3/)"
+- Matomo, "[Matomo FAQ (faq\_19087)](https://matomo.org/faq/faq_19087/)"
+- Vue Router, "[Different History modes](https://router.vuejs.org/guide/essentials/history-mode)"
+- Google, "[Best practices to avoid sending Personally Identifiable Information (PII)](https://support.google.com/analytics/answer/6366371?hl=ja)", Analytics Help

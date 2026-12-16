@@ -1,76 +1,76 @@
-# DD: ポップアップの表示
+# DD: Displaying popups
 
-## 背景
+## Background
 
-PRD: ポップアップの表示は、Webサイトが、配信条件に当てはまるユーザーに（R1）、まだ表示していないポップアップのうち（R2）、登録日時が最も新しいものを1つ（R3）、ページを開いてから5秒後に表示し（R4）、表示、クリック、閉じる操作を送信すること（R5）を求める。また、ポップアップの登録や配信期間の変化を1分以内に反映し（N1）、配信サーバーが止まっていてもページを普段どおり動かすこと（N2）を求める。
+PRD: Displaying popups requires that the website show, to users who match the delivery conditions (R1), one popup that is the one with the newest registration time (R3) among the popups not yet shown (R2), 5 seconds after the page opens (R4), and that the website send display, click, and close actions (R5). It also requires that the website reflect popup registrations and changes in the delivery period within 1 minute (N1), and that pages work as usual even when the delivery server is down (N2).
 
-このうちR1とR3は、ポップアップの行と、開いたページのパスと、今の日時から決まる。これに対し、R2は、そのユーザーが過去にどのポップアップを表示したかで決まる。この履歴をどこに保存するかによって、表示するポップアップをSDKと配信サーバーのどちらが決めるかが決まり、さらにSDKがその決定をどう受け取るかが決まる。
+Of these, R1 and R3 are determined by the popup rows, the path of the opened page, and the current time. In contrast, R2 depends on which popups the user has been shown in the past. Where this history is stored determines whether the SDK or the delivery server decides which popup to show, and that in turn determines how the SDK receives the decision.
 
-この DD が答える問いは、表示するポップアップを誰がどの情報で決め、SDKにどう渡し、ページにどう表示すれば、これらの要件を満たせるかである。
+The question that this DD answers is who decides which popup to show and with what information, how the decision is passed to the SDK, and how the popup is shown in the page, so that these requirements are met.
 
-## 概要
+## Overview
 
-SDKと配信サーバーは、次の順にポップアップを表示する（図1）。
+The SDK and the delivery server show a popup in the following order (Figure 1).
 
-1. SDKは、ページビューを、これまでどおり最大1秒の間のイベントとまとめて配信サーバーに送る。
-2. 配信サーバーは、リクエストのイベントを記録した後、リクエストに含まれるページビューごとに、表示するポップアップを決める。配信サーバーは、配信条件に当てはまるポップアップから、そのビジターが表示済みのものを記録したイベントで除き（Q1）、登録日時が最も新しいものを1つ選ぶ。
-3. 配信サーバーは、ページビューごとに決めたポップアップを、そのリクエストのレスポンスに載せて返す（Q2）。
-4. SDKは、ページビューの発生から5秒たち、ユーザーがまだ同じページにいれば、ポップアップをShadow DOMの中に表示する（Q3）。
-5. SDKは、表示、クリック、閉じる操作を、ポップアップのIDを付けたイベントとして送る。配信サーバーは、これらをほかのイベントと同じく記録する。
+1. The SDK sends page views to the delivery server, batched with the events of up to 1 second, as before.
+2. After the delivery server records the events in the request, it decides which popup to show for each page view in the request. From the popups that match the delivery conditions, the delivery server excludes those that the visitor has already been shown, using the recorded events (Q1), and selects the one with the newest registration time.
+3. The delivery server returns the popup that it decided for each page view in the response to that request (Q2).
+4. When 5 seconds have passed since the page view occurred and the user is still on the same page, the SDK shows the popup inside Shadow DOM (Q3).
+5. The SDK sends display, click, and close actions as events with the popup ID. The delivery server records them like any other events.
 
-![図1 ポップアップを表示する構成](images/dd-display-1.svg)
+![Figure 1: Configuration for displaying popups](images/dd-display-1.svg)
 
-図1 ポップアップを表示する構成。上段はWebサイトのページの中でSDKが行う処理、下段は配信サーバーの処理を示す。色付きの枠は、この DD の論点で決める処理である。括弧内は、その処理を決める論点である。
+Figure 1: Configuration for displaying popups. The top row shows the processing that the SDK performs inside a website page, and the bottom row shows the processing of the delivery server. The colored boxes are the processing that the design questions in this DD decide. The parentheses show the design question that decides each process.
 
-この構成のうち、選択肢の間にトレードオフがあり、判断を要するのは次の3つである。
+Of this configuration, the following three parts involve trade-offs between options and require a decision.
 
-- 表示済みの判定（Q1、R2）：判定のための新しいテーブルを持たずに済む代わりに、表示のイベントだけを検索する部分インデックスを置く。
-- 表示するポップアップの受け取り方（Q2、R4、N2）：配信サーバーへのリクエストが増えない代わりに、イベントを受け付けるリクエストのレスポンスが、ポップアップも運ぶ。
-- ページの中での表示の仕方（Q3、R1、N2）：WebサイトのCSSとポップアップのCSSが互いに影響しない代わりに、継承されるプロパティを打ち消す必要がある。
+- Checking whether a popup was already shown (Q1, R2): The delivery server needs no new table for the check; in exchange, it adds a partial index that searches only impression events.
+- How the SDK receives the popup to show (Q2, R4, N2): Requests to the delivery server do not increase; in exchange, the response to the request that accepts events also carries popups.
+- How the SDK shows the popup in the page (Q3, R1, N2): The website's CSS and the popup's CSS do not affect each other; in exchange, the SDK must reset inherited properties.
 
-## Q1 表示済みの判定
+## Q1 Checking whether a popup was already shown
 
-R2を満たすには、表示するポップアップを決めるときに、そのビジターがそのポップアップを表示したことがあるかを知る必要がある。R2は、ユーザーが後日の訪問でも同じポップアップを見ないことを求める。そのため、表示した事実は、ビジターIDと同じ期間保存する必要がある。ビジターIDのCookieの有効期限は約400日である。表示した事実は、R5の表示のイベントとして、すでに記録される。
+To satisfy R2, the delivery server must know, when it decides which popup to show, whether the visitor has been shown that popup before. R2 requires that users not see the same popup even on later visits. Therefore, the delivery server must retain the fact of display for the same period as the visitor ID. The visitor ID cookie expires in about 400 days. The fact of display is already recorded as the impression event of R5.
 
-### 採用案：記録した表示のイベントを、部分インデックスで検索する
+### Chosen design: Search recorded impression events with a partial index
 
-配信サーバーは、記録したイベントのうち、表示のイベントだけを含む部分インデックスを置く（[PostgreSQL](https://www.postgresql.org/docs/current/indexes-partial.html)）。インデックスの列は、ビジターID、ポップアップのID、発生日時である。表示するポップアップを決めるとき、配信サーバーは、このインデックスで、そのビジターとポップアップの組について、配信期間の開始以降に発生した表示のイベントがあるかを検索する。記録は発生日時の月ごとのテーブルに分けてあるので、配信サーバーが検索するのは、配信期間の開始以降の月のテーブルのインデックスだけである。
+The delivery server creates a partial index that contains only the impression events among the recorded events ([PostgreSQL](https://www.postgresql.org/docs/current/indexes-partial.html)). The index columns are the visitor ID, the popup ID, and the occurrence time. When the delivery server decides which popup to show, it uses this index to search for an impression event for that pair of visitor and popup that occurred at or after the start of the delivery period. The records are split into tables by month of occurrence time, so the delivery server searches only the indexes of the tables for the months from the start of the delivery period onward.
 
-ページビューのたびに行う判定は、頻繁に起こる。これに対し、表示のイベントは、R2により1人のユーザーにつき1つのポップアップで多くて1件である。部分インデックスを使うと、頻繁に起こる判定は1回の索引の探索で済み、インデックスを更新する負担は、あまり起こらない表示のイベントの記録にだけかかる。
+The check on each page view happens frequently. In contrast, because of R2, impression events occur at most once per user per popup. With a partial index, the frequent check takes a single index lookup, and the cost of updating the index falls only on recording impression events, which happen rarely.
 
-配信サーバーは、リクエストのイベントを記録した後に、表示するポップアップを決める。そのため、同じリクエストに表示のイベントとページビューが入っているときは、そのページビューの決定で、そのポップアップを表示済みとして扱う。
+The delivery server decides which popup to show after it records the events in the request. Therefore, when the same request contains an impression event and a page view, the delivery server treats that popup as already shown in the decision for that page view.
 
-この方法では、表示のイベントが記録される前に同じユーザーが次のページを開くと、配信サーバーはそのポップアップを表示済みと判定できない。そこで、SDKは、表示したポップアップのIDをsessionStorageにも保存し、同じタブではそのIDのポップアップを表示しない。後日の訪問での判定は、配信サーバーの記録が担う。
+With this method, if the same user opens the next page before the impression event is recorded, the delivery server cannot determine that the popup was already shown. Therefore, the SDK also stores the ID of the shown popup in sessionStorage, and does not show the popup with that ID in the same tab. The records on the delivery server handle the check on later visits.
 
-### 棄却案：表示済みの組を専用のテーブルに保存する
+### Rejected alternative: Store already-shown pairs in a dedicated table
 
-配信サーバーが表示のイベントを記録するときに、ビジターIDとポップアップのIDの組を専用のテーブルにも書き込み、そのテーブルで判定する方法も考えられる。判定にかかる処理は、採用案と同じく1回の索引の探索である。
+Another option is for the delivery server, when it records an impression event, to also write the pair of visitor ID and popup ID to a dedicated table, and to use that table for the check. The check takes one index lookup, the same as in the chosen design.
 
-しかし、この方法では、イベントを記録する処理が、イベント名を見て専用のテーブルに書き込む分岐を持つ。また、表示した事実を、記録したイベントと専用のテーブルの2か所に持つ。採用案の部分インデックスは、同じ探索の速さを、PostgreSQLが管理するインデックスだけで実現する。そのため、専用のテーブルは持たない。
+However, with this method, the process that records events has a branch that looks at the event name and writes to the dedicated table. Also, the fact of display is kept in two places: the recorded events and the dedicated table. The partial index in the chosen design achieves the same lookup speed with only an index that PostgreSQL manages. Therefore, the delivery server does not keep a dedicated table.
 
-### 棄却案：SDKがlocalStorageに保存する
+### Rejected alternative: The SDK stores the history in localStorage
 
-SDKが、表示したポップアップのIDをlocalStorageに保存し、表示するかを自分で判定する方法も考えられる。この方法では、配信サーバーは判定に関わらない。
+Another option is for the SDK to store the IDs of shown popups in localStorage and to decide by itself whether to show a popup. With this method, the delivery server is not involved in the check.
 
-しかし、Safariは、ユーザーがサイトを7日間使わないと、スクリプトが書き込める保存領域を削除する（[WebKit](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)）。そのため、8日以上空けて再び訪れたユーザーには、同じポップアップが再び表示され、R2に反する。
+However, Safari deletes the storage that scripts can write to when the user has not used the site for 7 days ([WebKit](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)). Therefore, a user who visits again after 8 or more days would see the same popup again, which violates R2.
 
-## Q2 表示するポップアップの受け取り方
+## Q2 How the SDK receives the popup to show
 
-Q1により、表示するポップアップは、記録したイベントを検索できる配信サーバーが決める。SDKは、ページを開くたびに、配信サーバーの決定を受け取る必要がある。R4により、SDKはページを開いてから5秒後に表示するので、決定はそれまでに届けばよい。また、N2により、SDKは決定を待つ間もページの表示と操作を止めてはならない。
+Because of Q1, the delivery server, which can search the recorded events, decides which popup to show. The SDK must receive the delivery server's decision every time a page opens. Because of R4, the SDK shows the popup 5 seconds after the page opens, so the decision only needs to arrive by then. Also, because of N2, the SDK must not block page display or interaction while it waits for the decision.
 
-### 採用案：ページビューを送るリクエストのレスポンスで受け取る
+### Chosen design: Receive the decision in the response to the request that sends page views
 
-SDKは、ページビューを、これまでどおり最大1秒の間のイベントとまとめて送る。配信サーバーは、そのリクエストのレスポンスに、ページビューごとに決めたポップアップを載せる。レスポンスは、リクエストと同じく、.proto で定義したバイナリにする。
+The SDK sends page views batched with the events of up to 1 second, as before. The delivery server puts the popup that it decided for each page view in the response to that request. Like the request, the response is binary defined in .proto.
 
 ```proto
-// 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
+// The response that the delivery server returns to a request whose events it accepted.
 message CollectResponse {
-  // ポップアップを表示するページビューの分だけ並ぶ。
+  // One entry for each page view that shows a popup.
   repeated PopupDecision decisions = 1;
 }
 
 message PopupDecision {
-  // ポップアップを決めたページビューのイベントID。
+  // Event ID of the page view for which the popup was decided.
   string page_view_event_id = 1;
   Popup popup = 2;
 }
@@ -79,68 +79,68 @@ message Popup {
   string popup_id = 1;
   string headline = 2;
   string body = 3;
-  // /madeleine/images/<ハッシュ> か、https で始まるURL。
+  // /madeleine/images/<hash> or a URL that starts with https.
   string image_url = 4;
   string button_label = 5;
   string button_url = 6;
 }
 ```
 
-SDKがページビューを送るまでの遅れは最大1秒なので、決定は通常、R4の5秒より前に届く。SDKは、ページビューの発生日時から5秒を数え、決定が5秒より前に届いたときは5秒が経過した時点で、後に届いたときは届いた時点で表示する。いずれの場合も、ユーザーが別のページに移動していれば、SDKは表示せずに決定を破棄する。この方法では、配信サーバーに届くリクエストの数は今のままである。
+The delay before the SDK sends a page view is at most 1 second, so the decision usually arrives before the 5 seconds of R4. The SDK counts 5 seconds from the occurrence time of the page view. If the decision arrives before 5 seconds, the SDK shows the popup when 5 seconds have passed; if it arrives later, the SDK shows the popup when it arrives. In either case, if the user has moved to another page, the SDK discards the decision without showing the popup. With this method, the number of requests that reach the delivery server stays the same as now.
 
-配信サーバーは、イベントを受け付けたとき、決定の有無にかかわらず、200と CollectResponse の本文を返す。ポップアップを表示しないページビューは decisions に入らないので、どのページビューにも決定がなければ、本文は0バイトになる。SDKは、ステータスコードで場合を分けずに、200の本文をいつも CollectResponse として読む。決定がないときだけ204 No Contentを返すと、SDKの成功の扱いが2通りに分かれるためである。
+When the delivery server accepts events, it returns 200 and a CollectResponse body, whether or not there are decisions. Page views that do not show a popup are not included in decisions, so if no page view has a decision, the body is 0 bytes. The SDK does not branch on the status code, and always reads a 200 body as a CollectResponse. This is because returning 204 No Content only when there is no decision would split the SDK's handling of success into two cases.
 
-SDKは、決定を待たずにページの処理を進める（N2）。リクエストが失敗したときは、SDKはそのページでポップアップを表示しない。失敗したイベントは再送され、配信サーバーは、再送で届いたページビューにも改めて決定を返す。ユーザーがすでに別のページに移動していれば、SDKはその決定を破棄する。
+The SDK continues processing the page without waiting for the decision (N2). When the request fails, the SDK does not show a popup on that page. The failed events are resent, and the delivery server returns decisions again for page views that arrive through the resend. If the user has already moved to another page, the SDK discards that decision.
 
-### 棄却案：ページを開くたびに専用のリクエストを送る
+### Rejected alternative: Send a dedicated request every time a page opens
 
-SDKが、ページを開くたびに、そのページで表示するポップアップを配信サーバーに問い合わせる方法も考えられる。この方法では、決定はイベントの送信を待たずに届く。
+Another option is for the SDK to ask the delivery server, every time a page opens, which popup to show on that page. With this method, the decision arrives without waiting for events to be sent.
 
-しかし、R4によりSDKは5秒待ってから表示するので、決定が早く届いても表示は早まらない。一方、配信サーバーに届くリクエストは、ページビューの数だけ増える。どちらの方法もR4とN2を満たすので、頻繁に起こるリクエストを増やさない採用案を採る。
+However, because of R4 the SDK waits 5 seconds before it shows the popup, so an earlier decision does not make the display earlier. On the other hand, requests to the delivery server increase by the number of page views. Both methods satisfy R4 and N2, so we adopt the chosen design, which does not add frequent requests.
 
-## Q3 ページの中での表示の仕方
+## Q3 How the SDK shows the popup in the page
 
-SDKは、Webサイトのページの中にポップアップを描く。WebサイトのCSSは、ページの中のすべての要素に当たりうる。WebサイトのCSSがポップアップの見た目を変えると、ポップアップはテンプレートどおりに表示されず、R1が求める表示にならない。逆に、ポップアップのCSSがWebサイトの要素に当たると、ページを普段どおり表示できず、N2に反する。
+The SDK renders the popup inside the website's page. The website's CSS can apply to every element in the page. If the website's CSS changes how the popup looks, the popup is not shown as the template defines, and the display does not meet R1. Conversely, if the popup's CSS applies to the website's elements, the page cannot be shown as usual, which violates N2.
 
-### 採用案：Shadow DOMの中に描く
+### Chosen design: Render inside Shadow DOM
 
-SDKは、ページの末尾に要素を1つ足し、その要素に付けたShadow DOMの中にポップアップを描く。Shadow DOMの外のセレクターは中の要素に当たらず、中のセレクターは外の要素に当たらない（[MDN](https://developer.mozilla.org/ja/docs/Web/API/Web_components/Using_shadow_DOM)）。ただし、文字の大きさや色のように継承されるプロパティは、Shadow DOMの境界を越えて継承される。そのため、SDKは、ポップアップの最上位の要素で、すべてのプロパティを初期値に戻してから、テンプレートのスタイルを当てる。
+The SDK adds one element at the end of the page, and renders the popup inside the Shadow DOM attached to that element. Selectors outside the Shadow DOM do not match elements inside it, and selectors inside do not match elements outside ([MDN](https://developer.mozilla.org/ja/docs/Web/API/Web_components/Using_shadow_DOM)). However, inherited properties such as font size and color are inherited across the Shadow DOM boundary. Therefore, the SDK resets all properties to their initial values on the popup's top-level element, and then applies the template's styles.
 
-### 棄却案：ページに直接要素を足す
+### Rejected alternative: Add elements directly to the page
 
-SDKが、ページに直接要素を足し、クラス名に固有の接頭辞を付けてスタイルを当てる方法も考えられる。この方法では、ポップアップのセレクターはWebサイトの要素に当たらない。
+Another option is for the SDK to add elements directly to the page and style them with class names that have a unique prefix. With this method, the popup's selectors do not match the website's elements.
 
-しかし、Webサイトの button や img のような要素名のセレクターは、ポップアップの要素にも当たる。そのため、Webサイトによってはポップアップがテンプレートどおりに表示されず、R1に反する。
+However, the website's element-name selectors such as button and img also match the popup's elements. Therefore, on some websites the popup is not shown as the template defines, which violates R1.
 
-### 棄却案：iframeの中に描く
+### Rejected alternative: Render inside an iframe
 
-SDKが、iframeの中にポップアップを描く方法も考えられる。iframeの中は別の文書なので、継承されるプロパティも含めて、WebサイトのCSSはポップアップに当たらない。この方法も、R1とN2を満たす。
+Another option is for the SDK to render the popup inside an iframe. The inside of an iframe is a separate document, so the website's CSS, including inherited properties, does not apply to the popup. This method also satisfies R1 and N2.
 
-しかし、iframeの外の文書は、iframeの中の内容の高さを知らない。そのため、SDKは、内容の高さをiframeの中から外へメッセージで伝え、iframeの大きさを合わせる処理を持つ必要がある。Shadow DOMは、同じ文書の中でスタイルを分けるので、この処理を要らない。そのため、Shadow DOMを採る。
+However, the document outside the iframe does not know the height of the content inside the iframe. Therefore, the SDK would need logic that sends the content height from inside the iframe to the outside by message and resizes the iframe to fit. Shadow DOM separates styles within the same document, so it does not need this logic. Therefore, the SDK uses Shadow DOM.
 
-## 詳細設計
+## Detailed design
 
-### 表示するポップアップの決め方
+### How the delivery server decides which popup to show
 
-配信サーバーは、ページビューのURLのパスと、リクエストを受け付けた日時で、配信条件に当てはまるポップアップを検索する。表示するページの一致の仕方が完全一致ならパスが同じもの、前方一致ならパスが登録したパスで始まるものが当てはまる。配信サーバーは、当てはまるポップアップから表示済みのものを除き（Q1）、登録日時が最も新しいものを1つ選ぶ。
+The delivery server searches for popups that match the delivery conditions, using the URL path of the page view and the time at which it accepted the request. If the target page's match type is exact match, a popup matches when its path is the same as the page path. If the match type is prefix match, a popup matches when the page path starts with the registered path. The delivery server excludes already-shown popups from the matching popups (Q1), and selects the one with the newest registration time.
 
-配信サーバーは、決めるたびにポップアップの行をPostgreSQLから取得し、メモリには保持しない。そのため、担当者がポップアップを登録したり配信期間を変えたりすると、次のページビューから決定が変わり、N1を満たす。
+The delivery server fetches the popup rows from PostgreSQL every time it decides, and does not keep them in memory. Therefore, when a marketer registers a popup or changes a delivery period, the decision changes from the next page view, which satisfies N1.
 
-### ポップアップの描き方
+### How the SDK renders the popup
 
-SDKは、モーダル型のテンプレートの配置どおりに、見出し、本文、画像、ボタン、閉じるボタンを描く。本文と画像は任意の項目なので、空のときは、SDKはその部分を描かない。
+The SDK renders the headline, body, image, button, and close button according to the layout of the modal template. The body and the image are optional fields, so the SDK does not render them when they are empty.
 
-SDKは、WAI-ARIAのDialog (Modal) パターンに沿ってポップアップを描く（[W3C](https://www.w3.org/WAI/ARIA/apg/patterns/dialogmodal/)）。ポップアップの容器には dialog のロールと aria-modal を付け、aria-labelledby で見出しを指して名前を付ける。SDKは、表示するとフォーカスをポップアップの中に移し、閉じると元の要素に戻す。ユーザーは、閉じるボタンかEscapeキーでポップアップを閉じられる。どちらで閉じても、SDKは popup\_close を送る。
+The SDK renders the popup following the WAI-ARIA Dialog (Modal) pattern ([W3C](https://www.w3.org/WAI/ARIA/apg/patterns/dialogmodal/)). The SDK gives the popup container the dialog role and aria-modal, and names the container by pointing aria-labelledby at the headline. When the SDK shows the popup, it moves focus into the popup, and when the popup closes, it returns focus to the original element. Users can close the popup with the close button or the Escape key. Either way, the SDK sends popup\_close.
 
-### 操作のイベント
+### Interaction events
 
-SDKは、表示、クリック、閉じる操作を、popup\_impression、popup\_click、popup\_close という名前のイベントとして送る。どのイベントも、イベントパラメータ popup\_id にポップアップのIDを持つ。SDKは、popup\_ で始まる名前のカスタムイベントを受け付けない。Webサイトが同じ名前のイベントを送ると、表示済みの判定（Q1）が誤るためである。
+The SDK sends display, click, and close actions as events named popup\_impression, popup\_click, and popup\_close. Each of these events has the popup ID in the event parameter popup\_id. The SDK does not accept custom events whose names start with popup\_. This is because if the website sent events with the same names, the already-shown check (Q1) would give wrong results.
 
-SDKは、ポップアップを実際に描いた時点で popup\_impression を送る。ユーザーが5秒以内にページを離れて表示しなかったときは、popup\_impression を送らないので、次の訪問で同じポップアップを表示する。
+The SDK sends popup\_impression at the moment it actually renders the popup. If the user leaves the page within 5 seconds and the SDK does not show the popup, the SDK does not send popup\_impression, so the website shows the same popup on the next visit.
 
-## 参考文献
+## References
 
-- PostgreSQL「[Partial Indexes](https://www.postgresql.org/docs/current/indexes-partial.html)」
-- WebKit「[Full Third-Party Cookie Blocking and More](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)」
-- MDN「[シャドウ DOM の使用](https://developer.mozilla.org/ja/docs/Web/API/Web_components/Using_shadow_DOM)」
-- W3C「[Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialogmodal/)」
+- PostgreSQL "[Partial Indexes](https://www.postgresql.org/docs/current/indexes-partial.html)"
+- WebKit "[Full Third-Party Cookie Blocking and More](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)"
+- MDN "[Using shadow DOM](https://developer.mozilla.org/ja/docs/Web/API/Web_components/Using_shadow_DOM)"
+- W3C "[Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialogmodal/)"

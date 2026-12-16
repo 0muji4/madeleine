@@ -34,6 +34,11 @@ func TestPopupBehaviorConditionConstraints(t *testing.T) {
 		{name: "relative_path", values: "NULL, 'items/', 'prefix', 3, 'at_least'", wantErr: true},
 		{name: "unknown_path_match", values: "NULL, '/items/', 'suffix', 3, 'at_least'", wantErr: true},
 		{name: "unknown_comparison", values: "'add_to_cart', NULL, NULL, 1, 'equal'", wantErr: true},
+		{name: "this_session", values: "'add_to_cart', NULL, NULL, 1, 'at_least', NULL", wantErr: false},
+		{name: "past_1_day", values: "'add_to_cart', NULL, NULL, 1, 'at_least', 1", wantErr: false},
+		{name: "past_30_days", values: "NULL, '/items/', 'prefix', 3, 'at_least', 30", wantErr: false},
+		{name: "past_0_days", values: "'add_to_cart', NULL, NULL, 1, 'at_least', 0", wantErr: true},
+		{name: "past_31_days", values: "'add_to_cart', NULL, NULL, 1, 'at_least', 31", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

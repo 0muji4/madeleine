@@ -107,6 +107,7 @@ GitHub Actions は PR と main への push のたびにこれらのコマンド�
    - [PRD: ポップアップの表示](docs/popup/prd-display.md)、[DD: ポップアップの表示](docs/popup/dd-display.md)
 6. 配信条件
    - [PRD: セッション内の配信条件](docs/delivery-conditions/prd-in-session.md)、[DD: セッション内の配信条件](docs/delivery-conditions/dd-in-session.md)
+   - [PRD: セッションをまたぐ配信条件](docs/delivery-conditions/prd-cross-session.md)、[DD: セッションをまたぐ配信条件](docs/delivery-conditions/dd-cross-session.md)
 
 ## Issue、ブランチ、PR、コミットメッセージ
 

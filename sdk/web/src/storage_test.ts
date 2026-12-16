@@ -2,8 +2,10 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {createEvent} from './event.js';
 import {
+  loadConditionEventNames,
   loadEvents,
   loadShownPopupIDs,
+  saveConditionEventNames,
   saveEvents,
   saveShownPopupIDs,
 } from './storage.js';
@@ -12,6 +14,7 @@ describe('storage', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
   });
 
   it('loads the events saved on the previous page', () => {
@@ -95,5 +98,34 @@ describe('storage', () => {
 
     expect(loadShownPopupIDs()).toEqual([]);
     expect(() => saveShownPopupIDs(['0193b6e2'])).not.toThrow();
+  });
+
+  it('loads the condition event names saved in another tab', () => {
+    const names = ['add_to_cart', 'view_item'];
+    saveConditionEventNames(names);
+    // sessionStorage はタブごとに分かれるので、別のタブを sessionStorage を消して再現する。
+    sessionStorage.clear();
+
+    expect(loadConditionEventNames()).toEqual(names);
+  });
+
+  it.each([
+    {name: 'nothing is saved', saved: null},
+    {name: 'the saved value is not JSON', saved: '[{'},
+  ])('loads no condition event names when $name', ({saved}) => {
+    if (saved !== null) {
+      localStorage.setItem('madeleine_condition_event_names', saved);
+    }
+
+    expect(loadConditionEventNames()).toEqual([]);
+  });
+
+  it('loads no condition event names and saves nothing when localStorage is unavailable', () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+
+    expect(loadConditionEventNames()).toEqual([]);
+    expect(() => saveConditionEventNames(['add_to_cart'])).not.toThrow();
   });
 });

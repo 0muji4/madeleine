@@ -41,6 +41,18 @@ export class EventQueue {
     this.scheduleFlush();
   }
 
+  /** イベントを保持し、発生したタスクの終わりに、保持しているほかのイベントとまとめて送る。 */
+  addWithoutWaiting(event: Event): void {
+    this.events.push(event);
+    saveEvents(this.events);
+    // 配信サーバーが止まっている間に、ブラウザがイベントのたびにリクエストを送らないように、再送の間隔を守る。
+    if (this.failures > 0) {
+      this.scheduleFlush();
+      return;
+    }
+    queueMicrotask(() => this.flush());
+  }
+
   /**
    * sessionStorage からイベントを読み込み直す。
    * bfcache から復元されたページは、移った先のページが sessionStorage を更新したあとも、離れたときのイベントをメモリに持っている。

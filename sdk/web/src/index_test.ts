@@ -58,6 +58,7 @@ describe('init', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
     document.body.replaceChildren();
   });
 
@@ -93,7 +94,7 @@ describe('init', () => {
     const sdk = await loadSDK();
     sdk.init();
 
-    // SDK はページビューを 1 秒後に送り、配信サーバーが決めたポップアップはその時点で届く。
+    // SDK はページビューをすぐに送り、配信サーバーが決めたポップアップはその時点で届く。
     await vi.advanceTimersByTimeAsync(4999);
     expect(document.querySelector('madeleine-popup')).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
@@ -130,6 +131,52 @@ describe('init', () => {
     expect(sentEvents()).toEqual([
       ['page_view /items'],
       ['popup_impression /items', 'popup_click /items'],
+    ]);
+  });
+
+  it('sends events used in behavior conditions without waiting 1 second', async () => {
+    fetch.mockImplementationOnce(() => {
+      const response = create(CollectResponseSchema, {
+        conditionEventNames: ['add_to_cart'],
+      });
+      return Promise.resolve(
+        new Response(toBinary(CollectResponseSchema, response), {status: 200}),
+      );
+    });
+    const sdk = await loadSDK();
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(0);
+
+    sdk.track('add_to_cart', {item_id: '123'});
+    await vi.advanceTimersByTimeAsync(0);
+    sdk.track('view_item', {item_id: '123'});
+    await vi.advanceTimersByTimeAsync(999);
+    const sentBefore1Second = sentEvents();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(sentBefore1Second).toEqual([
+      ['page_view /items'],
+      ['add_to_cart /items'],
+    ]);
+    expect(sentEvents()).toEqual([
+      ['page_view /items'],
+      ['add_to_cart /items'],
+      ['view_item /items'],
+    ]);
+  });
+
+  it('sends a custom event and a page view that occur in the same task in one request', async () => {
+    const sdk = await loadSDK();
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(0);
+
+    sdk.track('add_to_cart', {item_id: '123'});
+    history.pushState(null, '', '/cart');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentEvents()).toEqual([
+      ['page_view /items'],
+      ['add_to_cart /items', 'page_view /cart'],
     ]);
   });
 

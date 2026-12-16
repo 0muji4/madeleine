@@ -6,6 +6,7 @@ import {createEvent, type Params} from './event.js';
 import {observePageViews} from './pageview.js';
 import {PopupScheduler} from './popup.js';
 import {EventQueue} from './queue.js';
+import {loadConditionEventNames, saveConditionEventNames} from './storage.js';
 import {recordedURL} from './url.js';
 
 export type {Params};
@@ -17,7 +18,10 @@ export interface InitOptions {
 }
 
 const popups = new PopupScheduler(addEvent);
-const queue = new EventQueue(response => popups.receive(response));
+const queue = new EventQueue(response => {
+  saveConditionEventNames(response.conditionEventNames);
+  popups.receive(response);
+});
 let queryParams: readonly string[] = [];
 
 /** カスタムイベントを計測する。popup_ で始まる名前は、SDK がポップアップの操作に使うので受け付けない。 */
@@ -58,5 +62,10 @@ function trackPageView(): void {
 function addEvent(name: string, params: Params): void {
   const event = createEvent(name, params, recordedURL(location, queryParams));
   popups.eventOccurred(event);
-  queue.add(event);
+  // 配信サーバーがポップアップを決める契機のイベントは、表示が遅れないように、まとめる時間を待たずに送る。
+  if (name === 'page_view' || loadConditionEventNames().includes(name)) {
+    queue.addWithoutWaiting(event);
+  } else {
+    queue.add(event);
+  }
 }

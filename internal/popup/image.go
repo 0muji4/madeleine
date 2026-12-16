@@ -20,7 +20,7 @@ const (
 )
 
 // imageTooLargeMessage is the message shown to a marketer when an image is rejected because it is too large.
-var imageTooLargeMessage = fmt.Sprintf("画像のバイト数は %dKB（%d バイト）以下にしてください。写真は JPEG か WebP で保存すると小さくなります。", maxImageBytes/1000, maxImageBytes)
+var imageTooLargeMessage = fmt.Sprintf("The image must be %dKB (%d bytes) or smaller. Saving photos as JPEG or WebP makes them smaller.", maxImageBytes/1000, maxImageBytes)
 
 // contentTypes maps the accepted image formats to the Content-Type returned with images of that format.
 var contentTypes = map[string]string{
@@ -42,15 +42,15 @@ type uploadedImage struct {
 // Otherwise it returns a formError.
 func checkImage(content []byte) (uploadedImage, error) {
 	if len(content) > maxImageBytes {
-		return uploadedImage{}, &formError{field: "image", message: fmt.Sprintf("%sこの画像は %d バイトです。", imageTooLargeMessage, len(content))}
+		return uploadedImage{}, &formError{field: "image", message: fmt.Sprintf("%s This image is %d bytes.", imageTooLargeMessage, len(content))}
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(content))
 	contentType, ok := contentTypes[format]
 	if err != nil || !ok {
-		return uploadedImage{}, &formError{field: "image", message: "画像は、JPEG、PNG、WebP、GIF のどれかにしてください。"}
+		return uploadedImage{}, &formError{field: "image", message: "The image must be JPEG, PNG, WebP or GIF."}
 	}
 	if config.Width > maxImageWidth {
-		return uploadedImage{}, &formError{field: "image", message: fmt.Sprintf("画像の幅は %d ピクセル以下にしてください。この画像の幅は %d ピクセルです。", maxImageWidth, config.Width)}
+		return uploadedImage{}, &formError{field: "image", message: fmt.Sprintf("The image must be %d pixels wide or less. This image is %d pixels wide.", maxImageWidth, config.Width)}
 	}
 	return uploadedImage{
 		hash:        sha256.Sum256(content),

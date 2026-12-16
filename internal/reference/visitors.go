@@ -15,21 +15,21 @@ import (
 const pageSize = 100
 
 var visitorsTemplate = template.Must(template.New("visitors").Parse(`<!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <meta charset="utf-8">
-<title>ビジター</title>
-<h1>ビジター</h1>
+<title>Visitors</title>
+<h1>Visitors</h1>
 <form action="/visitors">
-<label>開始日 <input type="date" name="from" value="{{.From}}" required></label>
-<label>終了日 <input type="date" name="to" value="{{.To}}" required></label>
-<button>表示</button>
+<label>From <input type="date" name="from" value="{{.From}}" required></label>
+<label>To <input type="date" name="to" value="{{.To}}" required></label>
+<button>Show</button>
 </form>
 {{if .Listed}}
 <ul>
 {{range .VisitorIDs}}<li><a href="/visitors/{{.}}">{{.}}</a></li>
-{{else}}<li>この期間にイベントを発生させたビジターはいない。</li>
+{{else}}<li>No visitors had events in this period.</li>
 {{end}}</ul>
-{{with .Next}}<a href="{{.}}">次の {{$.PageSize}} 件</a>{{end}}
+{{with .Next}}<a href="{{.}}">Next {{$.PageSize}}</a>{{end}}
 {{end}}
 `))
 

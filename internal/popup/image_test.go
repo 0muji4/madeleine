@@ -54,8 +54,8 @@ func TestCheckImageAcceptsImages(t *testing.T) {
 }
 
 func TestCheckImageRejectsImages(t *testing.T) {
-	const tooWide = "画像の幅は 960 ピクセル以下にしてください。この画像の幅は 961 ピクセルです。"
-	const unknownFormat = "画像は、JPEG、PNG、WebP、GIF のどれかにしてください。"
+	const tooWide = "The image must be 960 pixels wide or less. This image is 961 pixels wide."
+	const unknownFormat = "The image must be JPEG, PNG, WebP or GIF."
 	tests := []struct {
 		name        string
 		content     []byte
@@ -68,7 +68,7 @@ func TestCheckImageRejectsImages(t *testing.T) {
 		{name: "lossy_webp_without_start_code", content: setBits(read(t, "testdata/lossy-960x540.webp"), map[int]byte{23: 0xff}), wantMessage: unknownFormat},
 		{name: "lossless_webp_without_signature", content: setBits(read(t, "testdata/lossless-960x540.webp"), map[int]byte{20: 0xff}), wantMessage: unknownFormat},
 		{name: "truncated_webp", content: read(t, "testdata/lossy-960x540.webp")[:24], wantMessage: unknownFormat},
-		{name: "200001_bytes", content: pad(encode(t, "png", 10, 10), 200_001), wantMessage: "画像のバイト数は 200KB（200000 バイト）以下にしてください。写真は JPEG か WebP で保存すると小さくなります。この画像は 200001 バイトです。"},
+		{name: "200001_bytes", content: pad(encode(t, "png", 10, 10), 200_001), wantMessage: "The image must be 200KB (200000 bytes) or smaller. Saving photos as JPEG or WebP makes them smaller. This image is 200001 bytes."},
 		{name: "bmp", content: append([]byte("BM"), make([]byte, 60)...), wantMessage: unknownFormat},
 		{name: "svg", content: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>`), wantMessage: unknownFormat},
 	}

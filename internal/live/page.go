@@ -22,26 +22,26 @@ const barWidth = 20
 const minuteLayout = "15:04"
 
 var pageTemplate = template.Must(template.New("live").Parse(`<!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <meta charset="utf-8">
 <meta http-equiv="refresh" content="5">
-<title>ライブビュー</title>
-<h1>ライブビュー</h1>
-<p>{{.At}} 時点。5 秒ごとに更新する。</p>
-<h2>アクティブユーザー数</h2>
-<p id="active-users">過去 30 分間に {{.ActiveUsers}} 人</p>
-<svg width="{{.ChartWidth}}" height="{{.ChartHeight}}" role="img" aria-label="1 分ごとのアクティブユーザー数">
+<title>Live view</title>
+<h1>Live view</h1>
+<p>As of {{.At}}. Updates every 5 seconds.</p>
+<h2>Active users</h2>
+<p id="active-users">{{.ActiveUsers}} {{if eq .ActiveUsers 1}}user{{else}}users{{end}} in the past 30 minutes</p>
+<svg width="{{.ChartWidth}}" height="{{.ChartHeight}}" role="img" aria-label="Active users per minute">
 {{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" fill="#2a73d4"><title>{{.Label}}</title></rect>
 {{end}}</svg>
-<p>{{.FirstMinute}} から {{.LastMinute}} までの 1 分ごと</p>
-<h2>今いるページ別のアクティブユーザー数</h2>
+<p>Per minute from {{.FirstMinute}} to {{.LastMinute}}</p>
+<h2>Active users by current page</h2>
 <table id="pages">
-<tr><th>パス</th><th>人数</th></tr>
+<tr><th>Path</th><th>Users</th></tr>
 {{range .Pages}}<tr><td>{{.Name}}</td><td>{{.Count}}</td></tr>
 {{end}}</table>
-<h2>イベント名別のイベント数（過去 30 分間）</h2>
+<h2>Events by name (past 30 minutes)</h2>
 <table id="events">
-<tr><th>イベント名</th><th>件数</th></tr>
+<tr><th>Event name</th><th>Events</th></tr>
 {{range .Events}}<tr><td>{{.Name}}</td><td>{{.Count}}</td></tr>
 {{end}}</table>
 `))
@@ -103,12 +103,16 @@ func writePage(w io.Writer, s Snapshot, now time.Time) error {
 		}
 		minute := s.FirstMinute.Add(time.Duration(i) * time.Minute)
 		height := users * chartHeight / highest
+		unit := "users"
+		if users == 1 {
+			unit = "user"
+		}
 		data.Bars = append(data.Bars, bar{
 			X:      i * barWidth,
 			Y:      chartHeight - height,
 			Width:  barWidth - 2,
 			Height: height,
-			Label:  fmt.Sprintf("%s %d 人", minute.Format(minuteLayout), users),
+			Label:  fmt.Sprintf("%s: %d %s", minute.Format(minuteLayout), users, unit),
 		})
 	}
 	return pageTemplate.Execute(w, data)

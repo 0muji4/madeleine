@@ -56,13 +56,13 @@ func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 		{
 			name: "a percent-encoded path",
 			events: []collect.Event{
-				{ID: "8e81973e-0bec-47b0-b898-d190f9ebdacc", VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "page_view", Params: map[string]any{}, URL: "https://www.example.com/%E3%82%BB%E3%83%BC%E3%83%AB/?utm_source=mail#coupon", OccurredAt: time.Date(2026, 12, 16, 10, 20, 10, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 20, 11, 0, time.UTC)},
+				{ID: "8e81973e-0bec-47b0-b898-d190f9ebdacc", VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "page_view", Params: map[string]any{}, URL: "https://www.example.com/caf%C3%A9/?utm_source=mail#coupon", OccurredAt: time.Date(2026, 12, 16, 10, 20, 10, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 20, 11, 0, time.UTC)},
 			},
 			want: Snapshot{
 				ActiveUsers:    1,
 				FirstMinute:    time.Date(2026, 12, 16, 10, 1, 0, 0, time.UTC),
 				UsersPerMinute: [windowMinutes]int{19: 1},
-				Pages:          map[string]int{"/セール/": 1},
+				Pages:          map[string]int{"/café/": 1},
 				Events:         map[string]int{"page_view": 1},
 			},
 		},

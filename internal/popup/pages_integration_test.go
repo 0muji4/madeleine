@@ -30,7 +30,7 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	form := validForm()
 	wantStartsAt := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
 	wantEndsAt := time.Date(2026, 12, 31, 23, 59, 0, 0, jst)
-	wantListed := []string{"年末セール開催中", "/items/（前方一致）", "2026-12-20 00:00 〜 2026-12-31 23:59"}
+	wantListed := []string{"Year-end sale now on", "/items/ (prefix match)", "2026-12-20 00:00 – 2026-12-31 23:59"}
 	rec := httptest.NewRecorder()
 
 	pages.Create(rec, formRequest("/popups", form))
@@ -147,13 +147,13 @@ func TestPagesListBehaviorConditions(t *testing.T) {
 	registerPopup(t, pool, cart)
 	registerPopup(t, pool, pastDay)
 	want := []string{
-		"すべてに一致",
-		"パスが /items/ で始まるページのページビューが 3 回以上",
-		"add_to_cart が 1 回未満",
-		"いずれかに一致",
-		"パスが /cart のページのページビューが 1 回以上",
-		"過去 1 日間に add_to_cart が 1 回以上",
-		"過去 1 日間に purchase が 1 回未満",
+		"Match all",
+		"page views of paths starting with /items/ at least 3 times",
+		"add_to_cart fewer than 1 time",
+		"Match any",
+		"page views of /cart at least 1 time",
+		"In the past 1 day, add_to_cart at least 1 time",
+		"In the past 1 day, purchase fewer than 1 time",
 	}
 	rec := httptest.NewRecorder()
 
@@ -193,9 +193,9 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 		wantMessage string
 		wantForm    url.Values
 	}{
-		{name: "zero_times", form: zeroTimes, wantMessage: "行動の条件の回数には、1 以上の整数を入力してください。", wantForm: zeroTimesShown},
-		{name: "zero_days", form: zeroDays, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。", wantForm: zeroDaysShown},
-		{name: "31_days", form: days31, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。", wantForm: days31},
+		{name: "zero_times", form: zeroTimes, wantMessage: "Enter an integer of 1 or more as the count of the behavior condition.", wantForm: zeroTimesShown},
+		{name: "zero_days", form: zeroDays, wantMessage: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty.", wantForm: zeroDaysShown},
+		{name: "31_days", form: days31, wantMessage: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty.", wantForm: days31},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -422,17 +422,17 @@ func TestPagesRejectImagesOverTheLimits(t *testing.T) {
 		{
 			name:        "961_wide",
 			content:     encode(t, "png", 961, 540),
-			wantMessage: "画像の幅は 960 ピクセル以下にしてください。この画像の幅は 961 ピクセルです。",
+			wantMessage: "The image must be 960 pixels wide or less. This image is 961 pixels wide.",
 		},
 		{
 			name:        "200001_bytes",
 			content:     pad(encode(t, "png", 10, 10), 200_001),
-			wantMessage: "画像のバイト数は 200KB（200000 バイト）以下にしてください。写真は JPEG か WebP で保存すると小さくなります。この画像は 200001 バイトです。",
+			wantMessage: "The image must be 200KB (200000 bytes) or smaller. Saving photos as JPEG or WebP makes them smaller. This image is 200001 bytes.",
 		},
 		{
 			name:        "over_form_limit",
 			content:     pad(encode(t, "png", 10, 10), 2<<20),
-			wantMessage: "画像のバイト数は 200KB（200000 バイト）以下にしてください。写真は JPEG か WebP で保存すると小さくなります。",
+			wantMessage: "The image must be 200KB (200000 bytes) or smaller. Saving photos as JPEG or WebP makes them smaller.",
 		},
 	}
 	for _, tt := range tests {
@@ -564,7 +564,7 @@ func TestPagesRejectAnImageFileWithAURL(t *testing.T) {
 	form.Set("image_url", "https://cdn.example.com/sale.png")
 	image := encode(t, "png", 960, 540)
 	wantBody := []string{
-		"画像は、ファイルか URL のどちらか一方で指定してください。",
+		"Specify the image with either a file or a URL, not both.",
 		`name="image_url" value="https://cdn.example.com/sale.png"`,
 	}
 	rec := httptest.NewRecorder()
@@ -596,10 +596,10 @@ func TestPagesRejectAnImageFileWithAURL(t *testing.T) {
 func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string) string {
 	t.Helper()
 	p := Popup{
-		Headline:      "年末セール開催中",
-		Body:          "全品10%オフ。12月31日まで。",
+		Headline:      "Year-end sale now on",
+		Body:          "10% off everything. Until December 31.",
 		ImageURL:      imageURL,
-		ButtonLabel:   "セール会場へ",
+		ButtonLabel:   "Shop the sale",
 		ButtonURL:     "/sale",
 		Path:          "/items/",
 		PathMatch:     "prefix",

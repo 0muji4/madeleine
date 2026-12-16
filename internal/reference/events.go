@@ -11,15 +11,15 @@ import (
 )
 
 var eventsTemplate = template.Must(template.New("events").Parse(`<!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <meta charset="utf-8">
 <title>{{.VisitorID}}</title>
 <h1>{{.VisitorID}}</h1>
 <table>
-<tr><th>発生日時</th><th>イベント名</th><th>URL</th><th>イベントパラメータ</th><th>受信日時</th></tr>
+<tr><th>Occurred at</th><th>Event name</th><th>URL</th><th>Event parameters</th><th>Received at</th></tr>
 {{range .Events}}<tr><td>{{.OccurredAt.Format "2006-01-02 15:04:05"}}</td><td>{{.Name}}</td><td>{{.URL}}</td><td>{{.Params}}</td><td>{{.ReceivedAt.Format "2006-01-02 15:04:05"}}</td></tr>
 {{end}}</table>
-{{with .Next}}<a href="{{.}}">次の {{$.PageSize}} 件</a>{{end}}
+{{with .Next}}<a href="{{.}}">Next {{$.PageSize}}</a>{{end}}
 `))
 
 type eventRow struct {

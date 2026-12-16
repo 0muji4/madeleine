@@ -40,74 +40,74 @@ var templateFuncs = template.FuncMap{
 }
 
 var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <meta charset="utf-8">
-<title>ポップアップ</title>
-<h1>ポップアップ</h1>
-<p><a href="/popups/new">ポップアップを登録する</a></p>
+<title>Popups</title>
+<h1>Popups</h1>
+<p><a href="/popups/new">Register a popup</a></p>
 <table>
-<tr><th>見出し</th><th>表示するページ</th><th>配信期間</th><th>行動の条件</th><th>登録日時</th></tr>
+<tr><th>Headline</th><th>Target page</th><th>Delivery period</th><th>Behavior conditions</th><th>Registered at</th></tr>
 {{range .Popups}}<tr>
 <td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
-<td>{{.Path}}（{{if eq .PathMatch "exact"}}完全一致{{else}}前方一致{{end}}）</td>
-<td>{{datetime .StartsAt $.Location}} 〜 {{datetime .EndsAt $.Location}}</td>
-<td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}すべてに一致{{else}}いずれかに一致{{end}}
+<td>{{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})</td>
+<td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}</td>
+<td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}Match all{{else}}Match any{{end}}
 <ul>
-{{range .BehaviorConditions}}<li>{{with .Days}}過去 {{.}} 日間に {{end}}{{if .EventName}}{{.EventName}} {{else}}パスが {{.Path}} {{if eq .PathMatch "exact"}}の{{else}}で始まる{{end}}ページのページビュー{{end}}が {{.Times}} 回{{if eq .Comparison "at_least"}}以上{{else}}未満{{end}}
-{{end}}</ul>{{else}}なし{{end}}</td>
+{{range .BehaviorConditions}}<li>{{with .Days}}In the past {{.}} {{if eq . 1}}day{{else}}days{{end}}, {{end}}{{if .EventName}}{{.EventName}}{{else}}page views of {{if eq .PathMatch "exact"}}{{.Path}}{{else}}paths starting with {{.Path}}{{end}}{{end}} {{if eq .Comparison "at_least"}}at least{{else}}fewer than{{end}} {{.Times}} {{if eq .Times 1}}time{{else}}times{{end}}
+{{end}}</ul>{{else}}None{{end}}</td>
 <td>{{datetime .RegisteredAt $.Location}}</td>
 </tr>
-{{else}}<tr><td colspan="5">登録したポップアップはない。</td></tr>
+{{else}}<tr><td colspan="5">No popups are registered.</td></tr>
 {{end}}</table>
 `))
 
 var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <meta charset="utf-8">
-{{if .Popup.ID}}<title>ポップアップの変更</title>
-<h1>ポップアップの変更</h1>
-{{else}}<title>ポップアップの登録</title>
-<h1>ポップアップの登録</h1>
+{{if .Popup.ID}}<title>Edit popup</title>
+<h1>Edit popup</h1>
+{{else}}<title>Register a popup</title>
+<h1>Register a popup</h1>
 {{end}}{{with .Message}}<p role="alert">{{.}}</p>
 {{end}}<form method="post" action="{{if .Popup.ID}}/popups/{{.Popup.ID}}{{else}}/popups{{end}}" enctype="multipart/form-data">
-<p><label>見出し <input name="headline" value="{{.Popup.Headline}}" required></label>
-<p><label>本文 <textarea name="body">{{.Popup.Body}}</textarea></label>
-<p><label>画像 <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"></label>
-JPEG、PNG、WebP、GIF のどれかで、幅 960 ピクセル以下、200KB 以下の画像
-<p><label>または、画像の URL <input type="url" name="image_url" value="{{.Popup.ImageURL}}" placeholder="https://"></label>
-{{with .Popup.ImageHash}}<p><img src="/madeleine/images/{{.}}" alt="登録した画像" width="240"><br>
-新しい画像を選ぶと置き換える。<label><input type="checkbox" name="remove_image"> 画像を外す</label>
-{{end}}<p><label>ボタンの文言 <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
-<p><label>ボタンのリンク先 <input name="button_url" value="{{.Popup.ButtonURL}}" placeholder="/sale" required></label>
-<p><label>表示するページのパス <input name="path" value="{{.Popup.Path}}" placeholder="/items/" required></label>
-<label>一致の仕方 <select name="path_match">
-<option value="exact"{{if eq .Popup.PathMatch "exact"}} selected{{end}}>完全一致</option>
-<option value="prefix"{{if eq .Popup.PathMatch "prefix"}} selected{{end}}>前方一致</option>
+<p><label>Headline <input name="headline" value="{{.Popup.Headline}}" required></label>
+<p><label>Body <textarea name="body">{{.Popup.Body}}</textarea></label>
+<p><label>Image <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+JPEG, PNG, WebP or GIF, up to 960 pixels wide and 200KB
+<p><label>Or image URL <input type="url" name="image_url" value="{{.Popup.ImageURL}}" placeholder="https://"></label>
+{{with .Popup.ImageHash}}<p><img src="/madeleine/images/{{.}}" alt="Registered image" width="240"><br>
+Choosing a new image replaces it. <label><input type="checkbox" name="remove_image"> Remove the image</label>
+{{end}}<p><label>Button label <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
+<p><label>Button URL <input name="button_url" value="{{.Popup.ButtonURL}}" placeholder="/sale" required></label>
+<p><label>Target page path <input name="path" value="{{.Popup.Path}}" placeholder="/items/" required></label>
+<label>Match <select name="path_match">
+<option value="exact"{{if eq .Popup.PathMatch "exact"}} selected{{end}}>Exact match</option>
+<option value="prefix"{{if eq .Popup.PathMatch "prefix"}} selected{{end}}>Prefix match</option>
 </select></label>
-<p><label>配信期間の開始日時 <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required></label>
-<p><label>配信期間の終了日時 <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
+<p><label>Delivery period start <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required></label>
+<p><label>Delivery period end <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
 <fieldset>
-<legend>行動の条件</legend>
-<p>イベントの回数の条件。各行には、イベント名か、ページビューのパスのどちらか一方を入力する。日数を空にした行は、このセッションで起きたイベントの回数を数え、日数を入れた行は、過去その日数の間に起きたイベントの回数を数える。空の行は登録しない。
-<p><label>組み合わせ方 <select name="behavior_match">
-<option value="all"{{if eq .Popup.BehaviorMatch "all"}} selected{{end}}>すべてに一致</option>
-<option value="any"{{if eq .Popup.BehaviorMatch "any"}} selected{{end}}>いずれかに一致</option>
+<legend>Behavior conditions</legend>
+<p>Conditions on the number of events. In each row, enter either an event name or a page view path. A row without days counts the events in this session, and a row with days counts the events in that many past days. Empty rows are not registered.
+<p><label>Combination <select name="behavior_match">
+<option value="all"{{if eq .Popup.BehaviorMatch "all"}} selected{{end}}>Match all</option>
+<option value="any"{{if eq .Popup.BehaviorMatch "any"}} selected{{end}}>Match any</option>
 </select></label>
 <table>
-<tr><th>期間</th><th>イベント名</th><th>ページビューのパス</th><th>パスの一致の仕方</th><th>回数</th><th>比べ方</th></tr>
+<tr><th>Period</th><th>Event name</th><th>Page view path</th><th>Path match</th><th>Count</th><th>Comparison</th></tr>
 {{range .ConditionRows}}<tr>
-<td>過去 <input type="number" name="condition_days" value="{{if gt .Days 0}}{{.Days}}{{end}}" min="1" max="30"> 日間</td>
+<td>Past <input type="number" name="condition_days" value="{{if gt .Days 0}}{{.Days}}{{end}}" min="1" max="30"> days</td>
 <td><input name="condition_event_name" value="{{.EventName}}" placeholder="add_to_cart"></td>
 <td><input name="condition_path" value="{{.Path}}" placeholder="/items/"></td>
-<td><select name="condition_path_match"><option value="exact"{{if eq .PathMatch "exact"}} selected{{end}}>完全一致</option><option value="prefix"{{if eq .PathMatch "prefix"}} selected{{end}}>前方一致</option></select></td>
-<td><input type="number" name="condition_times" value="{{with .Times}}{{.}}{{end}}" min="1"> 回</td>
-<td><select name="condition_comparison"><option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>以上</option><option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>未満</option></select></td>
+<td><select name="condition_path_match"><option value="exact"{{if eq .PathMatch "exact"}} selected{{end}}>Exact match</option><option value="prefix"{{if eq .PathMatch "prefix"}} selected{{end}}>Prefix match</option></select></td>
+<td><input type="number" name="condition_times" value="{{with .Times}}{{.}}{{end}}" min="1"> times</td>
+<td><select name="condition_comparison"><option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>At least</option><option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>Fewer than</option></select></td>
 </tr>
 {{end}}</table>
 </fieldset>
-<p><button>{{if .Popup.ID}}変更する{{else}}登録する{{end}}</button>
+<p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 </form>
-<p><a href="/popups">一覧に戻る</a></p>
+<p><a href="/popups">Back to the list</a></p>
 `))
 
 type listData struct {
@@ -235,7 +235,7 @@ func (p *Pages) readForm(w http.ResponseWriter, r *http.Request) (Popup, *upload
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return Popup{}, nil, &formError{field: "image", message: imageTooLargeMessage}
 		}
-		return Popup{}, nil, &formError{field: "form", message: "フォームを読めませんでした。もう一度送ってください。"}
+		return Popup{}, nil, &formError{field: "form", message: "The form could not be read. Submit it again."}
 	}
 	popup, err := parseForm(r.PostForm, p.location)
 	if err != nil {
@@ -245,11 +245,11 @@ func (p *Pages) readForm(w http.ResponseWriter, r *http.Request) (Popup, *upload
 		return popup, nil, nil
 	}
 	if popup.ImageURL != "" {
-		return Popup{}, nil, &formError{field: "image", message: "画像は、ファイルか URL のどちらか一方で指定してください。"}
+		return Popup{}, nil, &formError{field: "image", message: "Specify the image with either a file or a URL, not both."}
 	}
 	content, err := readFile(r.MultipartForm.File["image"][0])
 	if err != nil {
-		return Popup{}, nil, &formError{field: "image", message: "画像を読めませんでした。もう一度選んでください。"}
+		return Popup{}, nil, &formError{field: "image", message: "The image could not be read. Choose it again."}
 	}
 	img, err := checkImage(content)
 	if err != nil {
@@ -271,7 +271,7 @@ func readFile(header *multipart.FileHeader) ([]byte, error) {
 // renderInvalid shows with status 400 the form with the values the marketer entered, together with the reason for rejecting them.
 // Browsers cannot put a value in a file input, so the form shows the image of current.
 func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Popup, reason error) {
-	message := "入力した値を受け付けられませんでした。"
+	message := "The entered values could not be accepted."
 	if invalid, ok := errors.AsType[*formError](reason); ok {
 		message = invalid.message
 	}

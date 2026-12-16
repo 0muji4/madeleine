@@ -72,40 +72,40 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		PathMatch:   form.Get("path_match"),
 	}
 	if p.Headline == "" {
-		return Popup{}, &formError{field: "headline", message: "見出しを入力してください。"}
+		return Popup{}, &formError{field: "headline", message: "Enter a headline."}
 	}
 	// Browsers treat an HTTP image loaded by an HTTPS page as mixed content.
 	if p.ImageURL != "" && !isHTTPSURL(p.ImageURL) {
-		return Popup{}, &formError{field: "image_url", message: "画像の URL には、https で始まる URL を入力してください。"}
+		return Popup{}, &formError{field: "image_url", message: "Enter an image URL that starts with https."}
 	}
 	if p.ButtonLabel == "" {
-		return Popup{}, &formError{field: "button_label", message: "ボタンの文言を入力してください。"}
+		return Popup{}, &formError{field: "button_label", message: "Enter a button label."}
 	}
 	// A URL such as javascript: runs a script in the browser of the user who clicks the button.
 	if !isPath(p.ButtonURL) && !isHTTPSURL(p.ButtonURL) {
-		return Popup{}, &formError{field: "button_url", message: "ボタンのリンク先には、/ で始まるパスか、https で始まる URL を入力してください。"}
+		return Popup{}, &formError{field: "button_url", message: "Enter a button URL: a path that starts with / or a URL that starts with https."}
 	}
 	if !isPath(p.Path) {
-		return Popup{}, &formError{field: "path", message: "表示するページには、/ で始まるパスを入力してください。"}
+		return Popup{}, &formError{field: "path", message: "Enter a target page path that starts with /."}
 	}
 	if p.PathMatch != "exact" && p.PathMatch != "prefix" {
-		return Popup{}, &formError{field: "path_match", message: "パスの一致の仕方を選んでください。"}
+		return Popup{}, &formError{field: "path_match", message: "Choose how to match the path."}
 	}
 	startsAt, err := time.ParseInLocation(datetimeLayout, form.Get("starts_at"), location)
 	if err != nil {
-		return Popup{}, &formError{field: "starts_at", message: "配信期間の開始日時を入力してください。"}
+		return Popup{}, &formError{field: "starts_at", message: "Enter the start of the delivery period."}
 	}
 	endsAt, err := time.ParseInLocation(datetimeLayout, form.Get("ends_at"), location)
 	if err != nil {
-		return Popup{}, &formError{field: "ends_at", message: "配信期間の終了日時を入力してください。"}
+		return Popup{}, &formError{field: "ends_at", message: "Enter the end of the delivery period."}
 	}
 	if !endsAt.After(startsAt) {
-		return Popup{}, &formError{field: "ends_at", message: "配信期間の終了日時は、開始日時より後にしてください。"}
+		return Popup{}, &formError{field: "ends_at", message: "The end of the delivery period must be after its start."}
 	}
 	p.StartsAt, p.EndsAt = startsAt, endsAt
 	p.BehaviorMatch = form.Get("behavior_match")
 	if p.BehaviorMatch != "all" && p.BehaviorMatch != "any" {
-		return Popup{}, &formError{field: "behavior_match", message: "行動の条件の組み合わせ方を選んでください。"}
+		return Popup{}, &formError{field: "behavior_match", message: "Choose how to combine the behavior conditions."}
 	}
 	p.BehaviorConditions = behaviorConditionsInForm(form)
 	for _, c := range p.BehaviorConditions {
@@ -154,22 +154,22 @@ func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
 // checkBehaviorCondition returns a formError if c is not a behavior condition that can be registered.
 func checkBehaviorCondition(c BehaviorCondition) error {
 	if (c.EventName == "") == (c.Path == "") {
-		return &formError{field: "behavior_conditions", message: "行動の条件には、イベント名とページビューのパスのどちらか一方を入力してください。"}
+		return &formError{field: "behavior_conditions", message: "In each behavior condition, enter either an event name or a page view path, not both."}
 	}
 	if c.Path != "" && !isPath(c.Path) {
-		return &formError{field: "behavior_conditions", message: "行動の条件のページビューのパスには、/ で始まるパスを入力してください。"}
+		return &formError{field: "behavior_conditions", message: "Enter a page view path that starts with / in the behavior condition."}
 	}
 	if c.Path != "" && c.PathMatch != "exact" && c.PathMatch != "prefix" {
-		return &formError{field: "behavior_conditions", message: "行動の条件のパスの一致の仕方を選んでください。"}
+		return &formError{field: "behavior_conditions", message: "Choose how to match the path in the behavior condition."}
 	}
 	if c.Times < 1 {
-		return &formError{field: "behavior_conditions", message: "行動の条件の回数には、1 以上の整数を入力してください。"}
+		return &formError{field: "behavior_conditions", message: "Enter an integer of 1 or more as the count of the behavior condition."}
 	}
 	if c.Comparison != "at_least" && c.Comparison != "less_than" {
-		return &formError{field: "behavior_conditions", message: "行動の条件の回数を「以上」と「未満」のどちらで比べるかを選んでください。"}
+		return &formError{field: "behavior_conditions", message: "Choose whether the count of the behavior condition is \"At least\" or \"Fewer than\"."}
 	}
 	if c.Days < 0 || c.Days > 30 {
-		return &formError{field: "behavior_conditions", message: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。"}
+		return &formError{field: "behavior_conditions", message: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty."}
 	}
 	return nil
 }

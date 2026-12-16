@@ -14,10 +14,10 @@ var jst = time.FixedZone("JST", 9*60*60)
 // The 5 behavior condition rows are empty, and each select sends the value of its first option.
 func validForm() url.Values {
 	return url.Values{
-		"headline":             {"年末セール開催中"},
-		"body":                 {"全品10%オフ。12月31日まで。"},
+		"headline":             {"Year-end sale now on"},
+		"body":                 {"10% off everything. Until December 31."},
 		"image_url":            {""},
-		"button_label":         {"セール会場へ"},
+		"button_label":         {"Shop the sale"},
 		"button_url":           {"/sale"},
 		"path":                 {"/items/"},
 		"path_match":           {"prefix"},
@@ -35,10 +35,10 @@ func validForm() url.Values {
 
 func TestParseForm(t *testing.T) {
 	form := url.Values{
-		"headline":             {"年末セール開催中"},
-		"body":                 {"全品10%オフ。12月31日まで。"},
+		"headline":             {"Year-end sale now on"},
+		"body":                 {"10% off everything. Until December 31."},
 		"image_url":            {""},
-		"button_label":         {"セール会場へ"},
+		"button_label":         {"Shop the sale"},
 		"button_url":           {"/sale"},
 		"path":                 {"/items/"},
 		"path_match":           {"prefix"},
@@ -53,9 +53,9 @@ func TestParseForm(t *testing.T) {
 		"condition_days":       {"", "", " 1 ", "", ""},
 	}
 	want := Popup{
-		Headline:      "年末セール開催中",
-		Body:          "全品10%オフ。12月31日まで。",
-		ButtonLabel:   "セール会場へ",
+		Headline:      "Year-end sale now on",
+		Body:          "10% off everything. Until December 31.",
+		ButtonLabel:   "Shop the sale",
 		ButtonURL:     "/sale",
 		Path:          "/items/",
 		PathMatch:     "prefix",

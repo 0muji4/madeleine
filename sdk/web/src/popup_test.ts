@@ -19,10 +19,10 @@ describe('PopupScheduler', () => {
           delayMs: 5000,
           popup: {
             popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
-            headline: '年末セール開催中',
-            body: '全品10%オフ。12月31日まで。',
+            headline: 'Year-end sale now on',
+            body: '10% off everything. Until December 31.',
             imageUrl: '/madeleine/images/sale',
-            buttonLabel: 'セール会場へ',
+            buttonLabel: 'Shop the sale',
             buttonUrl: '/sale',
           },
         },
@@ -39,8 +39,8 @@ describe('PopupScheduler', () => {
           delayMs: 0,
           popup: {
             popupId: '0193b6e3-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
-            headline: 'カートの商品に使えるクーポン',
-            buttonLabel: 'クーポンを受け取る',
+            headline: 'A coupon for the items in your cart',
+            buttonLabel: 'Get the coupon',
             buttonUrl: '/coupons/cart',
           },
         },
@@ -147,7 +147,7 @@ describe('PopupScheduler', () => {
 
     expect(
       shownPopups().map(root => root.querySelector('h2')?.textContent),
-    ).toEqual(['カートの商品に使えるクーポン']);
+    ).toEqual(['A coupon for the items in your cart']);
   });
 
   it('drops a popup that arrives after another is shown on the page', async () => {
@@ -164,7 +164,7 @@ describe('PopupScheduler', () => {
 
     expect(
       shownPopups().map(root => root.querySelector('h2')?.textContent),
-    ).toEqual(['カートの商品に使えるクーポン']);
+    ).toEqual(['A coupon for the items in your cart']);
   });
 
   it('shows a popup on the next page after another is shown', async () => {
@@ -182,7 +182,7 @@ describe('PopupScheduler', () => {
 
     expect(
       shownPopups().map(root => root.querySelector('h2')?.textContent),
-    ).toEqual(['カートの商品に使えるクーポン', '年末セール開催中']);
+    ).toEqual(['A coupon for the items in your cart', 'Year-end sale now on']);
   });
 
   it.each([
@@ -218,21 +218,21 @@ describe('PopupScheduler', () => {
     expect(dialog.open).toBe(true);
     const labelledBy = dialog.getAttribute('aria-labelledby')!;
     expect(root.getElementById(labelledBy)?.textContent).toBe(
-      '年末セール開催中',
+      'Year-end sale now on',
     );
     expect(root.querySelector('p')?.textContent).toBe(
-      '全品10%オフ。12月31日まで。',
+      '10% off everything. Until December 31.',
     );
     expect(root.querySelector('img')?.getAttribute('src')).toBe(
       '/madeleine/images/sale',
     );
     const action = root.querySelector('a')!;
     expect([action.textContent, action.getAttribute('href')]).toEqual([
-      'セール会場へ',
+      'Shop the sale',
       '/sale',
     ]);
     expect(root.querySelector('button')?.getAttribute('aria-label')).toBe(
-      '閉じる',
+      'Close',
     );
   });
 
@@ -247,8 +247,8 @@ describe('PopupScheduler', () => {
           delayMs: 5000,
           popup: {
             popupId: '0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21',
-            headline: '年末セール開催中',
-            buttonLabel: 'セール会場へ',
+            headline: 'Year-end sale now on',
+            buttonLabel: 'Shop the sale',
             buttonUrl: '/sale',
           },
         },
@@ -259,7 +259,7 @@ describe('PopupScheduler', () => {
     await vi.advanceTimersByTimeAsync(5000);
 
     const [root] = shownPopups();
-    expect(root.querySelector('h2')?.textContent).toBe('年末セール開催中');
+    expect(root.querySelector('h2')?.textContent).toBe('Year-end sale now on');
     expect(root.querySelector('p')).toBeNull();
     expect(root.querySelector('img')).toBeNull();
   });

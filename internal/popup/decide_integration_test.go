@@ -29,8 +29,8 @@ func TestDecideFollowsTheExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:      "年末セール開催中",
-		ButtonLabel:   "セール会場へ",
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
 		ButtonURL:     "/sale",
 		Path:          "/items/",
 		PathMatch:     "prefix",
@@ -75,8 +75,8 @@ func TestDecideMatchesPaths(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	items := registerPopup(t, pool, Popup{
-		Headline:      "年末セール開催中",
-		ButtonLabel:   "セール会場へ",
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
 		ButtonURL:     "/sale",
 		Path:          "/items/",
 		PathMatch:     "prefix",
@@ -85,8 +85,8 @@ func TestDecideMatchesPaths(t *testing.T) {
 		BehaviorMatch: "all",
 	})
 	cart := registerPopup(t, pool, Popup{
-		Headline:      "送料無料まであと少し",
-		ButtonLabel:   "商品を探す",
+		Headline:      "Almost at free shipping",
+		ButtonLabel:   "Find items",
 		ButtonURL:     "/items/",
 		Path:          "/cart",
 		PathMatch:     "exact",
@@ -131,7 +131,7 @@ func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 	register := func(headline string) string {
 		return registerPopup(t, pool, Popup{
 			Headline:      headline,
-			ButtonLabel:   "セール会場へ",
+			ButtonLabel:   "Shop the sale",
 			ButtonURL:     "/sale",
 			Path:          "/items/",
 			PathMatch:     "prefix",
@@ -140,8 +140,8 @@ func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 			BehaviorMatch: "all",
 		})
 	}
-	older := register("年末セール開催中")
-	newer := register("福袋の予約受付中")
+	older := register("Year-end sale now on")
+	newer := register("Lucky bag preorders now open")
 	decider := NewDecider(pool)
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	shownAt := time.Date(2026, 12, 20, 12, 0, 0, 0, jst)
@@ -224,10 +224,10 @@ func TestDecideReturnsTheTemplateValues(t *testing.T) {
 				EventId: pageViewID,
 				Popup: &madeleinev1.Popup{
 					PopupId:     id,
-					Headline:    "年末セール開催中",
-					Body:        "全品10%オフ。12月31日まで。",
+					Headline:    "Year-end sale now on",
+					Body:        "10% off everything. Until December 31.",
 					ImageUrl:    tt.wantImageURL,
-					ButtonLabel: "セール会場へ",
+					ButtonLabel: "Shop the sale",
 					ButtonUrl:   "/sale",
 				},
 				DelayMs: 5000,
@@ -249,8 +249,8 @@ func TestDecideFollowsTheInSessionExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "カートの商品に使えるクーポン",
-		ButtonLabel:   "クーポンを受け取る",
+		Headline:      "A coupon for the items in your cart",
+		ButtonLabel:   "Get the coupon",
 		ButtonURL:     "/coupons/cart",
 		Path:          "/items/",
 		PathMatch:     "prefix",
@@ -297,8 +297,8 @@ func TestDecideCountsEventsInTheSession(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "気になる商品はありましたか",
-		ButtonLabel:   "ランキングを見る",
+		Headline:      "Did anything catch your eye?",
+		ButtonLabel:   "See the rankings",
 		ButtonURL:     "/ranking",
 		Path:          "/items/",
 		PathMatch:     "prefix",
@@ -340,8 +340,8 @@ func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "気になる商品はありましたか",
-		ButtonLabel:   "ランキングを見る",
+		Headline:      "Did anything catch your eye?",
+		ButtonLabel:   "See the rankings",
 		ButtonURL:     "/ranking",
 		Path:          "/items/",
 		PathMatch:     "prefix",
@@ -407,8 +407,8 @@ func TestDecideCountsEventsInThePastNDays(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 1 in PRD: Cross-session delivery conditions.
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "カートの商品に使えるクーポン",
-		ButtonLabel:   "クーポンを受け取る",
+		Headline:      "A coupon for the items in your cart",
+		ButtonLabel:   "Get the coupon",
 		ButtonURL:     "/coupons/cart",
 		Path:          "/",
 		PathMatch:     "prefix",
@@ -500,8 +500,8 @@ func TestDecideCombinesThisSessionAndThePastNDays(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "気になる商品はありましたか",
-		ButtonLabel:   "ランキングを見る",
+		Headline:      "Did anything catch your eye?",
+		ButtonLabel:   "See the rankings",
 		ButtonURL:     "/ranking",
 		Path:          "/items/",
 		PathMatch:     "prefix",
@@ -645,8 +645,8 @@ func TestDecideJudgesBehaviorConditions(t *testing.T) {
 			t.Parallel()
 			pool := pgtest.NewPool(t)
 			popup := registerPopup(t, pool, Popup{
-				Headline:           "カートの商品に使えるクーポン",
-				ButtonLabel:        "クーポンを受け取る",
+				Headline:           "A coupon for the items in your cart",
+				ButtonLabel:        "Get the coupon",
 				ButtonURL:          "/coupons/cart",
 				Path:               "/items/",
 				PathMatch:          "prefix",
@@ -696,8 +696,8 @@ func TestDecideWaitsOnlyForPopupsWithoutBehaviorConditions(t *testing.T) {
 			t.Parallel()
 			pool := pgtest.NewPool(t)
 			registerPopup(t, pool, Popup{
-				Headline:           "年末セール開催中",
-				ButtonLabel:        "セール会場へ",
+				Headline:           "Year-end sale now on",
+				ButtonLabel:        "Shop the sale",
 				ButtonURL:          "/sale",
 				Path:               "/items/",
 				PathMatch:          "prefix",
@@ -728,8 +728,8 @@ func TestDecideJudgesOnEventsUsedInBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:           "カートの商品に使えるクーポン",
-		ButtonLabel:        "クーポンを受け取る",
+		Headline:           "A coupon for the items in your cart",
+		ButtonLabel:        "Get the coupon",
 		ButtonURL:          "/coupons/cart",
 		Path:               "/items/",
 		PathMatch:          "prefix",
@@ -739,8 +739,8 @@ func TestDecideJudgesOnEventsUsedInBehaviorConditions(t *testing.T) {
 		BehaviorConditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "at_least"}},
 	})
 	registerPopup(t, pool, Popup{
-		Headline:      "年末セール開催中",
-		ButtonLabel:   "セール会場へ",
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
 		ButtonURL:     "/sale",
 		Path:          "/items/",
 		PathMatch:     "prefix",
@@ -772,8 +772,8 @@ func TestDecideReturnsConditionEventNamesOfPopupsNotShown(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	register := func(startsAt time.Time, conditions []BehaviorCondition) string {
 		return registerPopup(t, pool, Popup{
-			Headline:           "カートの商品に使えるクーポン",
-			ButtonLabel:        "クーポンを受け取る",
+			Headline:           "A coupon for the items in your cart",
+			ButtonLabel:        "Get the coupon",
 			ButtonURL:          "/coupons/cart",
 			Path:               "/items/",
 			PathMatch:          "prefix",
@@ -824,8 +824,8 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 			now := time.Now()
 			startsAt := now.Add(-time.Hour).Truncate(time.Minute)
 			id := registerPopup(t, pool, Popup{
-				Headline:      "年末セール開催中",
-				ButtonLabel:   "セール会場へ",
+				Headline:      "Year-end sale now on",
+				ButtonLabel:   "Shop the sale",
 				ButtonURL:     "/sale",
 				Path:          "/items/",
 				PathMatch:     "prefix",
@@ -859,7 +859,7 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 			if tt.wantDecision {
 				want.Decisions = []*madeleinev1.PopupDecision{{
 					EventId: pageViewID,
-					Popup:   &madeleinev1.Popup{PopupId: id, Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"},
+					Popup:   &madeleinev1.Popup{PopupId: id, Headline: "Year-end sale now on", ButtonLabel: "Shop the sale", ButtonUrl: "/sale"},
 					DelayMs: 5000,
 				}}
 			}
@@ -934,8 +934,8 @@ func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 2 in PRD: Linking user IDs.
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "カートの商品に使えるクーポン",
-		ButtonLabel:   "クーポンを受け取る",
+		Headline:      "A coupon for the items in your cart",
+		ButtonLabel:   "Get the coupon",
 		ButtonURL:     "/coupons/cart",
 		Path:          "/",
 		PathMatch:     "prefix",
@@ -987,8 +987,8 @@ func TestDecideCountsEventsAfterLogoutAsAnotherUser(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "カートの商品に使えるクーポン",
-		ButtonLabel:   "クーポンを受け取る",
+		Headline:      "A coupon for the items in your cart",
+		ButtonLabel:   "Get the coupon",
 		ButtonURL:     "/coupons/cart",
 		Path:          "/",
 		PathMatch:     "prefix",
@@ -1034,8 +1034,8 @@ func TestDecideCountsASessionAcrossBrowsers(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "カートの商品に使えるクーポン",
-		ButtonLabel:   "クーポンを受け取る",
+		Headline:      "A coupon for the items in your cart",
+		ButtonLabel:   "Get the coupon",
 		ButtonURL:     "/coupons/cart",
 		Path:          "/cart",
 		PathMatch:     "exact",
@@ -1086,8 +1086,8 @@ func TestDecideCountsPageViewsAcrossBrowsers(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	help := registerPopup(t, pool, Popup{
-		Headline:      "商品選びをお手伝いします",
-		ButtonLabel:   "相談する",
+		Headline:      "Let us help you choose",
+		ButtonLabel:   "Ask us",
 		ButtonURL:     "/support",
 		Path:          "/items/",
 		PathMatch:     "prefix",

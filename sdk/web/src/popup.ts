@@ -156,7 +156,7 @@ function showPopup(popup: Popup, track: (name: string) => void): void {
   const close = document.createElement('button');
   close.type = 'button';
   close.autofocus = true;
-  close.setAttribute('aria-label', '閉じる');
+  close.setAttribute('aria-label', 'Close');
   close.textContent = '×';
   close.addEventListener('click', () => dialog.close());
   content.append(action, close);

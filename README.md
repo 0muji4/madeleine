@@ -110,6 +110,8 @@ GitHub Actions は PR と main への push のたびにこれらのコマンド�
    - [PRD: セッションをまたぐ配信条件](docs/delivery-conditions/prd-cross-session.md)、[DD: セッションをまたぐ配信条件](docs/delivery-conditions/dd-cross-session.md)
 7. ライブビュー
    - [PRD: ライブビュー](docs/live-view/prd-live-view.md)、[DD: ライブビュー](docs/live-view/dd-live-view.md)
+8. ユーザーIDの紐付け
+   - [PRD: ユーザーIDの紐付け](docs/user-id/prd-user-id.md)、[DD: ユーザーIDの紐付け](docs/user-id/dd-user-id.md)
 
 ## Issue、ブランチ、PR、コミットメッセージ
 

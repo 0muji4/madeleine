@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/live"
 	"github.com/0muji4/madeleine/internal/migration"
 	"github.com/0muji4/madeleine/internal/operator"
 	"github.com/0muji4/madeleine/internal/popup"
@@ -43,7 +44,17 @@ func main() {
 		log.Fatal(err)
 	}
 
-	recorder := &record.Recorder{Pool: pool}
+	// 集計を作り直してからイベントの受付を始め、作り直しの読み出しと記録したイベントの加算が重ならないようにする。
+	aggregation := live.NewAggregation()
+	if err := aggregation.Load(ctx, pool, time.Now()); err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		for now := range time.Tick(time.Minute) {
+			aggregation.Expire(now)
+		}
+	}()
+	recorder := &record.Recorder{Pool: pool, Recorded: aggregation.Add}
 	if err := recorder.CreateEventPartitions(ctx, time.Now()); err != nil {
 		log.Fatal(err)
 	}

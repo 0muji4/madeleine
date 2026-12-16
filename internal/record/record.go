@@ -16,7 +16,7 @@ import (
 // collect が 11 分より古いイベントを除くので、2 回目は 1 回目から 11 分以内に届く。
 const eventIDRetention = 15 * time.Minute
 
-// recordSQL は、recent_event_ids にイベント ID を追加できたイベントだけを events に記録する。
+// recordSQL は、recent_event_ids にイベント ID を追加できたイベントだけを events に記録し、記録したイベントの入力での位置を返す。
 // 1 つのリクエストに同じイベント ID のイベントが 2 つあるときは、別のリクエストで届いたときと同じく、先のイベントを記録する。
 const recordSQL = `
 WITH input AS (
@@ -28,15 +28,20 @@ WITH input AS (
 	SELECT event_id, received_at FROM input
 	ON CONFLICT DO NOTHING
 	RETURNING event_id
+), recorded AS (
+	INSERT INTO events (event_id, visitor_id, name, params, url, occurred_at, received_at)
+	SELECT DISTINCT ON (event_id) event_id, visitor_id, name, params, url, occurred_at, received_at
+	FROM input JOIN added USING (event_id)
+	ORDER BY event_id, position
+	RETURNING event_id
 )
-INSERT INTO events (event_id, visitor_id, name, params, url, occurred_at, received_at)
-SELECT DISTINCT ON (event_id) event_id, visitor_id, name, params, url, occurred_at, received_at
-FROM input JOIN added USING (event_id)
-ORDER BY event_id, position`
+SELECT min(position) FROM input JOIN recorded USING (event_id) GROUP BY event_id ORDER BY 1`
 
 // Recorder は、イベントを PostgreSQL に記録する。
 type Recorder struct {
 	Pool *pgxpool.Pool
+	// Recorded は、Record が新しく記録したイベントを、記録が確定した後に受け取る。
+	Recorded func(events []collect.Event)
 }
 
 // Record は、events のうち初めて届いたイベントだけを記録する。
@@ -51,8 +56,23 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 		params[i] = e.Params
 		occurredAts[i], receivedAts[i] = e.OccurredAt, e.ReceivedAt
 	}
-	_, err := r.Pool.Exec(ctx, recordSQL, ids, visitorIDs, names, params, urls, occurredAts, receivedAts)
-	return err
+	rows, err := r.Pool.Query(ctx, recordSQL, ids, visitorIDs, names, params, urls, occurredAts, receivedAts)
+	if err != nil {
+		return err
+	}
+	positions, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	if r.Recorded != nil {
+		recorded := make([]collect.Event, len(positions))
+		for i, p := range positions {
+			// WITH ORDINALITY の位置は 1 から始まる。
+			recorded[i] = events[p-1]
+		}
+		r.Recorded(recorded)
+	}
+	return nil
 }
 
 // DeleteExpiredEventIDs は、now の 15 分より前に届いたイベント ID を recent_event_ids から削除する。

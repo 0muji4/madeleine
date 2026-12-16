@@ -38,7 +38,7 @@ message Value {
 message CollectResponse {
   // ポップアップを表示する契機のイベントの分だけ並ぶ。
   repeated PopupDecision decisions = 1;
-  // 配信期間中のポップアップの行動の条件に使われているイベント名。
+  // 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
   repeated string condition_event_names = 2;
 }
 

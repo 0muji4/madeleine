@@ -142,7 +142,7 @@ export type CollectResponse = Message<"madeleine.v1.CollectResponse"> & {
   decisions: PopupDecision[];
 
   /**
-   * 配信期間中のポップアップの行動の条件に使われているイベント名。
+   * 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
    *
    * @generated from field: repeated string condition_event_names = 2;
    */

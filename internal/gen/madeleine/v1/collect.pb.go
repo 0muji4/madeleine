@@ -276,7 +276,7 @@ type CollectResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ポップアップを表示する契機のイベントの分だけ並ぶ。
 	Decisions []*PopupDecision `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
-	// 配信期間中のポップアップの行動の条件に使われているイベント名。
+	// 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
 	ConditionEventNames []string `protobuf:"bytes,2,rep,name=condition_event_names,json=conditionEventNames,proto3" json:"condition_event_names,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache

@@ -53,7 +53,7 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <td>{{datetime .StartsAt $.Location}} 〜 {{datetime .EndsAt $.Location}}</td>
 <td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}すべてに一致{{else}}いずれかに一致{{end}}
 <ul>
-{{range .BehaviorConditions}}<li>{{if .EventName}}{{.EventName}} {{else}}パスが {{.Path}} {{if eq .PathMatch "exact"}}の{{else}}で始まる{{end}}ページのページビュー{{end}}が {{.Times}} 回{{if eq .Comparison "at_least"}}以上{{else}}未満{{end}}
+{{range .BehaviorConditions}}<li>{{with .Days}}過去 {{.}} 日間に {{end}}{{if .EventName}}{{.EventName}} {{else}}パスが {{.Path}} {{if eq .PathMatch "exact"}}の{{else}}で始まる{{end}}ページのページビュー{{end}}が {{.Times}} 回{{if eq .Comparison "at_least"}}以上{{else}}未満{{end}}
 {{end}}</ul>{{else}}なし{{end}}</td>
 <td>{{datetime .RegisteredAt $.Location}}</td>
 </tr>
@@ -88,14 +88,15 @@ JPEG、PNG、WebP、GIF のどれかで、幅 960 ピクセル以下、200KB 以
 <p><label>配信期間の終了日時 <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
 <fieldset>
 <legend>行動の条件</legend>
-<p>このセッションで起きたイベントの回数の条件。各行には、イベント名か、ページビューのパスのどちらか一方を入力する。空の行は登録しない。
+<p>イベントの回数の条件。各行には、イベント名か、ページビューのパスのどちらか一方を入力する。日数を空にした行は、このセッションで起きたイベントの回数を数え、日数を入れた行は、過去その日数の間に起きたイベントの回数を数える。空の行は登録しない。
 <p><label>組み合わせ方 <select name="behavior_match">
 <option value="all"{{if eq .Popup.BehaviorMatch "all"}} selected{{end}}>すべてに一致</option>
 <option value="any"{{if eq .Popup.BehaviorMatch "any"}} selected{{end}}>いずれかに一致</option>
 </select></label>
 <table>
-<tr><th>イベント名</th><th>ページビューのパス</th><th>パスの一致の仕方</th><th>回数</th><th>比べ方</th></tr>
+<tr><th>期間</th><th>イベント名</th><th>ページビューのパス</th><th>パスの一致の仕方</th><th>回数</th><th>比べ方</th></tr>
 {{range .ConditionRows}}<tr>
+<td>過去 <input type="number" name="condition_days" value="{{with .Days}}{{.}}{{end}}" min="1" max="30"> 日間</td>
 <td><input name="condition_event_name" value="{{.EventName}}" placeholder="add_to_cart"></td>
 <td><input name="condition_path" value="{{.Path}}" placeholder="/items/"></td>
 <td><select name="condition_path_match"><option value="exact"{{if eq .PathMatch "exact"}} selected{{end}}>完全一致</option><option value="prefix"{{if eq .PathMatch "prefix"}} selected{{end}}>前方一致</option></select></td>

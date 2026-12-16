@@ -72,9 +72,9 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, conditions []BehaviorCondition) error {
 	for i, c := range conditions {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO popup_behavior_conditions (popup_id, ordinal, event_name, path, path_match, times, comparison)
-			VALUES ($1, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), $6, $7)`,
-			popupID, i+1, c.EventName, c.Path, c.PathMatch, c.Times, c.Comparison)
+			INSERT INTO popup_behavior_conditions (popup_id, ordinal, event_name, path, path_match, times, comparison, days)
+			VALUES ($1, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), $6, $7, nullif($8, 0))`,
+			popupID, i+1, c.EventName, c.Path, c.PathMatch, c.Times, c.Comparison, c.Days)
 		if err != nil {
 			return err
 		}

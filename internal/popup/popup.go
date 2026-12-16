@@ -31,7 +31,7 @@ type Popup struct {
 	BehaviorConditions []BehaviorCondition `db:"behavior_conditions"`
 }
 
-// BehaviorCondition は、このセッションで起きたイベントの回数の条件である。
+// BehaviorCondition は、イベントの回数の条件である。
 // ページビューの条件は、EventName の代わりに、Path と PathMatch を持つ。
 type BehaviorCondition struct {
 	EventName string `json:"event_name"`
@@ -40,6 +40,8 @@ type BehaviorCondition struct {
 	Times     int    `json:"times"`
 	// Comparison は、回数との比べ方で、"at_least"（以上）か "less_than"（未満）である。
 	Comparison string `json:"comparison"`
+	// Days は、回数を数える日数である。0 は「このセッション」を表す。
+	Days int `json:"days"`
 }
 
 // formError は、担当者が入力した値を受け付けない理由である。
@@ -125,7 +127,8 @@ func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
 			Comparison: form["condition_comparison"][i],
 		}
 		times := strings.TrimSpace(form["condition_times"][i])
-		if c.EventName == "" && c.Path == "" && times == "" {
+		days := strings.TrimSpace(form["condition_days"][i])
+		if c.EventName == "" && c.Path == "" && times == "" && days == "" {
 			continue
 		}
 		// ブラウザは、イベント名の行でも一致の仕方の選択欄の値を送るので、パスのある行でだけ読む。
@@ -135,6 +138,13 @@ func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
 		// 回数の列は integer なので、32 ビットに収まらない回数は、解釈できない回数と同じく 0 にする。
 		if n, err := strconv.ParseInt(times, 10, 32); err == nil {
 			c.Times = int(n)
+		}
+		// 0 は「このセッション」を表すので、日数を入れた行の 0 と解釈できない日数は、範囲の外の -1 にして断る。
+		if days != "" {
+			c.Days = -1
+			if n, err := strconv.Atoi(days); err == nil && n != 0 {
+				c.Days = n
+			}
 		}
 		conditions = append(conditions, c)
 	}
@@ -157,6 +167,9 @@ func checkBehaviorCondition(c BehaviorCondition) error {
 	}
 	if c.Comparison != "at_least" && c.Comparison != "less_than" {
 		return &formError{field: "behavior_conditions", message: "行動の条件の回数を「以上」と「未満」のどちらで比べるかを選んでください。"}
+	}
+	if c.Days < 0 || c.Days > 30 {
+		return &formError{field: "behavior_conditions", message: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。"}
 	}
 	return nil
 }

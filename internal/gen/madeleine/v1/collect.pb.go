@@ -86,7 +86,9 @@ type Event struct {
 	// Web サイトが指定したクエリパラメータだけを残した URL。
 	Url string `protobuf:"bytes,4,opt,name=url,proto3" json:"url,omitempty"`
 	// 発生日時（ブラウザの時計、UNIX 時間のミリ秒）。
-	OccurredAtMs  int64 `protobuf:"varint,5,opt,name=occurred_at_ms,json=occurredAtMs,proto3" json:"occurred_at_ms,omitempty"`
+	OccurredAtMs int64 `protobuf:"varint,5,opt,name=occurred_at_ms,json=occurredAtMs,proto3" json:"occurred_at_ms,omitempty"`
+	// 発生時にログインしていた会員の、Web サイトが割り当てたユーザー ID。ログインしていなければ空である。
+	UserId        string `protobuf:"bytes,6,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -154,6 +156,13 @@ func (x *Event) GetOccurredAtMs() int64 {
 		return x.OccurredAtMs
 	}
 	return 0
+}
+
+func (x *Event) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
 }
 
 // イベントパラメータの値。文字列、整数、小数、真偽値のどれか 1 つを持つ。
@@ -484,13 +493,14 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\x0eCollectRequest\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x01 \x01(\x03R\bsentAtMs\x12+\n" +
-	"\x06events\x18\x02 \x03(\v2\x13.madeleine.v1.EventR\x06events\"\xf7\x01\n" +
+	"\x06events\x18\x02 \x03(\v2\x13.madeleine.v1.EventR\x06events\"\x90\x02\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x127\n" +
 	"\x06params\x18\x03 \x03(\v2\x1f.madeleine.v1.Event.ParamsEntryR\x06params\x12\x10\n" +
 	"\x03url\x18\x04 \x01(\tR\x03url\x12$\n" +
-	"\x0eoccurred_at_ms\x18\x05 \x01(\x03R\foccurredAtMs\x1aN\n" +
+	"\x0eoccurred_at_ms\x18\x05 \x01(\x03R\foccurredAtMs\x12\x17\n" +
+	"\auser_id\x18\x06 \x01(\tR\x06userId\x1aN\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12)\n" +
 	"\x05value\x18\x02 \x01(\v2\x13.madeleine.v1.ValueR\x05value:\x028\x01\"\x99\x01\n" +

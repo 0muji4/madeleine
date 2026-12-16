@@ -928,3 +928,199 @@ func recordEvents(t *testing.T, pool *pgxpool.Pool, events []collect.Event) {
 		t.Fatalf("recording events: %v", err)
 	}
 }
+
+func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// PRD: ユーザー ID の紐付けの表 2 のポップアップである。
+	coupon := registerPopup(t, pool, Popup{
+		Headline:      "カートの商品に使えるクーポン",
+		ButtonLabel:   "クーポンを受け取る",
+		ButtonURL:     "/coupons/cart",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
+			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
+		},
+	})
+	decider := NewDecider(pool)
+	steps := []struct {
+		visitorID string
+		userID    string
+		at        time.Time
+		name      string
+		url       string
+		want      []string
+	}{
+		{visitorID: "v-7f3a", userID: "u-1001", at: time.Date(2026, 12, 20, 15, 0, 0, 0, jst), name: "add_to_cart", url: "/items/101"},
+		{visitorID: "v-5e21", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), name: "page_view", url: "/items/101"},
+		{visitorID: "v-5e21", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 2, 0, 0, jst), name: "page_view", url: "/mypage", want: []string{coupon}},
+		// 過去 1 日間に add_to_cart が残る 14:00 に、表示済みであることだけで表示しないことを確かめる。
+		{visitorID: "v-7f3a", userID: "u-1001", at: time.Date(2026, 12, 21, 14, 0, 0, 0, jst), name: "page_view", url: "/items/101"},
+	}
+	for _, s := range steps {
+		events := []collect.Event{{VisitorID: s.visitorID, Name: s.name, Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at, UserID: s.userID}}
+		recordEvents(t, pool, events)
+
+		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+
+		if err != nil {
+			t.Fatalf("Decide(%q, %s at %v) failed: %v", s.visitorID, s.name, s.at, err)
+		}
+		if diff := cmp.Diff(s.want, popupIDs(decisions)); diff != "" {
+			t.Errorf("Decide(%q, %s at %v) popup IDs mismatch (-want +got):\n%s", s.visitorID, s.name, s.at, diff)
+		}
+		// SDK は、表示したポップアップのインプレッションを、そのときのユーザー ID とともに送る。
+		for _, id := range popupIDs(decisions) {
+			shown := impression(s.visitorID, id, s.at.Add(5*time.Second))
+			shown.UserID = s.userID
+			recordEvents(t, pool, []collect.Event{shown})
+		}
+	}
+}
+
+func TestDecideCountsEventsAfterLogoutAsAnotherUser(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	coupon := registerPopup(t, pool, Popup{
+		Headline:      "カートの商品に使えるクーポン",
+		ButtonLabel:   "クーポンを受け取る",
+		ButtonURL:     "/coupons/cart",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
+			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
+		},
+	})
+	decider := NewDecider(pool)
+	// 共有のパソコンで、u-1001 がカートに入れてログアウトし、u-1002 が購入した後、u-1001 が再びログインした。
+	steps := []struct {
+		userID string
+		at     time.Time
+		name   string
+		url    string
+		want   []string
+	}{
+		{userID: "u-1001", at: time.Date(2026, 12, 21, 9, 0, 0, 0, jst), name: "add_to_cart", url: "/items/101", want: []string{coupon}},
+		{at: time.Date(2026, 12, 21, 9, 30, 0, 0, jst), name: "page_view", url: "/"},
+		{userID: "u-1002", at: time.Date(2026, 12, 21, 9, 40, 0, 0, jst), name: "page_view", url: "/mypage"},
+		{userID: "u-1002", at: time.Date(2026, 12, 21, 9, 45, 0, 0, jst), name: "purchase", url: "/checkout"},
+		{userID: "u-1001", at: time.Date(2026, 12, 21, 9, 50, 0, 0, jst), name: "page_view", url: "/mypage", want: []string{coupon}},
+	}
+	for _, s := range steps {
+		events := []collect.Event{{VisitorID: "v-7f3a", Name: s.name, Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at, UserID: s.userID}}
+		recordEvents(t, pool, events)
+
+		decisions, _, err := decider.Decide(t.Context(), "v-7f3a", events, s.at)
+
+		if err != nil {
+			t.Fatalf("Decide(%s of %q at %v) failed: %v", s.name, s.userID, s.at, err)
+		}
+		if diff := cmp.Diff(s.want, popupIDs(decisions)); diff != "" {
+			t.Errorf("Decide(%s of %q at %v) popup IDs mismatch (-want +got):\n%s", s.name, s.userID, s.at, diff)
+		}
+	}
+}
+
+func TestDecideCountsASessionAcrossBrowsers(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	coupon := registerPopup(t, pool, Popup{
+		Headline:      "カートの商品に使えるクーポン",
+		ButtonLabel:   "クーポンを受け取る",
+		ButtonURL:     "/coupons/cart",
+		Path:          "/cart",
+		PathMatch:     "exact",
+		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
+		},
+	})
+	// 各ユーザーは、パソコン（pc）で商品をカートに入れた後、at にスマートフォン（phone）でカートのページを開いた。
+	tests := []struct {
+		name   string
+		pc     string
+		phone  string
+		userID string
+		at     time.Time
+		want   []string
+	}{
+		{name: "10 minutes later", pc: "v-7f3a", phone: "v-5e21", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 10, 0, 0, jst), want: []string{coupon}},
+		{name: "40 minutes later", pc: "v-2c9d", phone: "v-9e11", userID: "u-1002", at: time.Date(2026, 12, 21, 10, 40, 0, 0, jst), want: nil},
+	}
+	var events []collect.Event
+	for _, tt := range tests {
+		events = append(events, collect.Event{VisitorID: tt.pc, Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), UserID: tt.userID})
+	}
+	recordEvents(t, pool, events)
+	decider := NewDecider(pool)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := []collect.Event{{VisitorID: tt.phone, Name: "page_view", Params: map[string]any{}, URL: "/cart", OccurredAt: tt.at, ReceivedAt: tt.at, UserID: tt.userID}}
+			recordEvents(t, pool, trigger)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.phone, trigger, tt.at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.phone, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.phone, diff)
+			}
+		})
+	}
+}
+
+func TestDecideCountsPageViewsAcrossBrowsers(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	help := registerPopup(t, pool, Popup{
+		Headline:      "商品選びをお手伝いします",
+		ButtonLabel:   "相談する",
+		ButtonURL:     "/support",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least", Days: 1},
+		},
+	})
+	decider := NewDecider(pool)
+	// u-1001 は、パソコンで商品を 2 つ見た後、スマートフォンで 3 つ目の商品を見た。
+	steps := []struct {
+		visitorID string
+		at        time.Time
+		url       string
+		want      []string
+	}{
+		{visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), url: "/items/101"},
+		{visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 1, 0, 0, jst), url: "/items/102"},
+		{visitorID: "v-5e21", at: time.Date(2026, 12, 21, 20, 0, 0, 0, jst), url: "/items/103", want: []string{help}},
+	}
+	for _, s := range steps {
+		events := []collect.Event{{VisitorID: s.visitorID, Name: "page_view", Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at, UserID: "u-1001"}}
+		recordEvents(t, pool, events)
+
+		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+
+		if err != nil {
+			t.Fatalf("Decide(%q, page view of %q) failed: %v", s.visitorID, s.url, err)
+		}
+		if diff := cmp.Diff(s.want, popupIDs(decisions)); diff != "" {
+			t.Errorf("Decide(%q, page view of %q) popup IDs mismatch (-want +got):\n%s", s.visitorID, s.url, diff)
+		}
+	}
+}

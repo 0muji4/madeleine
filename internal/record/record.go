@@ -44,8 +44,8 @@ type Recorder struct {
 	Recorded func(events []collect.Event)
 }
 
-// Record は、events のうち初めて届いたイベントだけを記録する。
-// 1 つの SQL 文で記録するので、一部だけが記録されることはない。
+// Record は、events のうち初めて届いたイベントだけを 1 つの SQL 文で記録し、各ビジターの期間を events で区切り直す。
+// 区切り直せなかったときは、SDK が再送する events で区切り直す。
 func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	n := len(events)
 	ids, visitorIDs, names, urls := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
@@ -71,6 +71,15 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 			recorded[i] = events[p-1]
 		}
 		r.Recorded(recorded)
+	}
+	byVisitor := make(map[string][]collect.Event)
+	for _, e := range events {
+		byVisitor[e.VisitorID] = append(byVisitor[e.VisitorID], e)
+	}
+	for visitorID, visitorEvents := range byVisitor {
+		if err := updatePeriods(ctx, r.Pool, visitorID, visitorEvents); err != nil {
+			return err
+		}
 	}
 	return nil
 }

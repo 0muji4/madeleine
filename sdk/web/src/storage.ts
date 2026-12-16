@@ -60,3 +60,28 @@ export function saveShownPopupIDs(ids: readonly string[]): void {
     // sessionStorage を使えないときは、表示したポップアップの ID をメモリだけに保つ。
   }
 }
+
+const conditionEventNamesKey = 'madeleine_condition_event_names';
+
+/** 行動の条件に使われているイベント名を localStorage から読み込む。読み込めなければ空の配列を返す。 */
+export function loadConditionEventNames(): string[] {
+  try {
+    return JSON.parse(
+      localStorage.getItem(conditionEventNamesKey) ?? '[]',
+    ) as string[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 行動の条件に使われているイベント名を localStorage に保存し、同じブラウザの別のタブでも使えるようにする。
+ * 保存できなくても例外を投げない。
+ */
+export function saveConditionEventNames(names: readonly string[]): void {
+  try {
+    localStorage.setItem(conditionEventNamesKey, JSON.stringify(names));
+  } catch {
+    // localStorage を使えないときは、行動の条件に使われているイベントも 1 秒まとめて送る。
+  }
+}

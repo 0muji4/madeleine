@@ -72,6 +72,32 @@ describe('EventQueue', () => {
     );
   });
 
+  it('sends an event added without waiting at the end of the task together with the other events', async () => {
+    const queue = new EventQueue();
+    queue.add(createEvent('view_item', {}, '/items/123'));
+    queue.addWithoutWaiting(createEvent('add_to_cart', {}, '/items/123'));
+    queue.add(createEvent('view_cart', {}, '/items/123'));
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentNames()).toEqual([['view_item', 'add_to_cart', 'view_cart']]);
+  });
+
+  it('waits for the resend to send an event added without waiting', async () => {
+    fetch.mockImplementationOnce(status(503));
+    const queue = new EventQueue();
+    queue.addWithoutWaiting(createEvent('page_view', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    queue.addWithoutWaiting(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(999);
+    const sentBeforeResend = sentNames();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(sentBeforeResend).toEqual([['page_view']]);
+    expect(sentNames()).toEqual([['page_view'], ['page_view', 'add_to_cart']]);
+  });
+
   it('sends the events right away on flush', () => {
     const queue = new EventQueue();
     queue.add(createEvent('add_to_cart', {}, '/items/123'));

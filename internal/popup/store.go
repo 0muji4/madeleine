@@ -169,47 +169,66 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
 }
 
-// sessionEvent は、セッションの 1 件のイベントの名前と URL のパスである。
-type sessionEvent struct {
-	name string
-	path string
-}
-
-// sessionEvents は、visitorID のビジターが at に起こしたイベントを含むセッションのうち、at までに起きたイベントを返す。
-func sessionEvents(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]sessionEvent, error) {
-	// 直前のイベントとの間が 30 分未満のあいだ、イベントの発生日時を 1 つずつさかのぼり、
-	// たどり着いた最も古い発生日時をセッションの始まりとする。
-	rows, err := pool.Query(ctx, `
+// sessionStart は、visitorID のビジターが at に起こしたイベントを含むセッションの、最初のイベントの発生日時を返す。
+func sessionStart(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) (time.Time, error) {
+	// 直前 30 分以内のイベントの間隔はどれも 30 分未満なので、このクエリは、その中で最も古いイベントまで一度に移る。
+	// 移る回数は、イベントの数ではなく、セッションの長さで決まる。
+	var start time.Time
+	err := pool.QueryRow(ctx, `
 		WITH RECURSIVE session (occurred_at) AS (
 			SELECT $2::timestamptz
 			UNION ALL
-			SELECT previous.occurred_at
+			SELECT earliest.occurred_at
 			FROM session, LATERAL (
-				SELECT occurred_at
+				SELECT min(occurred_at) AS occurred_at
 				FROM events
-				WHERE visitor_id = $1 AND occurred_at < session.occurred_at
-				ORDER BY occurred_at DESC
-				LIMIT 1
-			) AS previous
-			WHERE session.occurred_at - previous.occurred_at < interval '30 minutes'
+				WHERE visitor_id = $1
+					AND occurred_at > session.occurred_at - interval '30 minutes'
+					AND occurred_at < session.occurred_at
+			) AS earliest
+			WHERE earliest.occurred_at IS NOT NULL
 		)
-		SELECT name, url
+		SELECT min(occurred_at) FROM session`, visitorID, at).Scan(&start)
+	return start, err
+}
+
+// countEvents は、visitorID のビジターが from から to までに起こした name のイベントを、新しい順に limit 件まで数える。
+func countEvents(ctx context.Context, pool *pgxpool.Pool, visitorID, name string, from, to time.Time, limit int) (int, error) {
+	var count int
+	err := pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM (
+			SELECT
+			FROM events
+			WHERE visitor_id = $1 AND name = $2 AND occurred_at BETWEEN $3 AND $4
+			ORDER BY occurred_at DESC
+			LIMIT $5
+		) AS newest`, visitorID, name, from, to, limit).Scan(&count)
+	return count, err
+}
+
+// pageViewPaths は、visitorID のビジターの from から to までのページビューの URL のパスを、新しい順に limit 件まで返す。
+func pageViewPaths(ctx context.Context, pool *pgxpool.Pool, visitorID string, from, to time.Time, limit int) ([]string, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT url
 		FROM events
-		WHERE visitor_id = $1 AND occurred_at BETWEEN (SELECT min(occurred_at) FROM session) AND $2`, visitorID, at)
+		WHERE visitor_id = $1 AND name = $2 AND occurred_at BETWEEN $3 AND $4
+		ORDER BY occurred_at DESC
+		LIMIT $5`, visitorID, pageView, from, to, limit)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (sessionEvent, error) {
-		var name, rawURL string
-		if err := row.Scan(&name, &rawURL); err != nil {
-			return sessionEvent{}, err
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+		var rawURL string
+		if err := row.Scan(&rawURL); err != nil {
+			return "", err
 		}
-		// collect は、解釈できない URL のイベントも記録するので、そのイベントのパスは空とする。
+		// collect は、解釈できない URL のイベントも記録するので、pageViewPaths は、そのイベントのパスを空の文字列として返す。
 		u, err := url.Parse(rawURL)
 		if err != nil {
-			return sessionEvent{name: name}, nil
+			return "", nil
 		}
-		return sessionEvent{name: name, path: u.Path}, nil
+		return u.Path, nil
 	})
 }
 

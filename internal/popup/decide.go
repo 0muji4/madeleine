@@ -20,6 +20,10 @@ const pageView = "page_view"
 // 開いた直後のページをポップアップが覆うと、ユーザーは見ようとした内容をすぐに見られない。
 const displayDelay = 5 * time.Second
 
+// pageViewReadLimit は、ページビューの条件の判定で 1 回に読み出すページビューの上限である。
+// リロードを続けるページがあっても、判定の時間が一定以下に収まる。
+const pageViewReadLimit = 10000
+
 // Decider は、イベントを契機に、ビジターに表示するポップアップを決める。
 type Decider struct {
 	pool *pgxpool.Pool
@@ -62,26 +66,31 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 	if err != nil {
 		return nil, nil
 	}
-	// セッションのイベントは、行動の条件を持つポップアップが候補に入ったときに 1 回だけ取得する。
-	var session []sessionEvent
+	// decide は、行動の条件を持つポップアップが候補に入ったときに、セッションの始まりを 1 回だけ求める。
+	var s *session
 	for _, p := range popups {
 		if !pathMatches(u.Path, p.Path, p.PathMatch) {
 			continue
 		}
-		// 行動の条件を持たないポップアップは、そのページのページビューで判定する。
+		// decide は、行動の条件を持たないポップアップを、そのページのページビューだけで判定する。
 		if len(p.BehaviorConditions) == 0 {
 			if trigger.Name == pageView {
 				return popupDecision(trigger, p, displayDelay), nil
 			}
 			continue
 		}
-		if session == nil {
-			session, err = sessionEvents(ctx, d.pool, visitorID, trigger.OccurredAt)
+		if s == nil {
+			start, err := sessionStart(ctx, d.pool, visitorID, trigger.OccurredAt)
 			if err != nil {
 				return nil, err
 			}
+			s = &session{pool: d.pool, visitorID: visitorID, start: start, end: trigger.OccurredAt}
 		}
-		if satisfies(p, session) {
+		ok, err := s.satisfies(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			return popupDecision(trigger, p, 0), nil
 		}
 	}
@@ -110,36 +119,57 @@ func pathMatches(path, pattern, match string) bool {
 	return strings.HasPrefix(path, pattern)
 }
 
-// satisfies は、session のイベントの回数が、p の行動の条件を p の組み合わせ方で満たすときに true を返す。
-func satisfies(p Popup, session []sessionEvent) bool {
-	for _, c := range p.BehaviorConditions {
-		met := c.metBy(session)
-		if met && p.BehaviorMatch == "any" {
-			return true
-		}
-		if !met && p.BehaviorMatch == "all" {
-			return false
-		}
-	}
-	return p.BehaviorMatch == "all"
+// session は、契機となったイベントを含むセッションのうち、契機までのイベントの回数を数える。
+type session struct {
+	pool          *pgxpool.Pool
+	visitorID     string
+	start, end    time.Time
+	pageViewPaths []string
+	// pageViewsRead は、ページビューを読み出したかどうかである。session は、ページビューの条件が複数あっても、ページビューを 1 回だけ読み出す。
+	pageViewsRead bool
 }
 
-// metBy は、session のうち c に当てはまるイベントの回数が、c の回数と比べ方を満たすときに true を返す。
-func (c BehaviorCondition) metBy(session []sessionEvent) bool {
-	count := 0
-	for _, e := range session {
-		matches := e.name == c.EventName
-		if c.Path != "" {
-			matches = e.name == pageView && pathMatches(e.path, c.Path, c.PathMatch)
+// satisfies は、s のイベントの回数が、p の行動の条件を p の組み合わせ方で満たすときに true を返す。
+func (s *session) satisfies(ctx context.Context, p Popup) (bool, error) {
+	for _, c := range p.BehaviorConditions {
+		count, err := s.count(ctx, c)
+		if err != nil {
+			return false, err
 		}
-		if matches {
+		met := count < c.Times
+		if c.Comparison == "at_least" {
+			met = count >= c.Times
+		}
+		if met && p.BehaviorMatch == "any" {
+			return true, nil
+		}
+		if !met && p.BehaviorMatch == "all" {
+			return false, nil
+		}
+	}
+	return p.BehaviorMatch == "all", nil
+}
+
+// count は、s のうち c に当てはまるイベントの回数を返す。
+// イベント名の条件では、判定に要るのが c の回数に達したかどうかだけなので、count は c の回数まで数える。
+func (s *session) count(ctx context.Context, c BehaviorCondition) (int, error) {
+	if c.Path == "" {
+		return countEvents(ctx, s.pool, s.visitorID, c.EventName, s.start, s.end, c.Times)
+	}
+	if !s.pageViewsRead {
+		paths, err := pageViewPaths(ctx, s.pool, s.visitorID, s.start, s.end, pageViewReadLimit)
+		if err != nil {
+			return 0, err
+		}
+		s.pageViewPaths, s.pageViewsRead = paths, true
+	}
+	count := 0
+	for _, path := range s.pageViewPaths {
+		if pathMatches(path, c.Path, c.PathMatch) {
 			count++
 		}
 	}
-	if c.Comparison == "at_least" {
-		return count >= c.Times
-	}
-	return count < c.Times
+	return count, nil
 }
 
 // popupDecision は、trigger を契機に p を表示する決定を、delay の待ち時間とともに返す。

@@ -57,7 +57,7 @@ export function saveShownPopupIDs(ids: readonly string[]): void {
   try {
     sessionStorage.setItem(shownPopupsKey, JSON.stringify(ids));
   } catch {
-    // sessionStorage を使えないときは、表示したポップアップの ID をメモリだけに保つ。
+    // sessionStorage を使えないときは、表示したポップアップの ID をメモリだけに保持する。
   }
 }
 

@@ -123,7 +123,7 @@ func TestImageHandlerReturnsAnImageAgainWithoutPostgreSQL(t *testing.T) {
 	}
 }
 
-// storeImage は、content を、担当者がアップロードした画像として保存し、そのハッシュを返す。
+// storeImage stores content as an image that a marketer uploaded and returns its hash.
 func storeImage(t *testing.T, pool *pgxpool.Pool, content []byte) string {
 	t.Helper()
 	img, err := checkImage(content)

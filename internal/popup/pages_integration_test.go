@@ -136,7 +136,7 @@ func TestPagesListBehaviorConditions(t *testing.T) {
 	cart := table1
 	cart.BehaviorMatch = "any"
 	cart.BehaviorConditions = []BehaviorCondition{{Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "at_least"}}
-	// PRD: セッションをまたぐ配信条件の表 1 のポップアップである。
+	// This is the popup of Table 1 in PRD: Cross-session delivery conditions.
 	pastDay := table1
 	pastDay.Path = "/"
 	pastDay.BehaviorConditions = []BehaviorCondition{
@@ -181,7 +181,7 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 	days31["condition_event_name"][0] = "add_to_cart"
 	days31["condition_times"][0] = "1"
 	days31["condition_days"][0] = "31"
-	// 配信サーバーは、断った登録のフォームを、入力した値を残して示す。回数と日数の 0 は、空の入力欄として示す。
+	// The delivery server shows a rejected form with the values entered. A count or a number of days of 0 is shown as an empty input.
 	zeroTimesShown := validForm()
 	zeroTimesShown["condition_event_name"][0] = "add_to_cart"
 	zeroDaysShown := validForm()
@@ -592,7 +592,7 @@ func TestPagesRejectAnImageFileWithAURL(t *testing.T) {
 	}
 }
 
-// storePopup は、validForm と同じ値のポップアップを、image か imageURL があればその画像とともに保存し、ID を返す。
+// storePopup stores a popup with the same values as validForm, with image or imageURL as its image if given, and returns its ID.
 func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string) string {
 	t.Helper()
 	p := Popup{
@@ -623,7 +623,7 @@ func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string)
 	return id
 }
 
-// submittedValues は、ブラウザが body のフォームを何も変えずに送るときの値を返す。ファイルの入力欄の値は含めない。
+// submittedValues returns the values that a browser sends when it submits the form in body without changes. It does not include the value of the file input.
 func submittedValues(t *testing.T, body io.Reader) url.Values {
 	t.Helper()
 	doc, err := html.Parse(body)
@@ -656,7 +656,7 @@ func submittedValues(t *testing.T, body io.Reader) url.Values {
 	return values
 }
 
-// selectedOption は、選択欄 n が送る値を返す。選択済みの選択肢がなければ、ブラウザは先頭の選択肢の値を送る。
+// selectedOption returns the value that the select element n sends. If no option is selected, browsers send the value of the first option.
 func selectedOption(n *html.Node) string {
 	var values []string
 	for option := range n.ChildNodes() {
@@ -672,7 +672,7 @@ func selectedOption(n *html.Node) string {
 	return values[0]
 }
 
-// attribute は、要素 n の属性 key の値と、その属性があるかどうかを返す。
+// attribute returns the value of the attribute key of element n, and whether n has that attribute.
 func attribute(n *html.Node, key string) (string, bool) {
 	for _, a := range n.Attr {
 		if a.Key == key {
@@ -682,14 +682,14 @@ func attribute(n *html.Node, key string) (string, bool) {
 	return "", false
 }
 
-// formRequest は、form を、ブラウザと同じく application/x-www-form-urlencoded で target に送るリクエストを返す。
+// formRequest returns a request that sends form to target as application/x-www-form-urlencoded, as browsers do.
 func formRequest(target string, form url.Values) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return req
 }
 
-// multipartRequest は、form と、image があれば画像のファイルを、ブラウザと同じく multipart/form-data で target に送るリクエストを返す。
+// multipartRequest returns a request that sends form, and the image file if image is given, to target as multipart/form-data, as browsers do.
 func multipartRequest(t *testing.T, target string, form url.Values, image []byte) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
@@ -706,7 +706,7 @@ func multipartRequest(t *testing.T, target string, form url.Values, image []byte
 	if image != nil {
 		file, err = w.CreateFormFile("image", "sale.png")
 	} else {
-		// ファイルを選ばなかった入力欄も、ブラウザはファイル名が空のパートとして送る。
+		// Browsers send a file input with no file chosen as a part with an empty file name.
 		file, err = w.CreateFormFile("image", "")
 	}
 	if err != nil {

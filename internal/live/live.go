@@ -1,4 +1,4 @@
-// Package live は、ライブビューに示す数値を、過去 30 分間に発生したイベントからメモリ上で集計する。
+// Package live aggregates in memory, from the events of the past 30 minutes, the numbers shown in the live view.
 package live
 
 import (
@@ -10,12 +10,12 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 )
 
-// windowMinutes は、アクティブユーザーとイベントを数える期間の分の数である。
+// windowMinutes is the number of minutes over which active users and events are counted.
 const windowMinutes = 30
 
 const window = windowMinutes * time.Minute
 
-// Aggregation は、過去 30 分間に発生したイベントの集計である。複数のゴルーチンから使える。
+// Aggregation is an aggregation of the events of the past 30 minutes. It is safe for use by multiple goroutines.
 type Aggregation struct {
 	mu       sync.Mutex
 	visitors map[string]*visitor
@@ -29,32 +29,32 @@ type visitor struct {
 	pageAt  time.Time
 }
 
-// minuteCounts は、直近 30 分の 1 分ごとのイベント数である。分は Unix 時間の分で、分 m の数を添字 m % windowMinutes に置く。
+// minuteCounts holds the number of events in each of the last 30 minutes. A minute is a Unix-time minute, and the count of minute m is at index m % windowMinutes.
 type minuteCounts struct {
 	minutes [windowMinutes]int64
 	counts  [windowMinutes]int
 }
 
-// Snapshot は、ある時点のライブビューの数値である。
+// Snapshot holds the numbers of the live view at a point in time.
 type Snapshot struct {
-	// ActiveUsers は、過去 30 分間にイベントが発生したビジターの数である。
+	// ActiveUsers is the number of visitors with events in the past 30 minutes.
 	ActiveUsers int
-	// FirstMinute は、UsersPerMinute が数える最初の分の始まりである。
+	// FirstMinute is the start of the first minute that UsersPerMinute counts.
 	FirstMinute time.Time
-	// UsersPerMinute[i] は、FirstMinute の i 分後からの 1 分間にイベントが発生したビジターの数である。
+	// UsersPerMinute[i] is the number of visitors with events in the minute starting i minutes after FirstMinute.
 	UsersPerMinute [windowMinutes]int
-	// Pages は、過去 30 分間に最後のページビューが発生したビジターの数を、そのページのパスごとに持つ。
+	// Pages holds, for each page path, the number of visitors whose last page view in the past 30 minutes was on that page.
 	Pages map[string]int
-	// Events は、FirstMinute 以降に発生したイベントの数を、イベント名ごとに持つ。
+	// Events holds, for each event name, the number of events since FirstMinute.
 	Events map[string]int
 }
 
-// NewAggregation は、空の集計を返す。
+// NewAggregation returns an empty aggregation.
 func NewAggregation() *Aggregation {
 	return &Aggregation{visitors: map[string]*visitor{}, names: map[string]*minuteCounts{}}
 }
 
-// Add は、events を集計に加える。
+// Add adds events to the aggregation.
 func (a *Aggregation) Add(events []collect.Event) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -83,7 +83,7 @@ func (v *visitor) add(e collect.Event) {
 		v.lastAt = e.OccurredAt
 	}
 	v.minutes.add(minuteOf(e.OccurredAt))
-	// 遅れて届いた古いページビューは、今いるページを置き換えない。
+	// An old page view that arrived late does not replace the current page.
 	if e.Name == "page_view" && e.OccurredAt.After(v.pageAt) {
 		if u, err := url.Parse(e.URL); err == nil {
 			v.page, v.pageAt = u.Path, e.OccurredAt
@@ -91,7 +91,7 @@ func (v *visitor) add(e collect.Event) {
 	}
 }
 
-// add は、分 m のイベントを 1 件数える。添字にある数が m より新しい分のものなら、m は 30 分より前なので数えない。
+// add counts one event of minute m. If the count at the index belongs to a minute newer than m, m is more than 30 minutes ago and is not counted.
 func (c *minuteCounts) add(m int64) {
 	i := m % windowMinutes
 	switch {
@@ -102,7 +102,7 @@ func (c *minuteCounts) add(m int64) {
 	}
 }
 
-// count は、分 m のイベント数を返す。
+// count returns the number of events in minute m.
 func (c *minuteCounts) count(m int64) int {
 	if i := m % windowMinutes; c.minutes[i] == m {
 		return c.counts[i]
@@ -110,7 +110,7 @@ func (c *minuteCounts) count(m int64) int {
 	return 0
 }
 
-// Snapshot は、now の時点のライブビューの数値を返す。
+// Snapshot returns the numbers of the live view at now.
 func (a *Aggregation) Snapshot(now time.Time) Snapshot {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -122,7 +122,7 @@ func (a *Aggregation) Snapshot(now time.Time) Snapshot {
 			continue
 		}
 		s.ActiveUsers++
-		// 起動時に作り直した集計と同じ数になるように、過去 30 分間のページビューだけを数える。
+		// Count only the page views of the past 30 minutes, so that the numbers match those of the aggregation rebuilt at startup.
 		if v.pageAt.After(from) {
 			s.Pages[v.page]++
 		}
@@ -144,7 +144,7 @@ func (a *Aggregation) Snapshot(now time.Time) Snapshot {
 	return s
 }
 
-// Expire は、now の時点で過去 30 分間にイベントが発生していないビジターとイベント名を、集計から除く。
+// Expire removes from the aggregation the visitors and event names with no events in the 30 minutes before now.
 func (a *Aggregation) Expire(now time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

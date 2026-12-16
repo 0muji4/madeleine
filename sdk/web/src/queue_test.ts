@@ -12,7 +12,7 @@ import {loadEvents, saveEvents} from './storage.js';
 describe('EventQueue', () => {
   const fetch = vi.fn<typeof globalThis.fetch>();
 
-  /** 各リクエストで送ったイベントの名前を返す。 */
+  /** Returns the names of the events sent in each request. */
   function sentNames(): string[][] {
     return fetch.mock.calls.map(([, init]) =>
       fromBinary(CollectRequestSchema, init?.body as Uint8Array).events.map(
@@ -21,12 +21,12 @@ describe('EventQueue', () => {
     );
   }
 
-  /** 指定したステータスコードのレスポンスを返す関数を作る。 */
+  /** Creates a function that returns a response with the given status code. */
   function status(code: number, headers: Record<string, string> = {}) {
     return () => Promise.resolve(new Response(null, {status: code, headers}));
   }
 
-  /** fetch の次の呼び出しが、返した関数を呼ぶまでレスポンスを返さないようにする。 */
+  /** Makes the next call to fetch withhold its response until the returned function is called. */
   function deferResponse(): (response: Response) => void {
     let respond: (response: Response) => void = () => {};
     fetch.mockReturnValueOnce(
@@ -42,7 +42,7 @@ describe('EventQueue', () => {
     fetch.mockReset();
     fetch.mockImplementation(status(200));
     vi.stubGlobal('fetch', fetch);
-    // 再送の間隔を、乱数の範囲の上限に固定する。
+    // Fix the retry interval at the upper end of the random range.
     vi.spyOn(Math, 'random').mockReturnValue(1);
   });
 
@@ -119,7 +119,7 @@ describe('EventQueue', () => {
     );
     await vi.advanceTimersByTimeAsync(100);
 
-    // 同じタブで次のページを開くと、SDK は新しい EventQueue を作る。
+    // Opening the next page in the same tab makes the SDK create a new EventQueue.
     new EventQueue().addWithoutWaiting(createEvent('page_view', {}, '/cart'));
     await vi.advanceTimersByTimeAsync(399);
     const sentBefore = sentNames();
@@ -256,7 +256,7 @@ describe('EventQueue', () => {
     queue.add(createEvent('add_to_cart', {}, '/items/123'));
     await vi.advanceTimersByTimeAsync(1000);
 
-    // 6 回目までの再送の間隔は 1、2、4、8、16、32 秒で、合わせて 63 秒である。
+    // The intervals of the first 6 retries are 1, 2, 4, 8, 16 and 32 seconds, 63 seconds in total.
     await vi.advanceTimersByTimeAsync(63_000);
     expect(fetch).toHaveBeenCalledTimes(7);
     await vi.advanceTimersByTimeAsync(59_999);

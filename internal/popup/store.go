@@ -12,8 +12,8 @@ import (
 
 var errNotFound = errors.New("not found")
 
-// insertPopup は、p を行動の条件とともに新しいポップアップとして登録し、配信サーバーが付けた ID を返す。
-// img があれば、p.ImageHash が指す画像として保存する。
+// insertPopup registers p as a new popup with its behavior conditions and returns the ID that the delivery server assigned.
+// If img is given, it stores it as the image that p.ImageHash refers to.
 func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) (string, error) {
 	var id string
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -40,8 +40,8 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 	return id, err
 }
 
-// updatePopup は、ID が p.ID のポップアップを、行動の条件も含めて p の値に変える。登録日時は変えない。
-// img があれば、p.ImageHash が指す画像として保存する。ポップアップがなければ errNotFound を返す。
+// updatePopup changes the popup whose ID is p.ID to the values of p, including its behavior conditions. It does not change the registration time.
+// If img is given, it stores it as the image that p.ImageHash refers to. If there is no such popup, it returns errNotFound.
 func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := insertImage(ctx, tx, img); err != nil {
@@ -68,7 +68,7 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 	})
 }
 
-// insertBehaviorConditions は、conditions を、ID が popupID のポップアップの行動の条件として、並びの順に保存する。
+// insertBehaviorConditions stores conditions, in order, as the behavior conditions of the popup whose ID is popupID.
 func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, conditions []BehaviorCondition) error {
 	for i, c := range conditions {
 		_, err := tx.Exec(ctx, `
@@ -82,7 +82,7 @@ func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, co
 	return nil
 }
 
-// insertImage は、img がまだなければ保存する。img が nil なら何もしない。
+// insertImage stores img if it is not stored yet. It does nothing if img is nil.
 func insertImage(ctx context.Context, tx pgx.Tx, img *uploadedImage) error {
 	if img == nil {
 		return nil
@@ -95,7 +95,7 @@ func insertImage(ctx context.Context, tx pgx.Tx, img *uploadedImage) error {
 	return err
 }
 
-// getPopup は、ID が id のポップアップを返す。ポップアップがなければ errNotFound を返す。
+// getPopup returns the popup whose ID is id. If there is no such popup, it returns errNotFound.
 func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT
@@ -119,7 +119,7 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 	return p, err
 }
 
-// listPopups は、すべてのポップアップを、登録日時の新しい順に返す。
+// listPopups returns all popups, newest first.
 func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT
@@ -139,7 +139,7 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
 }
 
-// userRanges は、$1 のビジターの最新の期間のユーザーの期間を ranges とする。ログインしていなければ最新の期間だけである。
+// userRanges defines ranges as the periods of the user of the latest period of visitor $1. Without a login, ranges is only the latest period.
 const userRanges = `
 	latest AS (
 		SELECT started_at, ended_at, user_id
@@ -156,10 +156,10 @@ const userRanges = `
 		SELECT $1, '-infinity', NULL WHERE NOT EXISTS (SELECT FROM latest)
 	)`
 
-// popupsNotShown は、at が配信期間に入り、visitorID のビジターの最新の期間のユーザーにまだ表示していないポップアップを、登録日時の新しい順に返す。
+// popupsNotShown returns, newest first, the popups whose delivery period includes at and that are not yet shown to the user of the latest period of the visitor visitorID.
 func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, error) {
-	// 担当者は配信期間を分の単位で入力するので、終了日時の分の終わりまでを配信期間とする。
-	// LATERAL にすると、PostgreSQL は、ポップアップごとに、配信期間の開始以降の月の部分インデックスだけを引く。
+	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
+	// With LATERAL, PostgreSQL looks up, for each popup, only the partial indexes of the months since the start of its delivery period.
 	rows, err := pool.Query(ctx, `
 		WITH`+userRanges+`
 		SELECT
@@ -193,11 +193,11 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
 }
 
-// sessionStart は、visitorID のビジターの最新の期間のユーザーが at に起こしたイベントを含むセッションの、最初のイベントの発生日時を返す。
-// セッションは、ユーザーのすべての期間のイベントを合わせた時系列で区切る。
+// sessionStart returns the occurrence time of the first event of the session that includes the event that the user of the latest period of the visitor visitorID caused at at.
+// Sessions are split on the timeline of the events of all of the user's periods combined.
 func sessionStart(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) (time.Time, error) {
-	// 直前 30 分以内のイベントの間隔はどれも 30 分未満なので、このクエリは、その中で最も古いイベントまで一度に移る。
-	// 移る回数は、イベントの数ではなく、セッションの長さで決まる。
+	// Every gap between the events within the preceding 30 minutes is shorter than 30 minutes, so this query jumps at once to the oldest of those events.
+	// The number of jumps depends on the length of the session, not on the number of events.
 	var start time.Time
 	err := pool.QueryRow(ctx, `
 		WITH RECURSIVE`+userRanges+`,
@@ -223,7 +223,7 @@ func sessionStart(ctx context.Context, pool *pgxpool.Pool, visitorID string, at 
 	return start, err
 }
 
-// countEvents は、visitorID のビジターの最新の期間のユーザーが from から to までに起こした name のイベントを、新しい順に limit 件まで数える。
+// countEvents counts, newest first and up to limit, the name events that the user of the latest period of the visitor visitorID caused from from to to.
 func countEvents(ctx context.Context, pool *pgxpool.Pool, visitorID, name string, from, to time.Time, limit int) (int, error) {
 	var count int
 	err := pool.QueryRow(ctx, `
@@ -245,13 +245,13 @@ func countEvents(ctx context.Context, pool *pgxpool.Pool, visitorID, name string
 	return count, err
 }
 
-// pageViewAt は、1 件のページビューの URL のパスと発生日時である。
+// pageViewAt is the URL path and occurrence time of one page view.
 type pageViewAt struct {
 	path       string
 	occurredAt time.Time
 }
 
-// pageViewsBetween は、visitorID のビジターの最新の期間のユーザーの from から to までのページビューを、新しい順に limit 件まで返す。
+// pageViewsBetween returns, newest first and up to limit, the page views of the user of the latest period of the visitor visitorID from from to to.
 func pageViewsBetween(ctx context.Context, pool *pgxpool.Pool, visitorID string, from, to time.Time, limit int) ([]pageViewAt, error) {
 	rows, err := pool.Query(ctx, `
 		WITH`+userRanges+`
@@ -276,7 +276,7 @@ func pageViewsBetween(ctx context.Context, pool *pgxpool.Pool, visitorID string,
 		if err := row.Scan(&rawURL, &v.occurredAt); err != nil {
 			return pageViewAt{}, err
 		}
-		// collect は、解釈できない URL のイベントも記録するので、pageViewsBetween は、そのイベントのパスを空の文字列として返す。
+		// collect also records events with unparsable URLs, so pageViewsBetween returns an empty path for such events.
 		if u, err := url.Parse(rawURL); err == nil {
 			v.path = u.Path
 		}
@@ -284,7 +284,7 @@ func pageViewsBetween(ctx context.Context, pool *pgxpool.Pool, visitorID string,
 	})
 }
 
-// getImage は、ハッシュが hash の画像を返す。画像がなければ errNotFound を返す。
+// getImage returns the image whose hash is hash. If there is no such image, it returns errNotFound.
 func getImage(ctx context.Context, pool *pgxpool.Pool, hash string) (storedImage, error) {
 	var img storedImage
 	err := pool.QueryRow(ctx, `SELECT content_type, content FROM images WHERE hash = decode($1, 'hex')`, hash).

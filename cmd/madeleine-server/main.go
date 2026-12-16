@@ -1,4 +1,4 @@
-// madeleine-server は Web サイトからイベントを受けて記録する配信サーバーである。
+// madeleine-server is the delivery server that receives events from a website and records them.
 package main
 
 import (
@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"os"
 	"time"
-	// 実行環境にタイムゾーンのデータがなくても、TZ で指定したタイムゾーンを使えるようにする。
+	// Let the server use the time zone set in TZ even when the runtime has no time zone data.
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,7 +35,7 @@ func main() {
 	if origin == "" {
 		log.Fatal("WEBSITE_ORIGIN is not set")
 	}
-	// DATABASE_URL の pool_max_conns で、PostgreSQL への接続の数の上限を指定できる。
+	// The pool_max_conns parameter of DATABASE_URL sets the maximum number of connections to PostgreSQL.
 	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		log.Fatal(err)
@@ -44,7 +44,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// 集計を作り直してからイベントの受付を始め、作り直しの読み出しと記録したイベントの加算が重ならないようにする。
+	// Rebuild the aggregation before accepting events, so that reading for the rebuild does not overlap adding recorded events.
 	aggregation := live.NewAggregation()
 	if err := aggregation.Load(ctx, pool, time.Now()); err != nil {
 		log.Fatal(err)
@@ -85,7 +85,7 @@ func main() {
 	}()
 
 	mux := http.NewServeMux()
-	// 接続の上限の 4 倍までにして、PostgreSQL への接続を待つリクエストを接続 1 本あたり 3 件までにする。
+	// Allow up to 4 times the connection limit, so that at most 3 requests wait for each connection to PostgreSQL.
 	concurrency := 4 * int(pool.Config().MaxConns)
 	addRoutes(mux, concurrency, &collect.Handler{Recorder: recorder, Decider: popup.NewDecider(pool), Origin: origin}, images)
 	server, err := newServer(mux, os.Getenv)

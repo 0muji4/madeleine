@@ -1,7 +1,7 @@
-// Package pgtest は、PostgreSQL に接続するテストに、テストごとの新しいデータベースを用意する。
+// Package pgtest prepares a new database for each test that connects to PostgreSQL.
 //
-// テストは MADELEINE_TEST_DATABASE_URL の PostgreSQL に接続する。指定がなければ、compose.yaml で起動する PostgreSQL に接続する。
-// 接続するユーザーには、データベースを作る権限が要る。
+// Tests connect to the PostgreSQL at MADELEINE_TEST_DATABASE_URL. If it is not set, they connect to the PostgreSQL started with compose.yaml.
+// The connecting user needs the privilege to create databases.
 package pgtest
 
 import (
@@ -25,12 +25,12 @@ const defaultURL = "postgres://madeleine:madeleine@localhost:5432/postgres"
 
 var (
 	mu sync.Mutex
-	// templates は、このプロセスで用意し終えたテンプレートのデータベースの名前である。
+	// templates holds the names of the template databases that this process has finished preparing.
 	templates = map[string]bool{}
 )
 
-// NewPool は、マイグレーションを適用した新しいデータベースをテストのために作り、そのデータベースに接続したプールを返す。
-// テストが成功するとデータベースを削除し、失敗すると調べられるように残す。
+// NewPool creates a new database with the migrations applied for a test, and returns a pool connected to it.
+// It drops the database if the test passes and keeps it for investigation if the test fails.
 func NewPool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
@@ -52,7 +52,7 @@ func NewPool(t testing.TB) *pgxpool.Pool {
 			t.Logf("kept database %s for inspection", name)
 			return
 		}
-		// t.Context() は Cleanup の前に取り消される。
+		// t.Context() is canceled before Cleanup.
 		if err := execute(context.Background(), url, "DROP DATABASE "+quote(name)+" WITH (FORCE)"); err != nil {
 			t.Error(err)
 		}
@@ -66,13 +66,13 @@ func NewPool(t testing.TB) *pgxpool.Pool {
 	return pool
 }
 
-// prepareTemplate は、マイグレーションを適用したテンプレートのデータベースがなければ作り、その名前を返す。
+// prepareTemplate creates the template database with the migrations applied if it does not exist, and returns its name.
 func prepareTemplate(ctx context.Context, url string) (string, error) {
 	sum, err := hashMigrations()
 	if err != nil {
 		return "", err
 	}
-	// マイグレーションを変えると、別の名前の新しいテンプレートを作る。
+	// Changing the migrations creates a new template with another name.
 	name := fmt.Sprintf("madeleine_template_%x", sum[:8])
 
 	mu.Lock()
@@ -86,8 +86,8 @@ func prepareTemplate(ctx context.Context, url string) (string, error) {
 		return "", err
 	}
 	defer conn.Close(ctx)
-	// go test は複数のパッケージのテストを別のプロセスで並行して動かすので、PostgreSQL のロックで同時に作らないようにする。
-	// ロックは、接続を閉じると解放される。
+	// go test runs the tests of several packages in parallel in separate processes, so a PostgreSQL lock prevents creating the template at the same time.
+	// The lock is released when the connection is closed.
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext($1))", name); err != nil {
 		return "", err
 	}
@@ -96,7 +96,7 @@ func prepareTemplate(ctx context.Context, url string) (string, error) {
 		return "", err
 	}
 	if !exists {
-		// 別の名前で作り終えてから名前を変え、作りかけのデータベースをテンプレートとして使わないようにする。
+		// Create the database under another name and rename it when it is complete, so that a half-created database is never used as a template.
 		building := name + "_building"
 		for _, sql := range []string{"DROP DATABASE IF EXISTS " + quote(building), "CREATE DATABASE " + quote(building)} {
 			if _, err := conn.Exec(ctx, sql); err != nil {
@@ -120,7 +120,7 @@ func prepareTemplate(ctx context.Context, url string) (string, error) {
 	return name, nil
 }
 
-// hashMigrations は、マイグレーションファイルの名前と内容から SHA-256 のハッシュ値を求める。
+// hashMigrations computes a SHA-256 hash from the names and contents of the migration files.
 func hashMigrations() ([]byte, error) {
 	h := sha256.New()
 	err := fs.WalkDir(migration.Files, ".", func(path string, d fs.DirEntry, err error) error {
@@ -131,7 +131,7 @@ func hashMigrations() ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		// 名前と内容の長さで区切り、別のファイルの組が同じハッシュ値にならないようにする。
+		// Separate entries by name and content length, so that different sets of files do not produce the same hash.
 		fmt.Fprintf(h, "%s\x00%d\x00", path, len(b))
 		h.Write(b)
 		return nil
@@ -139,7 +139,7 @@ func hashMigrations() ([]byte, error) {
 	return h.Sum(nil), err
 }
 
-// connect は、url の接続先のうちデータベースだけを database に変えて接続する。
+// connect connects to url with only the database changed to database.
 func connect(ctx context.Context, url, database string) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(url)
 	if err != nil {
@@ -149,7 +149,7 @@ func connect(ctx context.Context, url, database string) (*pgxpool.Pool, error) {
 	return pgxpool.NewWithConfig(ctx, config)
 }
 
-// execute は、url の PostgreSQL に新しく接続して sql を実行する。
+// execute opens a new connection to the PostgreSQL at url and runs sql.
 func execute(ctx context.Context, url, sql string) error {
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {

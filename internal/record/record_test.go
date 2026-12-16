@@ -44,7 +44,7 @@ func TestRecorderRecordsEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Recorder は、ユーザー ID を events ではなく user_periods に記録する。
+	// Recorder records user IDs in user_periods, not in events.
 	rows, err := recorder.Pool.Query(t.Context(), `
 		SELECT event_id::text, visitor_id, name, params, url, occurred_at, received_at, '' AS user_id
 		FROM events ORDER BY occurred_at`)
@@ -55,7 +55,7 @@ func TestRecorderRecordsEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// jsonb から読み込んだ数値は float64 になる。
+	// Numbers read from jsonb become float64.
 	events[1].Params["price"] = float64(2980)
 	if diff := cmp.Diff(events, got); diff != "" {
 		t.Errorf("recorded events mismatch (-want +got):\n%s", diff)
@@ -74,7 +74,7 @@ func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
 		OccurredAt: time.Date(2026, 12, 13, 10, 1, 10, 0, time.UTC),
 		ReceivedAt: time.Date(2026, 12, 13, 10, 5, 0, 0, time.UTC),
 	}
-	// PostgreSQL の text は NUL を含む文字列を保存できない。
+	// PostgreSQL text cannot store strings that contain NUL.
 	broken := event
 	broken.ID = "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"
 	broken.Name = "add\x00to_cart"
@@ -90,7 +90,7 @@ func TestRecorderRecordsNoEventsWhenOneFails(t *testing.T) {
 	if events != 0 {
 		t.Errorf("recorded %d events, want none", events)
 	}
-	// イベント ID だけが残ると、再送されたイベントが同じイベントとして除かれ、記録されない。
+	// If only the event IDs remained, a retried event would be dropped as the same event and never recorded.
 	if ids != 0 {
 		t.Errorf("kept %d event IDs, want none", ids)
 	}
@@ -165,7 +165,7 @@ func TestRecorderPassesNewlyRecordedEventsToRecorded(t *testing.T) {
 	tests := []struct {
 		name     string
 		requests [][]collect.Event
-		// want は、リクエストごとに Recorded が受け取るイベントである。
+		// want is the events that Recorded receives for each request.
 		want [][]collect.Event
 	}{
 		{
@@ -203,7 +203,7 @@ func TestRecorderRecordsFirstOfEventsWithSameIDInOneRequest(t *testing.T) {
 	t.Parallel()
 	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
 	ids := []string{"1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90", "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"}
-	// 並べ替えで PostgreSQL が入力の順を変えるように、2 つのイベント ID を交互に 8 件並べる。
+	// Interleave 8 events with 2 event IDs, so that sorting makes PostgreSQL change the input order.
 	var events []collect.Event
 	for i := range 8 {
 		events = append(events, collect.Event{
@@ -273,7 +273,7 @@ func TestRecorderDeletesExpiredEventIDs(t *testing.T) {
 
 func TestRecorderRecordsEventsInPartitionsOfTheirMonths(t *testing.T) {
 	t.Parallel()
-	// 日本時間では 2027 年 1 月だが、UTC では 2026 年 12 月である。
+	// It is January 2027 in Japan time but December 2026 in UTC.
 	recorder := newRecorder(t, time.Date(2027, 1, 1, 8, 0, 0, 0, time.FixedZone("JST", 9*60*60)))
 	december := collect.Event{
 		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
@@ -315,7 +315,7 @@ func TestCreateEventPartitionsSucceedsWhenPartitionsExist(t *testing.T) {
 	}
 }
 
-// newRecorder は、テストのデータベースに now の月と翌月のパーティションを作り、そのデータベースに記録する Recorder を返す。
+// newRecorder creates partitions for the month of now and the next month in the test database, and returns a Recorder that records in that database.
 func newRecorder(t *testing.T, now time.Time) *Recorder {
 	t.Helper()
 	recorder := &Recorder{Pool: pgtest.NewPool(t)}

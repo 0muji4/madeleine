@@ -14,20 +14,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Pages は、担当者がポップアップを登録するページである。
+// Pages serves the pages on which marketers register popups.
 type Pages struct {
 	pool     *pgxpool.Pool
 	location *time.Location
 }
 
-// NewPages は、pool のデータベースにポップアップを登録するページを返す。
-// 配信期間の日時は、location の日時として扱う。
+// NewPages returns the pages that register popups in the database of pool.
+// The times of delivery periods are treated as times in location.
 func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
 	return &Pages{pool: pool, location: location}
 }
 
 var templateFuncs = template.FuncMap{
-	// inputDatetime は、t を input 要素の type="datetime-local" の値にする。
+	// inputDatetime formats t as the value of an input element with type="datetime-local".
 	"inputDatetime": func(t time.Time, location *time.Location) string {
 		if t.IsZero() {
 			return ""
@@ -117,22 +117,22 @@ type listData struct {
 
 type formData struct {
 	Popup Popup
-	// Message は、担当者が入力した値を受け付けなかった理由である。
+	// Message is the reason why the values that the marketer entered were rejected.
 	Message  string
 	Location *time.Location
 }
 
-// conditionRowCount は、フォームに並べる行動の条件の行の数である。
+// conditionRowCount is the number of behavior condition rows in the form.
 const conditionRowCount = 5
 
-// ConditionRows は、フォームに並べる行動の条件の行を、ポップアップの条件の後に空の行を足して返す。
+// ConditionRows returns the behavior condition rows of the form: the popup's conditions followed by empty rows.
 func (d formData) ConditionRows() []BehaviorCondition {
 	rows := make([]BehaviorCondition, conditionRowCount)
 	copy(rows, d.Popup.BehaviorConditions)
 	return rows
 }
 
-// List は、登録したポップアップの一覧を、登録日時の新しい順に示す。
+// List shows the registered popups, newest first.
 func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 	popups, err := listPopups(r.Context(), p.pool)
 	if err != nil {
@@ -143,12 +143,12 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, listTemplate, listData{Popups: popups, Location: p.location})
 }
 
-// NewForm は、ポップアップを登録するフォームを示す。
+// NewForm shows the form for registering a popup.
 func (p *Pages) NewForm(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, formTemplate, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all"}, Location: p.location})
 }
 
-// Create は、フォームの値のポップアップを登録し、一覧に移る。
+// Create registers the popup in the form and moves to the list.
 func (p *Pages) Create(w http.ResponseWriter, r *http.Request) {
 	popup, img, err := p.readForm(w, r)
 	if err != nil {
@@ -163,7 +163,7 @@ func (p *Pages) Create(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/popups", http.StatusSeeOther)
 }
 
-// Edit は、パスの id のポップアップを変更するフォームを示す。
+// Edit shows the form for changing the popup whose ID is id in the path.
 func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 	popup, ok := p.popupInPath(w, r)
 	if !ok {
@@ -172,7 +172,7 @@ func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, formTemplate, formData{Popup: popup, Location: p.location})
 }
 
-// Update は、パスの id のポップアップをフォームの値に変え、一覧に移る。
+// Update changes the popup whose ID is id in the path to the values in the form and moves to the list.
 func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	current, ok := p.popupInPath(w, r)
 	if !ok {
@@ -184,7 +184,7 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	popup.ID = current.ID
-	// ブラウザはファイルの入力欄に登録した画像を入れられないので、担当者が画像を指定し直さなければ、登録した画像を残す。
+	// Browsers cannot put the registered image in a file input, so keep the registered image unless the marketer specifies an image again.
 	if img == nil && popup.ImageURL == "" && r.PostFormValue("remove_image") == "" {
 		popup.ImageHash = current.ImageHash
 	}
@@ -203,8 +203,8 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// popupInPath は、パスの ID のポップアップを返す。
-// ポップアップがなければ 404 を、読めなければ 500 をレスポンスに書いて、false を返す。
+// popupInPath returns the popup whose ID is in the path.
+// If there is no such popup it writes 404 to the response, if it cannot read it it writes 500, and it returns false.
 func (p *Pages) popupInPath(w http.ResponseWriter, r *http.Request) (Popup, bool) {
 	id := r.PathValue("id")
 	if !uuidPattern.MatchString(id) {
@@ -224,11 +224,11 @@ func (p *Pages) popupInPath(w http.ResponseWriter, r *http.Request) (Popup, bool
 	return popup, true
 }
 
-// maxFormBytes は、200KB の画像と文字列の項目を収めるフォームの大きさの上限である。
+// maxFormBytes is the maximum size of a form that holds a 200KB image and the text fields.
 const maxFormBytes = 1 << 20
 
-// readForm は、担当者が送ったフォームを読み、ポップアップと、アップロードされた画像を返す。
-// 画像がアップロードされていなければ、画像は nil である。値を受け付けなければ、formError を返す。
+// readForm reads the form that the marketer sent and returns the popup and the uploaded image.
+// The image is nil if none was uploaded. If a value is rejected, it returns a formError.
 func (p *Pages) readForm(w http.ResponseWriter, r *http.Request) (Popup, *uploadedImage, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	if err := r.ParseMultipartForm(maxFormBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
@@ -268,8 +268,8 @@ func readFile(header *multipart.FileHeader) ([]byte, error) {
 	return io.ReadAll(file)
 }
 
-// renderInvalid は、担当者が入力した値を残したフォームを、受け付けない理由とともに 400 で示す。
-// ブラウザはファイルの入力欄に値を入れられないので、画像は current の画像を示す。
+// renderInvalid shows with status 400 the form with the values the marketer entered, together with the reason for rejecting them.
+// Browsers cannot put a value in a file input, so the form shows the image of current.
 func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Popup, reason error) {
 	message := "入力した値を受け付けられませんでした。"
 	if invalid, ok := errors.AsType[*formError](reason); ok {
@@ -289,7 +289,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 		BehaviorMatch:      form.Get("behavior_match"),
 		BehaviorConditions: behaviorConditionsInForm(form),
 	}
-	// 解釈できない日時は、入力欄を空にして示す。
+	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
 	render(w, http.StatusBadRequest, formTemplate, formData{Popup: popup, Message: message, Location: p.location})

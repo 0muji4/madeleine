@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// newServer は、イベントを受けるサーバーを、getenv で読んだタイムアウトで作る。
+// newServer creates the server that receives events, with the timeouts read through getenv.
 func newServer(handler http.Handler, getenv func(string) string) (*http.Server, error) {
 	read, err := durationEnv(getenv, "READ_TIMEOUT", 10*time.Second)
 	if err != nil {
@@ -16,8 +16,8 @@ func newServer(handler http.Handler, getenv func(string) string) (*http.Server, 
 	if err != nil {
 		return nil, err
 	}
-	// 前段のロードバランサーより先に接続を閉じると、ロードバランサーが閉じた接続にリクエストを送り 502 を返すことがある。
-	// 既定値は、AWS の ALB のアイドルタイムアウトの既定値である 60 秒より長くする。
+	// If the server closes a connection before the load balancer in front of it does, the load balancer may send a request on the closed connection and return 502.
+	// The default is longer than 60 seconds, the default idle timeout of the AWS ALB.
 	idle, err := durationEnv(getenv, "IDLE_TIMEOUT", 75*time.Second)
 	if err != nil {
 		return nil, err

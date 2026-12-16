@@ -1,4 +1,4 @@
-// Package proto_test は、Go と TypeScript の生成コードが同じバイナリを読み書きできることを確かめる。
+// Package proto_test checks that the Go and TypeScript generated code can read and write the same binary.
 package proto_test
 
 import (
@@ -14,8 +14,8 @@ import (
 
 var update = flag.Bool("update", false, "Go でシリアライズした want() を testdata/collect_request_go.binpb に書き出す")
 
-// want は、Go と TypeScript のテストが共通に使うメッセージである。
-// sdk/web/src/format_test.ts の want と同じ値にする。
+// want is the message that the Go and TypeScript tests share.
+// Keep it equal to want in sdk/web/src/format_test.ts.
 func want() *madeleinev1.CollectRequest {
 	return &madeleinev1.CollectRequest{
 		SentAtMs: 1797160920000,
@@ -45,8 +45,8 @@ func TestDecodeFixtures(t *testing.T) {
 		}
 	}
 
-	// map の要素をシリアライズする順序は Protocol Buffers の仕様で定まっていないので、
-	// バイト列ではなくデシリアライズした結果を比べる。
+	// Protocol Buffers does not define the order in which map entries are serialized,
+	// so compare the deserialized results instead of the bytes.
 	for _, name := range []string{"collect_request_go.binpb", "collect_request_ts.binpb"} {
 		t.Run(name, func(t *testing.T) {
 			b, err := os.ReadFile(filepath.Join("testdata", name))

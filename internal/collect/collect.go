@@ -1,4 +1,4 @@
-// Package collect は、Web サイトの SDK が送るイベントを受け取る。
+// Package collect receives the events that the website's SDK sends.
 package collect
 
 import (
@@ -15,50 +15,50 @@ import (
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 )
 
-// maxBodySize は、受け付けるリクエストボディの大きさの上限である。
-// SDK は keepalive の上限により 64KiB 以下のリクエストボディしか送らない。
+// maxBodySize is the maximum size of a request body that the handler accepts.
+// The SDK sends request bodies of at most 64KiB because of the keepalive limit.
 const maxBodySize = 64 << 10
 
-// maxAge は、SDK が再送をやめる 10 分に、時計の補正の誤差の 1 分を足した値である。
-// これより古いイベントは、record が重複を見逃しうるので記録しない。
+// maxAge is the 10 minutes after which the SDK stops retrying, plus 1 minute for the error of the clock correction.
+// The handler does not record older events, because record could miss duplicates among them.
 const maxAge = 11 * time.Minute
 
-// maxAhead は、時計の補正の誤差として見込む 1 分である。補正後の発生日時が受信日時の 1 分後より後のイベントは記録しない。
-// 発生日時を未来に偽ったイベントは、発生した順に並べると常に最後に来てしまうからである。
+// maxAhead is the 1 minute allowed for the error of the clock correction. The handler does not record events whose corrected occurrence time is more than 1 minute after the reception time,
+// because an event with a falsified future occurrence time would always come last when events are ordered by occurrence.
 const maxAhead = time.Minute
 
-// Event は、配信サーバーが受け取って発生日時を補正したイベントである。
+// Event is an event that the delivery server received and whose occurrence time it corrected.
 type Event struct {
 	ID        string
 	VisitorID string
 	Name      string
-	// Params の値は、string、int64、float64、bool のどれかである。
+	// Each value of Params is a string, int64, float64 or bool.
 	Params     map[string]any
 	URL        string
 	OccurredAt time.Time
 	ReceivedAt time.Time
-	// UserID は、発生時にログインしていた会員のユーザー ID である。ログインしていなければ空である。
+	// UserID is the user ID of the member who was logged in when the event occurred. It is empty if no one was logged in.
 	UserID string
 }
 
-// Recorder は受け取ったイベントを記録する。
+// Recorder records the received events.
 type Recorder interface {
 	Record(ctx context.Context, events []Event) error
 }
 
-// Decider は、イベントを契機に、ビジターに表示するポップアップを決める。
+// Decider decides the popups to show a visitor, triggered by events.
 type Decider interface {
-	// Decide は、visitorID のビジターの events を契機に表示するポップアップと、
-	// SDK が待たずに送るべき、行動の条件に使われているイベント名を返す。at は、リクエストを受け付けた日時である。
+	// Decide returns the popups to show, triggered by the events of the visitor visitorID, and the event names used in behavior conditions,
+	// which the SDK should send without waiting. at is the time when the request was accepted.
 	Decide(ctx context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error)
 }
 
-// Handler は、SDK が POST した CollectRequest を受け取り、Recorder に渡して、CollectResponse を返す。
+// Handler receives a CollectRequest that the SDK POSTs, passes it to the Recorder, and returns a CollectResponse.
 type Handler struct {
 	Recorder Recorder
 	Decider  Decider
-	// Origin は、Web サイトのオリジン（例：https://www.example.com）である。
-	// ブラウザは同一オリジンの POST にも Origin ヘッダーを付けるので、他のサイトのページが送らせたリクエストは値が一致しない。
+	// Origin is the origin of the website (for example, https://www.example.com).
+	// Browsers add an Origin header to same-origin POSTs as well, so a request that a page on another site makes the browser send has a different value.
 	Origin string
 }
 
@@ -104,13 +104,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// 記録に失敗したときは 503 を返し、SDK に再送させる。
+	// If recording fails, return 503 so that the SDK retries.
 	if err := h.Recorder.Record(r.Context(), events); err != nil {
 		log.Printf("collect: recording %d events: %v", len(events), err)
 		http.Error(w, "recording the events failed", http.StatusServiceUnavailable)
 		return
 	}
-	// 同じリクエストの popup_impression を表示済みとして扱うために、記録した後に決める。
+	// Decide after recording, so that a popup_impression in the same request counts as already shown.
 	decisions, names, err := h.Decider.Decide(r.Context(), visitor, events, receivedAt)
 	if err != nil {
 		log.Printf("collect: deciding popups: %v", err)
@@ -123,16 +123,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "building the response failed", http.StatusInternalServerError)
 		return
 	}
-	// レスポンスに値がなく本文が 0 バイトでも、204 ではなく 200 を返し、SDK が成功のレスポンスを 1 通りに扱えるようにする。
+	// Return 200, not 204, even when the response has no values and its body is 0 bytes, so that the SDK handles a successful response in one way.
 	w.Header().Set("Content-Type", "application/protobuf")
 	w.WriteHeader(http.StatusOK)
 	w.Write(res)
 	slog.DebugContext(r.Context(), "collect: responded", "duration", time.Since(receivedAt), "events", len(events), "decisions", len(decisions))
 }
 
-// correct は受信日時と送信日時の差をブラウザの時計のずれとみなして、発生日時を補正する。
-// 補正後の発生日時は受信日時から、ブラウザの時計で測った発生から送信までの時間を引いた日時である。
-// ネットワークの遅延も時計のずれに含まれるので、補正後の発生日時は遅延の分だけ実際より遅くなる。
+// correct regards the difference between the reception time and the sent time as the skew of the browser's clock, and corrects the occurrence time.
+// The corrected occurrence time is the reception time minus the time from occurrence to sending measured by the browser's clock.
+// The skew includes the network latency, so the corrected occurrence time is later than the actual time by the latency.
 func correct(occurredAtMs, sentAtMs int64, receivedAt time.Time) time.Time {
 	return receivedAt.Add(-time.Duration(sentAtMs-occurredAtMs) * time.Millisecond)
 }

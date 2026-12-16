@@ -1,11 +1,11 @@
 /**
- * ページを開いたときと URL のパスかクエリが変わったときに onPageView を呼ぶ。
- * history の pushState と replaceState を置き換え、popstate を監視する。
+ * Calls onPageView when the page opens and when the path or query of the URL changes.
+ * It replaces pushState and replaceState of history and listens for popstate.
  */
 export function observePageViews(onPageView: () => void): void {
   let last: string | undefined;
   const check = () => {
-    // ページ内リンクで移動するとフラグメントだけが変わる。この移動を同じページビューとして扱うため、フラグメントは比べない。
+    // Following an in-page link changes only the fragment. Treat such a move as the same page view by not comparing fragments.
     const current = location.pathname + location.search;
     if (current === last) {
       return;
@@ -14,7 +14,7 @@ export function observePageViews(onPageView: () => void): void {
     onPageView();
   };
 
-  // pushState と replaceState は URL を変えてもイベントを発生させないので、メソッドを置き換えて呼び出しを知る。
+  // pushState and replaceState change the URL without dispatching an event, so replace the methods to learn about the calls.
   for (const method of ['pushState', 'replaceState'] as const) {
     const original = history[method];
     history[method] = function (

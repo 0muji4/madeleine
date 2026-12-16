@@ -10,8 +10,8 @@ import (
 
 var jst = time.FixedZone("JST", 9*60*60)
 
-// validForm は、どの検査も通るフォームを、ブラウザが送るとおりに返す。
-// 行動の条件の 5 行は空で、選択欄は先頭の選択肢の値を送る。
+// validForm returns a form that passes every check, as a browser sends it.
+// The 5 behavior condition rows are empty, and each select sends the value of its first option.
 func validForm() url.Values {
 	return url.Values{
 		"headline":             {"年末セール開催中"},

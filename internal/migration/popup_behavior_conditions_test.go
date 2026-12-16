@@ -60,7 +60,7 @@ func TestPopupBehaviorConditionConstraints(t *testing.T) {
 func TestPopupsRegisteredBeforeBehaviorConditionsMatchAll(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	// マイグレーションの前の配信サーバーと同じく、behavior_match を指定せずに登録する。
+	// Register without behavior_match, as the delivery server before the migration did.
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO popups (popup_id, headline, body, button_label, button_url, path, path_match, starts_at, ends_at, registered_at)
 		VALUES ('4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', '年末セール開催中', '', 'セール会場へ', '/sale', '/items/', 'prefix',

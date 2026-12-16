@@ -25,8 +25,8 @@ func TestCorrect(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		occurredAt time.Time // ブラウザの時計で測った発生日時
-		sentAt     time.Time // ブラウザの時計で測った送信日時
+		occurredAt time.Time // occurrence time measured by the browser's clock
+		sentAt     time.Time // sent time measured by the browser's clock
 		receivedAt time.Time
 		want       time.Time
 	}{
@@ -78,7 +78,7 @@ type fakeDecider struct {
 	decisions []*madeleinev1.PopupDecision
 	names     []string
 	err       error
-	// visitorID、events、at は、Decide が受け取った値である。
+	// visitorID, events and at are the values that Decide received.
 	visitorID string
 	events    []Event
 	at        time.Time
@@ -190,7 +190,7 @@ func TestHandler(t *testing.T) {
 			if got := rec.Header().Get("Set-Cookie") != ""; got != tt.wantCookie {
 				t.Errorf("Set-Cookie is present = %t, want %t", got, tt.wantCookie)
 			}
-			// 日時の補正は TestCorrect で確かめるので、ここでは日時を比べない。
+			// TestCorrect checks the time correction, so this test does not compare times.
 			for i := range recorder.events {
 				recorder.events[i].OccurredAt = time.Time{}
 				recorder.events[i].ReceivedAt = time.Time{}
@@ -328,8 +328,8 @@ func TestHandlerStopsReadingLargeBodies(t *testing.T) {
 	}
 }
 
-// countingReader は、remaining バイトの 0 を返し、読まれたバイト数を数える。
-// ハンドラーがリクエストボディをどこまで読んだかを、テストで確かめるために使う。
+// countingReader returns remaining bytes of zeros and counts the bytes read.
+// Tests use it to check how much of the request body the handler read.
 type countingReader struct {
 	remaining, read int
 }
@@ -346,7 +346,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 func TestHandlerDropsEventsOutsideTheAcceptedPeriod(t *testing.T) {
-	// 補正後の発生日時は、受信日時から、送信日時と発生日時の差を引いた日時になる。
+	// The corrected occurrence time is the reception time minus the difference between the sent time and the occurrence time.
 	const sentAtMs = 1797160920000
 	body, err := proto.Marshal(&madeleinev1.CollectRequest{
 		SentAtMs: sentAtMs,

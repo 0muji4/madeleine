@@ -11,7 +11,7 @@ import (
 
 func TestApplyAppliesNothingWhenAppliedAgain(t *testing.T) {
 	t.Parallel()
-	// pgtest は、マイグレーションを適用したデータベースを作る。
+	// pgtest creates a database with the migrations applied.
 	pool := pgtest.NewPool(t)
 	var before int
 	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM goose_db_version").Scan(&before); err != nil {

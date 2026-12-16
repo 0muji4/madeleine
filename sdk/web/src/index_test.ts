@@ -12,7 +12,7 @@ describe('init', () => {
   const fetch = vi.fn<typeof globalThis.fetch>();
   const {pushState, replaceState} = history;
 
-  /** 各リクエストで送ったイベントの名前と URL を返す。 */
+  /** Returns the names and URLs of the events sent in each request. */
   function sentEvents(): string[][] {
     return fetch.mock.calls.map(([, init]) =>
       fromBinary(CollectRequestSchema, init?.body as Uint8Array).events.map(
@@ -21,13 +21,13 @@ describe('init', () => {
     );
   }
 
-  /** SDK のモジュールを、ページを新しく読み込んだときと同じ状態で読み込む。 */
+  /** Loads the SDK module in the same state as when a page is newly loaded. */
   async function loadSDK() {
     vi.resetModules();
     return import('./index');
   }
 
-  /** ブラウザが bfcache からページを復元したときと同じ pageshow イベントを発生させる。 */
+  /** Dispatches the same pageshow event as when the browser restores a page from the bfcache. */
   function restoreFromBFCache() {
     dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
   }
@@ -45,7 +45,7 @@ describe('init', () => {
   });
 
   afterEach(() => {
-    // 次のテストで読み込む SDK だけがイベントを受け取るように、このテストの SDK のリスナーを外す。
+    // Remove the listeners of this test's SDK, so that only the SDK loaded in the next test receives events.
     for (const target of [globalThis, document]) {
       for (const [type, listener] of vi.mocked(target.addEventListener).mock
         .calls) {
@@ -62,7 +62,7 @@ describe('init', () => {
     document.body.replaceChildren();
   });
 
-  /** fetch の次の呼び出しが、送ったページビューのそれぞれに年末セールのポップアップを返すようにする。 */
+  /** Makes the next call to fetch return the year-end sale popup for each page view sent. */
   function respondWithPopupOnce() {
     fetch.mockImplementationOnce((_, init) => {
       const {events} = fromBinary(
@@ -94,7 +94,7 @@ describe('init', () => {
     const sdk = await loadSDK();
     sdk.init();
 
-    // SDK はページビューをすぐに送り、配信サーバーが決めたポップアップはその時点で届く。
+    // The SDK sends the page view at once, and the popup that the delivery server decided arrives then.
     await vi.advanceTimersByTimeAsync(4999);
     expect(document.querySelector('madeleine-popup')).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
@@ -122,7 +122,7 @@ describe('init', () => {
     const action = document
       .querySelector('madeleine-popup')!
       .shadowRoot!.querySelector('a')!;
-    // テストのページがリンク先に移らないようにする。
+    // Keep the test page from navigating to the link target.
     action.addEventListener('click', event => event.preventDefault());
 
     action.click();
@@ -145,7 +145,7 @@ describe('init', () => {
     });
     const sdk = await loadSDK();
     sdk.init();
-    // ページビューの送信から、送信の間隔の 0.5 秒をあける。
+    // Leave the 0.5 second send interval after sending the page view.
     await vi.advanceTimersByTimeAsync(500);
 
     sdk.track('add_to_cart', {item_id: '123'});
@@ -169,7 +169,7 @@ describe('init', () => {
   it('sends a custom event and a page view that occur in the same task in one request', async () => {
     const sdk = await loadSDK();
     sdk.init();
-    // ページビューの送信から、送信の間隔の 0.5 秒をあける。
+    // Leave the 0.5 second send interval after sending the page view.
     await vi.advanceTimersByTimeAsync(500);
 
     sdk.track('add_to_cart', {item_id: '123'});
@@ -185,7 +185,7 @@ describe('init', () => {
   it('sends the user ID at the time each event occurs', async () => {
     const sdk = await loadSDK();
     sdk.init({userId: '3f8c2a91-6d4e-4b7a-9e15-0c2d8f6a1b74'});
-    // ページビューの送信から、送信の間隔の 0.5 秒をあける。
+    // Leave the 0.5 second send interval after sending the page view.
     await vi.advanceTimersByTimeAsync(500);
 
     sdk.track('add_to_cart', {item_id: '123'});

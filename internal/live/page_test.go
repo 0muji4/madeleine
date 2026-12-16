@@ -11,7 +11,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-// shownPage は、担当者がライブビューのページで読む内容である。
+// shownPage is what a marketer reads on the live view page.
 type shownPage struct {
 	Refresh       string
 	ActiveUsers   string
@@ -19,7 +19,7 @@ type shownPage struct {
 	Pages, Events [][]string
 }
 
-// shownBar は、1 分ごとの棒のラベルと高さ（ピクセル）である。
+// shownBar is the label and the height in pixels of the bar for one minute.
 type shownBar struct {
 	Label, Height string
 }
@@ -77,7 +77,7 @@ func TestWritePageShowsTheSnapshot(t *testing.T) {
 	}
 }
 
-// shown は、body のページから、担当者が読む内容を取り出す。
+// shown extracts from the page in body what a marketer reads.
 func shown(t *testing.T, body io.Reader) shownPage {
 	t.Helper()
 	doc, err := html.Parse(body)
@@ -102,7 +102,7 @@ func shown(t *testing.T, body io.Reader) shownPage {
 	return page
 }
 
-// rows は、表 n の見出しを除く行のセルの文字列を返す。
+// rows returns the text of the cells of the rows of table n, excluding the header row.
 func rows(n *html.Node) [][]string {
 	var rows [][]string
 	for tr := range n.Descendants() {
@@ -122,7 +122,7 @@ func rows(n *html.Node) [][]string {
 	return rows
 }
 
-// text は、n の中の文字列をつなげて返す。
+// text returns the concatenated text in n.
 func text(n *html.Node) string {
 	var b strings.Builder
 	for d := range n.Descendants() {
@@ -133,7 +133,7 @@ func text(n *html.Node) string {
 	return b.String()
 }
 
-// attribute は、要素 n の属性 key の値を返す。属性がなければ空の文字列を返す。
+// attribute returns the value of the attribute key of element n, or an empty string if n has no such attribute.
 func attribute(n *html.Node, key string) string {
 	for _, a := range n.Attr {
 		if a.Key == key {

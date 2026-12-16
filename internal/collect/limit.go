@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// LimitConcurrency は、同時に処理するリクエストを n 件までにし、超えたリクエストには待たせずに 503 を返す。
+// LimitConcurrency processes up to n requests at a time and returns 503 without waiting to the requests beyond that.
 func LimitConcurrency(n int, next http.Handler) http.Handler {
 	slots := make(chan struct{}, n)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -24,14 +24,14 @@ func LimitConcurrency(n int, next http.Handler) http.Handler {
 }
 
 const (
-	// 1 つのタブは 0.5 秒の間隔を空けて 1 分間に 120 件までと、非表示になるたびに送る。
-	// 同じブラウザで 2 つのタブを開く場合と、非表示になるのが 1 秒に 1 回の場合を見込む。
+	// One tab sends up to 120 requests a minute at intervals of 0.5 seconds, plus one each time it becomes hidden.
+	// The limit allows for two tabs in the same browser and for a tab that becomes hidden once a second.
 	requestsPerVisitorPerMinute = 300
-	// ビジター ID ごとの数を保つメモリを、一定の量に収める。
+	// Keep the memory for the per-visitor counts within a fixed amount.
 	maxCountedVisitors = 100_000
 )
 
-// LimitPerVisitor は、Cookie のビジター ID ごとに 1 分間のリクエストを数え、上限を超えたリクエストに 429 を返す。
+// LimitPerVisitor counts requests per minute for each visitor ID in the cookie and returns 429 to requests over the limit.
 func LimitPerVisitor(next http.Handler) http.Handler {
 	return &visitorLimiter{next: next, counts: map[string]int{}}
 }
@@ -58,7 +58,7 @@ func (l *visitorLimiter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	l.next.ServeHTTP(w, r)
 }
 
-// count は、visitorID のリクエストを今の 1 分間に数える。数えられないときは、次の 1 分間までの時間と false を返す。
+// count counts a request of visitorID in the current minute. If it cannot count the request, it returns the time until the next minute and false.
 func (l *visitorLimiter) count(visitorID string) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

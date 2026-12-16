@@ -9,7 +9,7 @@ import (
 
 const visitorCookieAttributes = "; Path=/madeleine/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax"
 
-// visitorIDPattern は、rand.Text が返すビジター ID の形式である。validVisitorID を使わずに、テストで独立に確かめる。
+// visitorIDPattern is the format of the visitor IDs that rand.Text returns. The test checks it independently instead of using validVisitorID.
 var visitorIDPattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
 func TestSetVisitorIDIssuesNewID(t *testing.T) {

@@ -27,11 +27,11 @@ type eventRow struct {
 	OccurredAt, ReceivedAt time.Time
 }
 
-// Events は、パスの id のビジターが発生させたイベントを示す。
+// Events shows the events of the visitor whose ID is id in the path.
 func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 	visitorID := r.PathValue("id")
 	q := r.URL.Query()
-	// 前のページの最後のイベントより後のイベントを示す。1 ページ目では、すべてのイベントがこの位置より後になる。
+	// Show the events after the last event of the previous page. On the first page, every event comes after this position.
 	after := eventRow{ID: "00000000-0000-0000-0000-000000000000"}
 	if q.Has("after_id") {
 		var err1, err2 error
@@ -44,7 +44,7 @@ func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 発生日時と受信日時が同じイベントもイベント ID で順番を決め、ページ間でイベントが重複したり欠落したりしないようにする。
+	// Order events with the same occurrence and reception times by event ID too, so that no event is repeated or missing between pages.
 	rows, err := p.pool.Query(r.Context(), `
 		SELECT event_id::text AS id, name, url, params::text, occurred_at, received_at FROM events
 		WHERE visitor_id = $1 AND (occurred_at, received_at, event_id) > ($2, $3, $4::uuid)

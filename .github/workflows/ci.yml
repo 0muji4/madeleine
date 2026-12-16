@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # go.mod の toolchain に書いたバージョンの Go を使う。
+      # Use the Go version written in the toolchain line of go.mod.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -21,7 +21,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
-  # PostgreSQL に接続するテストを実行する。
+  # Run the tests that connect to PostgreSQL.
   server-integration:
     runs-on: ubuntu-latest
     services:
@@ -62,11 +62,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      # デモが、ビルドした SDK をパッケージとして import できることを確かめる。
+      # Check that the demo can import the built SDK as a package.
       - run: npm ci && npm run build
         working-directory: sdk/web/demo
 
-  # proto/ の定義と、生成した Go と TypeScript のコードが一致していることを確かめる。
+  # Check that the generated Go and TypeScript code matches the definitions in proto/.
   generate:
     runs-on: ubuntu-latest
     steps:

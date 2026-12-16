@@ -13,20 +13,20 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 )
 
-// period は、user_periods の 1 行である。startedAt のゼロ値は -infinity を、userID の空文字列は NULL を表す。
+// period is a row of user_periods. The zero value of startedAt represents -infinity, and an empty userID represents NULL.
 type period struct {
 	startedAt time.Time
 	userID    string
 }
 
-// split は、latest の期間に events を加え、更新した latest と、events で新しく始まった期間を、始まりの順に返す。
+// split adds events to the latest period and returns the updated latest period and the periods that events started, in order of start.
 func split(latest period, events []collect.Event) []period {
 	periods := []period{latest}
 	for _, e := range slices.SortedStableFunc(slices.Values(events), func(a, b collect.Event) int {
 		return a.OccurredAt.Compare(b.OccurredAt)
 	}) {
 		current := &periods[len(periods)-1]
-		// 再送で遅れて届いた、すでに終わった期間のイベントは、期間を変えない。
+		// An event of a period that has already ended, which arrived late because of a retry, does not change the periods.
 		if e.OccurredAt.Before(current.startedAt) {
 			continue
 		}
@@ -34,7 +34,7 @@ func split(latest period, events []collect.Event) []period {
 		case current.userID == "" && e.UserID != "":
 			current.userID = e.UserID
 		case current.userID != "" && e.UserID != current.userID && e.OccurredAt.Equal(current.startedAt):
-			// 同じ時刻に始まる期間は 1 つだけなので、同じ時刻の後のイベントのユーザー ID にする。
+			// Only one period starts at a given time, so use the user ID of the later event at the same time.
 			current.userID = e.UserID
 		case current.userID != "" && e.UserID != current.userID:
 			periods = append(periods, period{startedAt: e.OccurredAt, userID: e.UserID})
@@ -43,8 +43,8 @@ func split(latest period, events []collect.Event) []period {
 	return periods
 }
 
-// updatePeriods は、visitorID のビジターの最新の期間を events で区切り直して保存する。
-// 同じビジターの複数のタブのリクエストが同時に区切り直さないように、区切りが変わるときは、ビジターごとのロックを取ってから読み直す。
+// updatePeriods splits the latest period of the visitor visitorID again by events and saves the result.
+// When the split changes, it takes a per-visitor lock and reads again, so that requests from several tabs of the same visitor do not split it at the same time.
 func updatePeriods(ctx context.Context, pool *pgxpool.Pool, visitorID string, events []collect.Event) error {
 	latest, err := latestPeriod(ctx, pool, visitorID)
 	if err != nil {
@@ -65,12 +65,12 @@ func updatePeriods(ctx context.Context, pool *pgxpool.Pool, visitorID string, ev
 	})
 }
 
-// querier は、latestPeriod をプールからもトランザクションからも呼べるようにする。
+// querier lets latestPeriod be called with either a pool or a transaction.
 type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// latestPeriod は、visitorID のビジターの最新の期間を返す。期間がまだなければ、ゼロ値の period を返す。
+// latestPeriod returns the latest period of the visitor visitorID. If the visitor has no period yet, it returns the zero period.
 func latestPeriod(ctx context.Context, q querier, visitorID string) (period, error) {
 	var startedAt pgtype.Timestamptz
 	var p period
@@ -86,12 +86,12 @@ func latestPeriod(ctx context.Context, q querier, visitorID string) (period, err
 	if err != nil {
 		return period{}, err
 	}
-	// -infinity の Time はゼロ値なので、最初の期間の startedAt はゼロ値になる。
+	// A Time of -infinity is the zero value, so the startedAt of the first period is the zero value.
 	p.startedAt = startedAt.Time
 	return p, nil
 }
 
-// savePeriods は、visitorID のビジターの periods を保存する。各期間は次の期間の始まりで終わり、最後の期間は終わっていない。
+// savePeriods saves periods of the visitor visitorID. Each period ends at the start of the next one, and the last period has not ended.
 func savePeriods(ctx context.Context, tx pgx.Tx, visitorID string, periods []period) error {
 	startedAts := make([]pgtype.Timestamptz, len(periods))
 	endedAts := make([]pgtype.Timestamptz, len(periods))

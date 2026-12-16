@@ -13,16 +13,16 @@ import (
 )
 
 const (
-	// maxImageWidth は、幅 480 CSS ピクセルのテンプレートを、1 CSS ピクセルを 2 画素で描く画面で表示するのに足りる幅である。
+	// maxImageWidth is enough width to show a 480 CSS pixel wide template on a screen that draws 1 CSS pixel with 2 device pixels.
 	maxImageWidth = 960
-	// maxImageBytes は、macOS の Finder と同じく 1KB を 1000 バイトとして数えた 200KB である。
+	// maxImageBytes is 200KB, counting 1KB as 1000 bytes as the macOS Finder does.
 	maxImageBytes = 200_000
 )
 
-// imageTooLargeMessage は、バイト数が上限を超える画像を受け付けないときに、担当者に示す文である。
+// imageTooLargeMessage is the message shown to a marketer when an image is rejected because it is too large.
 var imageTooLargeMessage = fmt.Sprintf("画像のバイト数は %dKB（%d バイト）以下にしてください。写真は JPEG か WebP で保存すると小さくなります。", maxImageBytes/1000, maxImageBytes)
 
-// contentTypes は、受け付ける画像の形式と、その画像を返すときの Content-Type である。
+// contentTypes maps the accepted image formats to the Content-Type returned with images of that format.
 var contentTypes = map[string]string{
 	"jpeg": "image/jpeg",
 	"png":  "image/png",
@@ -30,7 +30,7 @@ var contentTypes = map[string]string{
 	"webp": "image/webp",
 }
 
-// uploadedImage は、担当者がアップロードした画像である。
+// uploadedImage is an image that a marketer uploaded.
 type uploadedImage struct {
 	hash          [sha256.Size]byte
 	contentType   string
@@ -38,8 +38,8 @@ type uploadedImage struct {
 	width, height int
 }
 
-// checkImage は、content が受け付ける形式で、幅とバイト数が上限以下の画像なら、その画像を返す。
-// 受け付けなければ、formError を返す。
+// checkImage returns the image if content is in an accepted format and within the width and size limits.
+// Otherwise it returns a formError.
 func checkImage(content []byte) (uploadedImage, error) {
 	if len(content) > maxImageBytes {
 		return uploadedImage{}, &formError{field: "image", message: fmt.Sprintf("%sこの画像は %d バイトです。", imageTooLargeMessage, len(content))}

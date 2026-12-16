@@ -21,10 +21,10 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// SDK が 1 回のリクエストで送るイベントのまとまり。
+// The batch of events that the SDK sends in one request.
 type CollectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 送信日時（ブラウザの時計、UNIX 時間のミリ秒）。
+	// Sent time (browser clock, Unix time in milliseconds).
 	SentAtMs      int64    `protobuf:"varint,1,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`
 	Events        []*Event `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -75,19 +75,19 @@ func (x *CollectRequest) GetEvents() []*Event {
 	return nil
 }
 
-// SDK が計測した 1 件のイベント。
+// One event that the SDK measured.
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// SDK が発生時に付ける UUIDv4。再送でも同じ値を送る。
+	// A UUIDv4 that the SDK assigns when the event occurs. Retries send the same value.
 	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
-	// page_view、add_to_cart などのイベント名。
+	// The event name, such as page_view or add_to_cart.
 	Name   string            `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Params map[string]*Value `protobuf:"bytes,3,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Web サイトが指定したクエリパラメータだけを残した URL。
+	// The URL with only the query parameters that the website specified.
 	Url string `protobuf:"bytes,4,opt,name=url,proto3" json:"url,omitempty"`
-	// 発生日時（ブラウザの時計、UNIX 時間のミリ秒）。
+	// Occurrence time (browser clock, Unix time in milliseconds).
 	OccurredAtMs int64 `protobuf:"varint,5,opt,name=occurred_at_ms,json=occurredAtMs,proto3" json:"occurred_at_ms,omitempty"`
-	// 発生時にログインしていた会員の、Web サイトが割り当てたユーザー ID。ログインしていなければ空である。
+	// The user ID that the website assigned to the member who was logged in when the event occurred. Empty if no one was logged in.
 	UserId        string `protobuf:"bytes,6,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -165,7 +165,7 @@ func (x *Event) GetUserId() string {
 	return ""
 }
 
-// イベントパラメータの値。文字列、整数、小数、真偽値のどれか 1 つを持つ。
+// The value of an event parameter. It holds one of a string, an integer, a float or a boolean.
 type Value struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Kind:
@@ -280,12 +280,12 @@ func (*Value_DoubleValue) isValue_Kind() {}
 
 func (*Value_BoolValue) isValue_Kind() {}
 
-// 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
+// The response that the delivery server returns to a request whose events it accepted.
 type CollectResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ポップアップを表示する契機となったイベントごとに 1 つずつ並ぶ。
+	// One for each event that triggers a popup.
 	Decisions []*PopupDecision `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
-	// 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
+	// The event names used in the behavior conditions of the popups in their delivery period that are not yet shown to the visitor.
 	ConditionEventNames []string `protobuf:"bytes,2,rep,name=condition_event_names,json=conditionEventNames,proto3" json:"condition_event_names,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
@@ -335,13 +335,13 @@ func (x *CollectResponse) GetConditionEventNames() []string {
 	return nil
 }
 
-// 1 件のイベントを契機に表示するポップアップ。
+// A popup to show, triggered by one event.
 type PopupDecision struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ポップアップを決める契機となったイベントの ID。
+	// The ID of the event that triggered the decision.
 	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	Popup   *Popup `protobuf:"bytes,2,opt,name=popup,proto3" json:"popup,omitempty"`
-	// 契機となったイベントの発生から表示までの待ち時間（ミリ秒）。
+	// The delay in milliseconds from the occurrence of the triggering event to the display.
 	DelayMs       uint32 `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3" json:"delay_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -398,14 +398,14 @@ func (x *PopupDecision) GetDelayMs() uint32 {
 	return 0
 }
 
-// SDK が描くポップアップの、モーダル型のテンプレートの各項目の値。
+// The values of the fields of the modal template of a popup that the SDK draws.
 type Popup struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	PopupId  string                 `protobuf:"bytes,1,opt,name=popup_id,json=popupId,proto3" json:"popup_id,omitempty"`
 	Headline string                 `protobuf:"bytes,2,opt,name=headline,proto3" json:"headline,omitempty"`
-	// 空なら、SDK は本文を描かない。
+	// If empty, the SDK does not draw the body.
 	Body string `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
-	// /madeleine/images/<ハッシュ> か、https で始まる URL。空なら、SDK は画像を描かない。
+	// /madeleine/images/<hash> or a URL starting with https. If empty, the SDK does not draw an image.
 	ImageUrl      string `protobuf:"bytes,4,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
 	ButtonLabel   string `protobuf:"bytes,5,opt,name=button_label,json=buttonLabel,proto3" json:"button_label,omitempty"`
 	ButtonUrl     string `protobuf:"bytes,6,opt,name=button_url,json=buttonUrl,proto3" json:"button_url,omitempty"`

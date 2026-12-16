@@ -22,7 +22,7 @@ var jst = time.FixedZone("JST", 9*60*60)
 
 func TestVisitorsHandlerListsOnlyVisitorsWithEventsInThePeriod(t *testing.T) {
 	t.Parallel()
-	// 2026 年 12 月 7 日は、日本時間では UTC の 12 月 6 日 15 時から 12 月 7 日 15 時までである。
+	// December 7, 2026 in Japan time runs from 15:00 on December 6 to 15:00 on December 7 in UTC.
 	inside := collect.Event{
 		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
 		VisitorID:  "INSIDE",
@@ -90,7 +90,7 @@ func TestEventsHandlerShowsEventsInOccurrenceOrder(t *testing.T) {
 	}
 	tests := []struct {
 		name string
-		// recorded は、記録する順に並べたイベントである。
+		// recorded is the events in the order in which they are recorded.
 		recorded  []recorded
 		wantNames []string
 	}{
@@ -141,7 +141,7 @@ func TestEventsHandlerShowsEventsInOccurrenceOrder(t *testing.T) {
 
 func TestEventsHandlerShowsEventsInPagesOf100(t *testing.T) {
 	t.Parallel()
-	// 発生日時と受信日時がすべて同じでも、ページ間でイベントが重複したり欠落したりしないことを確かめる。
+	// Check that no event is repeated or missing between pages even when all occurrence and reception times are the same.
 	var events []collect.Event
 	for i := range 101 {
 		events = append(events, collect.Event{
@@ -198,7 +198,7 @@ func TestVisitorsHandlerLinksToEventsOfEachVisitor(t *testing.T) {
 	}
 }
 
-// newHandler は、events を 1 件ずつ順に記録したデータベースから、日本時間でページを示すハンドラーを返す。
+// newHandler records events one by one in a database and returns a handler that shows its pages in Japan time.
 func newHandler(t *testing.T, events []collect.Event) http.Handler {
 	t.Helper()
 	pool := pgtest.NewPool(t)

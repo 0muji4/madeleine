@@ -103,7 +103,7 @@ describe('storage', () => {
   it('loads the condition event names saved in another tab', () => {
     const names = ['add_to_cart', 'view_item'];
     saveConditionEventNames(names);
-    // sessionStorage はタブごとに分かれるので、別のタブを sessionStorage を消して再現する。
+    // sessionStorage is separate for each tab, so clearing sessionStorage reproduces another tab.
     sessionStorage.clear();
 
     expect(loadConditionEventNames()).toEqual(names);

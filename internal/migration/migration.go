@@ -1,4 +1,4 @@
-// Package migration は、配信サーバーのデータベースのスキーマを変更するマイグレーションを持つ。
+// Package migration holds the migrations that change the schema of the delivery server's database.
 package migration
 
 import (
@@ -10,14 +10,14 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// Files は、マイグレーションファイルである。
+// Files holds the migration files.
 //
 //go:embed *.sql
 var Files embed.FS
 
-// Apply は、pool のデータベースに、適用していないマイグレーションを番号の順に適用する。
+// Apply applies to the database of pool the migrations that are not applied yet, in order of number.
 func Apply(ctx context.Context, pool *pgxpool.Pool) error {
-	// db は SQL を実行するたびに pool から接続を借りるだけなので、db を閉じても、配信サーバーがイベントの記録に使う pool は閉じない。
+	// db only borrows a connection from pool for each SQL statement, so closing db does not close pool, which the delivery server uses to record events.
 	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, Files)

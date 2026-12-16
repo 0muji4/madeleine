@@ -1,4 +1,4 @@
-// Package popup は、ポップアップを登録し、その画像を返し、ページビューごとに表示するものを決める。
+// Package popup registers popups, serves their images, and decides which popups to show for each page view.
 package popup
 
 import (
@@ -8,47 +8,47 @@ import (
 	"time"
 )
 
-// Popup は、担当者が登録したポップアップである。
+// Popup is a popup that a marketer registered.
 type Popup struct {
 	ID       string `db:"popup_id"`
 	Headline string `db:"headline"`
 	Body     string `db:"body"`
-	// ImageHash は、アップロードした画像の SHA-256 の 16 進数表記である。画像がなければ空である。
+	// ImageHash is the hexadecimal SHA-256 of the uploaded image. It is empty if there is no image.
 	ImageHash string `db:"image_hash"`
-	// ImageURL は、メディアの配信先にある画像の https の URL である。ImageHash と同時には持たない。
+	// ImageURL is the https URL of an image on the media host. A popup does not have both ImageURL and ImageHash.
 	ImageURL    string `db:"image_url"`
 	ButtonLabel string `db:"button_label"`
 	ButtonURL   string `db:"button_url"`
-	// Path は、ポップアップを表示するページの URL のパスである。
+	// Path is the URL path of the page on which the popup is shown.
 	Path string `db:"path"`
-	// PathMatch は、Path との一致の仕方で、"exact" か "prefix" である。
+	// PathMatch is how to match Path: "exact" or "prefix".
 	PathMatch    string    `db:"path_match"`
 	StartsAt     time.Time `db:"starts_at"`
 	EndsAt       time.Time `db:"ends_at"`
 	RegisteredAt time.Time `db:"registered_at"`
-	// BehaviorMatch は、行動の条件の組み合わせ方で、"all"（すべてに一致）か "any"（いずれかに一致）である。
+	// BehaviorMatch is the combination of the behavior conditions: "all" (match all) or "any" (match any).
 	BehaviorMatch      string              `db:"behavior_match"`
 	BehaviorConditions []BehaviorCondition `db:"behavior_conditions"`
 }
 
-// BehaviorCondition は、イベントの回数の条件である。
-// ページビューの条件は、EventName の代わりに、Path と PathMatch を持つ。
+// BehaviorCondition is a condition on the number of events.
+// A page view condition has Path and PathMatch instead of EventName.
 type BehaviorCondition struct {
 	EventName string `json:"event_name"`
 	Path      string `json:"path"`
 	PathMatch string `json:"path_match"`
 	Times     int    `json:"times"`
-	// Comparison は、回数との比べ方で、"at_least"（以上）か "less_than"（未満）である。
+	// Comparison is how to compare with the count: "at_least" or "less_than".
 	Comparison string `json:"comparison"`
-	// Days は、回数を数える日数である。0 は「このセッション」を表す。
+	// Days is the number of days over which events are counted. 0 means "this session".
 	Days int `json:"days"`
 }
 
-// formError は、担当者が入力した値を受け付けない理由である。
+// formError is the reason why a value that a marketer entered is rejected.
 type formError struct {
-	// field は、受け付けない値の項目である。
+	// field is the field of the rejected value.
 	field string
-	// message は、担当者に示す文である。
+	// message is the message shown to the marketer.
 	message string
 }
 
@@ -56,11 +56,11 @@ func (e *formError) Error() string {
 	return "invalid " + e.field
 }
 
-// datetimeLayout は、input 要素の type="datetime-local" が送る日時の形式である。
+// datetimeLayout is the format of the times that an input element with type="datetime-local" sends.
 const datetimeLayout = "2006-01-02T15:04"
 
-// parseForm は、担当者が入力したフォームの値を、location の日時として解釈したポップアップにする。
-// 値が正しくなければ、formError を返す。
+// parseForm converts the form values that a marketer entered into a popup, interpreting times in location.
+// If a value is invalid, it returns a formError.
 func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	p := Popup{
 		Headline:    strings.TrimSpace(form.Get("headline")),
@@ -74,14 +74,14 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if p.Headline == "" {
 		return Popup{}, &formError{field: "headline", message: "見出しを入力してください。"}
 	}
-	// HTTPS のページが HTTP の画像を読み込むと、ブラウザは混在コンテンツとして扱う。
+	// Browsers treat an HTTP image loaded by an HTTPS page as mixed content.
 	if p.ImageURL != "" && !isHTTPSURL(p.ImageURL) {
 		return Popup{}, &formError{field: "image_url", message: "画像の URL には、https で始まる URL を入力してください。"}
 	}
 	if p.ButtonLabel == "" {
 		return Popup{}, &formError{field: "button_label", message: "ボタンの文言を入力してください。"}
 	}
-	// javascript: のような URL は、ボタンを押したユーザーのブラウザでスクリプトを動かす。
+	// A URL such as javascript: runs a script in the browser of the user who clicks the button.
 	if !isPath(p.ButtonURL) && !isHTTPSURL(p.ButtonURL) {
 		return Popup{}, &formError{field: "button_url", message: "ボタンのリンク先には、/ で始まるパスか、https で始まる URL を入力してください。"}
 	}
@@ -116,8 +116,8 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	return p, nil
 }
 
-// behaviorConditionsInForm は、フォームの行動の条件の行のうち、空でない行を返す。値は検査しない。
-// ブラウザは、行動の条件の各項目を、行の順に 1 行に 1 つずつ送る。
+// behaviorConditionsInForm returns the non-empty behavior condition rows of the form. It does not validate the values.
+// Browsers send each field of the behavior conditions once per row, in row order.
 func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
 	var conditions []BehaviorCondition
 	for i, eventName := range form["condition_event_name"] {
@@ -131,15 +131,15 @@ func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
 		if c.EventName == "" && c.Path == "" && times == "" && days == "" {
 			continue
 		}
-		// ブラウザは、イベント名の行でも一致の仕方の選択欄の値を送るので、パスのある行でだけ読む。
+		// Browsers send the value of the match select also for an event name row, so read it only for a row with a path.
 		if c.Path != "" {
 			c.PathMatch = form["condition_path_match"][i]
 		}
-		// 回数の列は integer なので、32 ビットに収まらない回数は、解釈できない回数と同じく 0 にする。
+		// The count column is an integer, so a count that does not fit in 32 bits becomes 0, as an unparsable count does.
 		if n, err := strconv.ParseInt(times, 10, 32); err == nil {
 			c.Times = int(n)
 		}
-		// 0 は「このセッション」を表すので、日数を入れた行の 0 と解釈できない日数は、範囲の外の -1 にして断る。
+		// 0 means "this session", so a 0 or an unparsable number of days in a row with days becomes -1, which is out of range, and is rejected.
 		if days != "" {
 			c.Days = -1
 			if n, err := strconv.Atoi(days); err == nil && n != 0 {
@@ -151,7 +151,7 @@ func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
 	return conditions
 }
 
-// checkBehaviorCondition は、c が登録できる行動の条件でなければ、formError を返す。
+// checkBehaviorCondition returns a formError if c is not a behavior condition that can be registered.
 func checkBehaviorCondition(c BehaviorCondition) error {
 	if (c.EventName == "") == (c.Path == "") {
 		return &formError{field: "behavior_conditions", message: "行動の条件には、イベント名とページビューのパスのどちらか一方を入力してください。"}
@@ -174,19 +174,19 @@ func checkBehaviorCondition(c BehaviorCondition) error {
 	return nil
 }
 
-// isHTTPSURL は、s がホストのある https の URL のときに true を返す。
+// isHTTPSURL reports whether s is an https URL with a host.
 func isHTTPSURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && u.Scheme == "https" && u.Host != ""
 }
 
-// isPath は、s が / で始まる、同じオリジンのパスのときに true を返す。
+// isPath reports whether s is a path on the same origin that starts with /.
 func isPath(s string) bool {
-	// ブラウザは \ を / として扱うので、/\ で始まるパスも別のホストを指す。
+	// Browsers treat \ as /, so a path starting with /\ also points to another host.
 	if !strings.HasPrefix(s, "/") || strings.Contains(s, `\`) {
 		return false
 	}
-	// url.Parse は、// で始まるパスのホストを Host に入れ、ブラウザが取り除くタブや改行のような制御文字を拒む。
+	// url.Parse puts the host of a path starting with // into Host, and rejects control characters such as tabs and newlines that browsers strip.
 	u, err := url.Parse(s)
 	return err == nil && u.Host == ""
 }

@@ -1,5 +1,5 @@
-// Package operator は、運用者向けのページを提供するサーバーを守るハンドラーを作る。
-// 運用者向けのページには認証がないので、配信サーバーはループバックアドレスでだけ提供する。
+// Package operator creates handlers that protect the server providing the operator pages.
+// The operator pages have no authentication, so the delivery server provides them only on a loopback address.
 package operator
 
 import (
@@ -9,17 +9,17 @@ import (
 	"strings"
 )
 
-// DefaultAddr は、運用者向けのページを提供するアドレスの既定値である。
+// DefaultAddr is the default address on which the operator pages are provided.
 const DefaultAddr = "127.0.0.1:8081"
 
-// Protect は、Host ヘッダーのホスト名がループバックアドレスか localhost で、別のオリジンから送られていないリクエストだけを next に渡す。
+// Protect passes to next only requests whose Host header names a loopback address or localhost and that were not sent from another origin.
 func Protect(next http.Handler) http.Handler {
-	// 運用者が開いた別の Web サイトが、運用者向けのページにフォームを送ってポップアップを書き換えることを防ぐ。
+	// Prevent another website that the operator opened from sending a form to the operator pages and changing popups.
 	return requireLoopbackHost(http.NewCrossOriginProtection().Handler(next))
 }
 
-// requireLoopbackHost は、Host ヘッダーのホスト名がループバックアドレスか localhost のリクエストだけを next に渡す。
-// DNS リバインディングで、運用者が開いた別の Web サイトがページを読むことを防ぐ。
+// requireLoopbackHost passes to next only requests whose Host header names a loopback address or localhost.
+// It prevents another website that the operator opened from reading the pages through DNS rebinding.
 func requireLoopbackHost(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)

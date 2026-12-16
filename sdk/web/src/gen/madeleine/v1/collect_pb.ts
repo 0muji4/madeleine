@@ -135,7 +135,7 @@ export const ValueSchema: GenMessage<Value> = /*@__PURE__*/
  */
 export type CollectResponse = Message<"madeleine.v1.CollectResponse"> & {
   /**
-   * ポップアップを表示する契機のイベントの分だけ並ぶ。
+   * ポップアップを表示する契機となったイベントごとに 1 つずつ並ぶ。
    *
    * @generated from field: repeated madeleine.v1.PopupDecision decisions = 1;
    */
@@ -163,7 +163,7 @@ export const CollectResponseSchema: GenMessage<CollectResponse> = /*@__PURE__*/
  */
 export type PopupDecision = Message<"madeleine.v1.PopupDecision"> & {
   /**
-   * ポップアップを決めた契機のイベントの ID。
+   * ポップアップを決める契機となったイベントの ID。
    *
    * @generated from field: string event_id = 1;
    */
@@ -175,7 +175,7 @@ export type PopupDecision = Message<"madeleine.v1.PopupDecision"> & {
   popup?: Popup | undefined;
 
   /**
-   * 契機のイベントの発生から表示までの待ち時間（ミリ秒）。
+   * 契機となったイベントの発生から表示までの待ち時間（ミリ秒）。
    *
    * @generated from field: uint32 delay_ms = 3;
    */

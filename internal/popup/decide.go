@@ -33,7 +33,7 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 // Decide は、visitorID のビジターの events のうち、ページビューと、行動の条件に使われているイベント名のイベントのそれぞれを契機に、
 // 表示するポップアップを決める。また、ビジターにまだ表示していないポップアップの行動の条件に使われているイベント名を返す。
 func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
-	// 担当者の登録や変更を次のリクエストから反映するために、毎回 PostgreSQL から引く。
+	// 担当者の登録や変更を次のリクエストから反映するために、毎回 PostgreSQL から取得する。
 	popups, err := popupsNotShown(ctx, d.pool, visitorID, at)
 	if err != nil {
 		return nil, nil, err
@@ -62,7 +62,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 	if err != nil {
 		return nil, nil
 	}
-	// セッションのイベントは、行動の条件を持つポップアップが候補に入ったときに 1 回だけ引く。
+	// セッションのイベントは、行動の条件を持つポップアップが候補に入ったときに 1 回だけ取得する。
 	var session []sessionEvent
 	for _, p := range popups {
 		if !pathMatches(u.Path, p.Path, p.PathMatch) {

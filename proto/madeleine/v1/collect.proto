@@ -36,7 +36,7 @@ message Value {
 
 // 配信サーバーが、イベントを受け付けたリクエストに返すレスポンス。
 message CollectResponse {
-  // ポップアップを表示する契機のイベントの分だけ並ぶ。
+  // ポップアップを表示する契機となったイベントごとに 1 つずつ並ぶ。
   repeated PopupDecision decisions = 1;
   // 配信期間中でビジターに表示済みでないポップアップの、行動の条件に使われているイベント名。
   repeated string condition_event_names = 2;
@@ -44,10 +44,10 @@ message CollectResponse {
 
 // 1 件のイベントを契機に表示するポップアップ。
 message PopupDecision {
-  // ポップアップを決めた契機のイベントの ID。
+  // ポップアップを決める契機となったイベントの ID。
   string event_id = 1;
   Popup popup = 2;
-  // 契機のイベントの発生から表示までの待ち時間（ミリ秒）。
+  // 契機となったイベントの発生から表示までの待ち時間（ミリ秒）。
   uint32 delay_ms = 3;
 }
 

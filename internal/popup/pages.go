@@ -96,7 +96,7 @@ JPEG、PNG、WebP、GIF のどれかで、幅 960 ピクセル以下、200KB 以
 <table>
 <tr><th>期間</th><th>イベント名</th><th>ページビューのパス</th><th>パスの一致の仕方</th><th>回数</th><th>比べ方</th></tr>
 {{range .ConditionRows}}<tr>
-<td>過去 <input type="number" name="condition_days" value="{{with .Days}}{{.}}{{end}}" min="1" max="30"> 日間</td>
+<td>過去 <input type="number" name="condition_days" value="{{if gt .Days 0}}{{.Days}}{{end}}" min="1" max="30"> 日間</td>
 <td><input name="condition_event_name" value="{{.EventName}}" placeholder="add_to_cart"></td>
 <td><input name="condition_path" value="{{.Path}}" placeholder="/items/"></td>
 <td><select name="condition_path_match"><option value="exact"{{if eq .PathMatch "exact"}} selected{{end}}>完全一致</option><option value="prefix"{{if eq .PathMatch "prefix"}} selected{{end}}>前方一致</option></select></td>

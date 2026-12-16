@@ -29,6 +29,7 @@ func validForm() url.Values {
 		"condition_path_match": {"exact", "exact", "exact", "exact", "exact"},
 		"condition_times":      {"", "", "", "", ""},
 		"condition_comparison": {"at_least", "at_least", "at_least", "at_least", "at_least"},
+		"condition_days":       {"", "", "", "", ""},
 	}
 }
 
@@ -49,6 +50,7 @@ func TestParseForm(t *testing.T) {
 		"condition_path_match": {"prefix", "exact", "exact", "exact", "exact"},
 		"condition_times":      {"3", "", "1", "", ""},
 		"condition_comparison": {"at_least", "at_least", "less_than", "at_least", "at_least"},
+		"condition_days":       {"", "", " 1 ", "", ""},
 	}
 	want := Popup{
 		Headline:      "年末セール開催中",
@@ -62,7 +64,7 @@ func TestParseForm(t *testing.T) {
 		BehaviorMatch: "all",
 		BehaviorConditions: []BehaviorCondition{
 			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
-			{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+			{EventName: "add_to_cart", Times: 1, Comparison: "less_than", Days: 1},
 		},
 	}
 
@@ -144,6 +146,12 @@ func TestParseFormChecksBehaviorConditions(t *testing.T) {
 		{name: "fractional_times", row: map[string]string{"event_name": "add_to_cart", "times": "1.5", "comparison": "at_least"}, wantErr: true},
 		{name: "times_over_32_bits", row: map[string]string{"event_name": "add_to_cart", "times": "2147483648", "comparison": "at_least"}, wantErr: true},
 		{name: "unknown_comparison", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "equal"}, wantErr: true},
+		{name: "past_1_day", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "1"}},
+		{name: "past_30_days", row: map[string]string{"path": "/items/", "path_match": "prefix", "times": "3", "comparison": "at_least", "days": "30"}},
+		{name: "zero_days", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "0"}, wantErr: true},
+		{name: "31_days", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "31"}, wantErr: true},
+		{name: "fractional_days", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "1.5"}, wantErr: true},
+		{name: "days_only", row: map[string]string{"comparison": "at_least", "days": "1"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		form := validForm()

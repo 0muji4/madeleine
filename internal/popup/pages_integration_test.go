@@ -71,6 +71,7 @@ func TestPagesShowRegisteredBehaviorConditions(t *testing.T) {
 	want["condition_event_name"][1] = "add_to_cart"
 	want["condition_times"][1] = "1"
 	want["condition_comparison"][1] = "less_than"
+	want["condition_days"][1] = "1"
 	popup, err := parseForm(want, jst)
 	if err != nil {
 		t.Fatalf("parsing the form of table 1: %v", err)
@@ -135,14 +136,24 @@ func TestPagesListBehaviorConditions(t *testing.T) {
 	cart := table1
 	cart.BehaviorMatch = "any"
 	cart.BehaviorConditions = []BehaviorCondition{{Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "at_least"}}
+	// PRD: セッションをまたぐ配信条件の表 1 のポップアップである。
+	pastDay := table1
+	pastDay.Path = "/"
+	pastDay.BehaviorConditions = []BehaviorCondition{
+		{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
+		{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
+	}
 	registerPopup(t, pool, table1)
 	registerPopup(t, pool, cart)
+	registerPopup(t, pool, pastDay)
 	want := []string{
 		"すべてに一致",
 		"パスが /items/ で始まるページのページビューが 3 回以上",
 		"add_to_cart が 1 回未満",
 		"いずれかに一致",
 		"パスが /cart のページのページビューが 1 回以上",
+		"過去 1 日間に add_to_cart が 1 回以上",
+		"過去 1 日間に purchase が 1 回未満",
 	}
 	rec := httptest.NewRecorder()
 
@@ -155,36 +166,45 @@ func TestPagesListBehaviorConditions(t *testing.T) {
 	}
 }
 
-func TestPagesRejectZeroTimes(t *testing.T) {
+func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
-	form := validForm()
-	form["condition_event_name"][0] = "add_to_cart"
-	form["condition_times"][0] = "0"
-	form["condition_comparison"][0] = "less_than"
-	wantBody := []string{
-		"行動の条件の回数には、1 以上の整数を入力してください。",
-		`name="condition_event_name" value="add_to_cart"`,
+	tests := []struct {
+		name        string
+		row         map[string]string
+		wantMessage string
+	}{
+		{name: "zero_times", row: map[string]string{"event_name": "add_to_cart", "times": "0", "comparison": "less_than"}, wantMessage: "行動の条件の回数には、1 以上の整数を入力してください。"},
+		{name: "zero_days", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "0"}, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。"},
+		{name: "31_days", row: map[string]string{"event_name": "add_to_cart", "times": "1", "comparison": "at_least", "days": "31"}, wantMessage: "行動の条件の日数には、1 から 30 の整数を入力するか、空にしてください。"},
 	}
-	rec := httptest.NewRecorder()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			for name, value := range tt.row {
+				form["condition_"+name][0] = value
+			}
+			rec := httptest.NewRecorder()
 
-	pages.Create(rec, formRequest("/popups", form))
+			pages.Create(rec, formRequest("/popups", form))
 
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("POST /popups with times 0: status = %d, want %d", rec.Code, http.StatusBadRequest)
-	}
-	for _, want := range wantBody {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("POST /popups with times 0: body does not contain %q:\n%s", want, rec.Body)
-		}
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("POST /popups with %s: status = %d, want %d", tt.name, rec.Code, http.StatusBadRequest)
+			}
+			for _, want := range []string{tt.wantMessage, `name="condition_event_name" value="add_to_cart"`} {
+				if !strings.Contains(rec.Body.String(), want) {
+					t.Errorf("POST /popups with %s: body does not contain %q:\n%s", tt.name, want, rec.Body)
+				}
+			}
+		})
 	}
 	popups, err := listPopups(t.Context(), pool)
 	if err != nil {
 		t.Fatalf("listing popups: %v", err)
 	}
 	if len(popups) != 0 {
-		t.Errorf("POST /popups with times 0 registered %d popups, want 0", len(popups))
+		t.Errorf("POST /popups with invalid behavior conditions registered %d popups, want 0", len(popups))
 	}
 }
 

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
-	"net/url"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -44,11 +44,11 @@ type Recorder interface {
 	Record(ctx context.Context, events []Event) error
 }
 
-// Decider は、ページビューごとに、ビジターに表示するポップアップを決める。
+// Decider は、イベントを契機に、ビジターに表示するポップアップを決める。
 type Decider interface {
-	// Decide は、visitorID のビジターが at に path のページを開いたときに表示するポップアップと、
-	// ページビューの発生から表示までの待ち時間を返す。表示するポップアップがなければ nil を返す。
-	Decide(ctx context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, time.Duration, error)
+	// Decide は、visitorID のビジターの events を契機に表示するポップアップと、
+	// SDK が待たずに送るべき、行動の条件に使われているイベント名を返す。at は、リクエストを受け付けた日時である。
+	Decide(ctx context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error)
 }
 
 // Handler は、SDK が POST した CollectRequest を受け取り、Recorder に渡して、CollectResponse を返す。
@@ -108,43 +108,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 同じリクエストの popup_impression を表示済みとして扱うために、記録した後に決める。
-	decisions, err := h.decide(r.Context(), visitor, events, receivedAt)
+	decisions, names, err := h.Decider.Decide(r.Context(), visitor, events, receivedAt)
 	if err != nil {
 		log.Printf("collect: deciding popups: %v", err)
 		http.Error(w, "deciding popups failed", http.StatusServiceUnavailable)
 		return
 	}
-	res, err := proto.Marshal(&madeleinev1.CollectResponse{Decisions: decisions})
+	res, err := proto.Marshal(&madeleinev1.CollectResponse{Decisions: decisions, ConditionEventNames: names})
 	if err != nil {
 		log.Printf("collect: marshaling the response: %v", err)
 		http.Error(w, "building the response failed", http.StatusInternalServerError)
 		return
 	}
-	// decisions が空で本文が 0 バイトでも、204 ではなく 200 を返し、SDK が成功のレスポンスを 1 通りに扱えるようにする。
+	// レスポンスに値がなく本文が 0 バイトでも、204 ではなく 200 を返し、SDK が成功のレスポンスを 1 通りに扱えるようにする。
 	w.Header().Set("Content-Type", "application/protobuf")
 	w.WriteHeader(http.StatusOK)
 	w.Write(res)
-}
-
-func (h *Handler) decide(ctx context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, error) {
-	var decisions []*madeleinev1.PopupDecision
-	for _, e := range events {
-		if e.Name != "page_view" {
-			continue
-		}
-		u, err := url.Parse(e.URL)
-		if err != nil {
-			continue
-		}
-		p, delay, err := h.Decider.Decide(ctx, visitorID, u.Path, at)
-		if err != nil {
-			return nil, err
-		}
-		if p != nil {
-			decisions = append(decisions, &madeleinev1.PopupDecision{EventId: e.ID, Popup: p, DelayMs: uint32(delay.Milliseconds())})
-		}
-	}
-	return decisions, nil
+	slog.DebugContext(r.Context(), "collect: responded", "duration", time.Since(receivedAt), "events", len(events), "decisions", len(decisions))
 }
 
 // correct は受信日時と送信日時の差をブラウザの時計のずれとみなして、発生日時を補正する。

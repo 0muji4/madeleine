@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,20 +75,18 @@ func (f *fakeRecorder) Record(_ context.Context, events []Event) error {
 }
 
 type fakeDecider struct {
-	popups map[string]*madeleinev1.Popup
-	delay  time.Duration
-	err    error
-	calls  []decideCall
+	decisions []*madeleinev1.PopupDecision
+	names     []string
+	err       error
+	// visitorID、events、at は、Decide が受け取った値である。
+	visitorID string
+	events    []Event
+	at        time.Time
 }
 
-type decideCall struct {
-	visitorID, path string
-	at              time.Time
-}
-
-func (f *fakeDecider) Decide(_ context.Context, visitorID, path string, at time.Time) (*madeleinev1.Popup, time.Duration, error) {
-	f.calls = append(f.calls, decideCall{visitorID: visitorID, path: path, at: at})
-	return f.popups[path], f.delay, f.err
+func (f *fakeDecider) Decide(_ context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
+	f.visitorID, f.events, f.at = visitorID, events, at
+	return f.decisions, f.names, f.err
 }
 
 func TestHandler(t *testing.T) {
@@ -202,16 +202,14 @@ func TestHandler(t *testing.T) {
 	}
 }
 
-func TestHandlerReturnsDecisionsForPageViews(t *testing.T) {
+func TestHandlerReturnsTheDecisionsForTheEvents(t *testing.T) {
 	const visitor = "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"
 	const sentAtMs = 1797160920000
 	body, err := proto.Marshal(&madeleinev1.CollectRequest{
 		SentAtMs: sentAtMs,
 		Events: []*madeleinev1.Event{
-			{EventId: "page-view-items", Name: "page_view", Url: "/items/123?ref=mail", OccurredAtMs: sentAtMs - 1000},
-			{EventId: "add-to-cart", Name: "add_to_cart", Url: "/items/123", OccurredAtMs: sentAtMs - 500},
-			{EventId: "page-view-cart", Name: "page_view", Url: "/cart", OccurredAtMs: sentAtMs},
-			{EventId: "page-view-broken-path", Name: "page_view", Url: "/items/%zz", OccurredAtMs: sentAtMs},
+			{EventId: "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a", Name: "page_view", Url: "/items/123", OccurredAtMs: sentAtMs - 1000},
+			{EventId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", Name: "add_to_cart", Url: "/items/123", OccurredAtMs: sentAtMs - 500},
 		},
 	})
 	if err != nil {
@@ -220,12 +218,17 @@ func TestHandlerReturnsDecisionsForPageViews(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
 	req.AddCookie(&http.Cookie{Name: visitorCookie, Value: visitor})
 	req.Header.Set("Origin", website)
-	sale := &madeleinev1.Popup{PopupId: "sale", Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"}
-	decider := &fakeDecider{popups: map[string]*madeleinev1.Popup{"/items/123": sale}, delay: 5 * time.Second}
-	want := &madeleinev1.CollectResponse{
-		Decisions: []*madeleinev1.PopupDecision{{EventId: "page-view-items", Popup: sale, DelayMs: 5000}},
+	decision := &madeleinev1.PopupDecision{
+		EventId: "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a",
+		Popup:   &madeleinev1.Popup{PopupId: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", Headline: "年末セール開催中", ButtonLabel: "セール会場へ", ButtonUrl: "/sale"},
+		DelayMs: 5000,
 	}
-	wantPaths := []string{"/items/123", "/cart"}
+	decider := &fakeDecider{decisions: []*madeleinev1.PopupDecision{decision}, names: []string{"add_to_cart"}}
+	want := &madeleinev1.CollectResponse{
+		Decisions:           []*madeleinev1.PopupDecision{decision},
+		ConditionEventNames: []string{"add_to_cart"},
+	}
+	wantEventIDs := []string{"4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a", "7c9e6679-7425-40de-944b-e07fc1f90ae7"}
 	const wantContentType = "application/protobuf"
 	rec := httptest.NewRecorder()
 
@@ -246,18 +249,46 @@ func TestHandlerReturnsDecisionsForPageViews(t *testing.T) {
 	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
 		t.Errorf("POST /madeleine/v1/events: body mismatch (-want +got):\n%s", diff)
 	}
-	var gotPaths []string
-	for _, c := range decider.calls {
-		gotPaths = append(gotPaths, c.path)
-		if c.visitorID != visitor {
-			t.Errorf("Decide(%q) got visitor ID %q, want %q", c.path, c.visitorID, visitor)
-		}
-		if c.at.Before(before) || c.at.After(after) {
-			t.Errorf("Decide(%q) got %v, want the time the request was received, between %v and %v", c.path, c.at, before, after)
-		}
+	if decider.visitorID != visitor {
+		t.Errorf("Decide() got visitor ID %q, want %q", decider.visitorID, visitor)
 	}
-	if diff := cmp.Diff(wantPaths, gotPaths); diff != "" {
-		t.Errorf("paths passed to Decide mismatch (-want +got):\n%s", diff)
+	var gotEventIDs []string
+	for _, e := range decider.events {
+		gotEventIDs = append(gotEventIDs, e.ID)
+	}
+	if diff := cmp.Diff(wantEventIDs, gotEventIDs); diff != "" {
+		t.Errorf("event IDs passed to Decide() mismatch (-want +got):\n%s", diff)
+	}
+	if decider.at.Before(before) || decider.at.After(after) {
+		t.Errorf("Decide() got %v, want the time the request was received, between %v and %v", decider.at, before, after)
+	}
+}
+
+func TestHandlerLogsTheDurationAtTheDebugLevel(t *testing.T) {
+	var logs bytes.Buffer
+	original := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(original) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	const sentAtMs = 1797160920000
+	body, err := proto.Marshal(&madeleinev1.CollectRequest{
+		SentAtMs: sentAtMs,
+		Events: []*madeleinev1.Event{
+			{EventId: "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a", Name: "page_view", Url: "/items/123", OccurredAtMs: sentAtMs - 1000},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
+	req.Header.Set("Origin", website)
+	wantLogged := []string{"msg=\"collect: responded\"", "duration="}
+
+	(&Handler{Recorder: &fakeRecorder{}, Decider: &fakeDecider{}, Origin: website}).ServeHTTP(httptest.NewRecorder(), req)
+
+	for _, want := range wantLogged {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("POST /madeleine/v1/events logged %q, want it to contain %q", logs.String(), want)
+		}
 	}
 }
 

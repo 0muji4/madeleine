@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,24 +45,27 @@ func TestDecideFollowsTheExampleInThePRD(t *testing.T) {
 		visitorID string
 		path      string
 		at        time.Time
-		want      string
+		want      []string
 	}{
-		{name: "table_1_items", visitorID: "v-7f3a", path: "/items/123", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), want: sale},
-		{name: "table_1_cart", visitorID: "v-2c9d", path: "/cart", at: time.Date(2026, 12, 21, 10, 5, 0, 0, jst), want: ""},
-		{name: "table_1_after_the_period", visitorID: "v-9e11", path: "/items/123", at: time.Date(2027, 1, 2, 9, 0, 0, 0, jst), want: ""},
-		{name: "starts_at", visitorID: "v-start", path: "/items/123", at: time.Date(2026, 12, 20, 0, 0, 0, 0, jst), want: sale},
-		{name: "before_starts_at", visitorID: "v-before", path: "/items/123", at: time.Date(2026, 12, 19, 23, 59, 59, 0, jst), want: ""},
-		{name: "last_second_of_the_ends_at_minute", visitorID: "v-end", path: "/items/123", at: time.Date(2026, 12, 31, 23, 59, 59, 0, jst), want: sale},
-		{name: "after_the_ends_at_minute", visitorID: "v-after", path: "/items/123", at: time.Date(2027, 1, 1, 0, 0, 0, 0, jst), want: ""},
+		{name: "table_1_items", visitorID: "v-7f3a", path: "/items/123", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), want: []string{sale}},
+		{name: "table_1_cart", visitorID: "v-2c9d", path: "/cart", at: time.Date(2026, 12, 21, 10, 5, 0, 0, jst), want: nil},
+		{name: "table_1_after_the_period", visitorID: "v-9e11", path: "/items/123", at: time.Date(2027, 1, 2, 9, 0, 0, 0, jst), want: nil},
+		{name: "starts_at", visitorID: "v-start", path: "/items/123", at: time.Date(2026, 12, 20, 0, 0, 0, 0, jst), want: []string{sale}},
+		{name: "before_starts_at", visitorID: "v-before", path: "/items/123", at: time.Date(2026, 12, 19, 23, 59, 59, 0, jst), want: nil},
+		{name: "last_second_of_the_ends_at_minute", visitorID: "v-end", path: "/items/123", at: time.Date(2026, 12, 31, 23, 59, 59, 0, jst), want: []string{sale}},
+		{name: "after_the_ends_at_minute", visitorID: "v-after", path: "/items/123", at: time.Date(2027, 1, 1, 0, 0, 0, 0, jst), want: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, _, err := decider.Decide(t.Context(), tt.visitorID, tt.path, tt.at)
+			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: tt.path, OccurredAt: tt.at, ReceivedAt: tt.at}}
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, tt.at)
+
 			if err != nil {
-				t.Fatalf("Decide(%q, %q, %v) failed: %v", tt.visitorID, tt.path, tt.at, err)
+				t.Fatalf("Decide(%q, page view of %q at %v) failed: %v", tt.visitorID, tt.path, tt.at, err)
 			}
-			if got.GetPopupId() != tt.want {
-				t.Errorf("Decide(%q, %q, %v) = popup %q, want %q", tt.visitorID, tt.path, tt.at, got.GetPopupId(), tt.want)
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q, page view of %q at %v) popup IDs mismatch (-want +got):\n%s", tt.visitorID, tt.path, tt.at, diff)
 			}
 		})
 	}
@@ -95,23 +99,27 @@ func TestDecideMatchesPaths(t *testing.T) {
 
 	tests := []struct {
 		path string
-		want string
+		want []string
 	}{
-		{path: "/items/123", want: items},
-		{path: "/items/", want: items},
-		{path: "/items", want: ""},
-		{path: "/cart", want: cart},
-		{path: "/cart/", want: ""},
-		{path: "/cart/123", want: ""},
+		{path: "/items/123", want: []string{items}},
+		{path: "/items/", want: []string{items}},
+		{path: "/items", want: nil},
+		{path: "/items/%zz", want: nil},
+		{path: "/cart", want: []string{cart}},
+		{path: "/cart/", want: nil},
+		{path: "/cart/123", want: nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
-			got, _, err := decider.Decide(t.Context(), "v-7f3a", tt.path, at)
+			events := []collect.Event{{ID: pageViewID, VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: tt.path, OccurredAt: at, ReceivedAt: at}}
+
+			decisions, _, err := decider.Decide(t.Context(), "v-7f3a", events, at)
+
 			if err != nil {
-				t.Fatalf("Decide(%q) failed: %v", tt.path, err)
+				t.Fatalf("Decide(page view of %q) failed: %v", tt.path, err)
 			}
-			if got.GetPopupId() != tt.want {
-				t.Errorf("Decide(%q) = popup %q, want %q", tt.path, got.GetPopupId(), tt.want)
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(page view of %q) popup IDs mismatch (-want +got):\n%s", tt.path, diff)
 			}
 		})
 	}
@@ -142,49 +150,50 @@ func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 		name        string
 		visitorID   string
 		impressions []collect.Event
-		want        string
+		want        []string
 	}{
 		{
 			name:      "nothing_shown",
 			visitorID: "v-new",
-			want:      newer,
+			want:      []string{newer},
 		},
 		{
 			name:        "newer_shown",
 			visitorID:   "v-saw-newer",
 			impressions: []collect.Event{impression("v-saw-newer", newer, shownAt)},
-			want:        older,
+			want:        []string{older},
 		},
 		{
 			name:        "both_shown",
 			visitorID:   "v-saw-both",
 			impressions: []collect.Event{impression("v-saw-both", newer, shownAt), impression("v-saw-both", older, shownAt)},
-			want:        "",
+			want:        nil,
 		},
 		{
 			name:        "newer_shown_to_another_visitor",
 			visitorID:   "v-next-to-another",
 			impressions: []collect.Event{impression("v-another", newer, shownAt)},
-			want:        newer,
+			want:        []string{newer},
 		},
 		{
 			name:        "newer_shown_before_starts_at",
 			visitorID:   "v-saw-before",
 			impressions: []collect.Event{impression("v-saw-before", newer, time.Date(2026, 12, 19, 12, 0, 0, 0, jst))},
-			want:        newer,
+			want:        []string{newer},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			recordEvents(t, pool, tt.impressions)
+			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
-			got, _, err := decider.Decide(t.Context(), tt.visitorID, "/items/123", at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
 			}
-			if got.GetPopupId() != tt.want {
-				t.Errorf("Decide(%q) = popup %q, want %q (newer %q, older %q)", tt.visitorID, got.GetPopupId(), tt.want, newer, older)
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got), newer %q, older %q:\n%s", tt.visitorID, newer, older, diff)
 			}
 		})
 	}
@@ -209,17 +218,22 @@ func TestDecideReturnsTheTemplateValues(t *testing.T) {
 			t.Parallel()
 			pool := pgtest.NewPool(t)
 			id := storePopup(t, pool, tt.image, tt.imageURL)
-			want := &madeleinev1.Popup{
-				PopupId:     id,
-				Headline:    "年末セール開催中",
-				Body:        "全品10%オフ。12月31日まで。",
-				ImageUrl:    tt.wantImageURL,
-				ButtonLabel: "セール会場へ",
-				ButtonUrl:   "/sale",
-			}
 			at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+			events := []collect.Event{{ID: pageViewID, VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
+			want := []*madeleinev1.PopupDecision{{
+				EventId: pageViewID,
+				Popup: &madeleinev1.Popup{
+					PopupId:     id,
+					Headline:    "年末セール開催中",
+					Body:        "全品10%オフ。12月31日まで。",
+					ImageUrl:    tt.wantImageURL,
+					ButtonLabel: "セール会場へ",
+					ButtonUrl:   "/sale",
+				},
+				DelayMs: 5000,
+			}}
 
-			got, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", "/items/123", at)
+			got, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", events, at)
 
 			if err != nil {
 				t.Fatalf("Decide() failed: %v", err)
@@ -231,27 +245,329 @@ func TestDecideReturnsTheTemplateValues(t *testing.T) {
 	}
 }
 
-func TestDecideWaitsFiveSecondsForPopupsWithoutBehaviorConditions(t *testing.T) {
+func TestDecideFollowsTheInSessionExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	storePopup(t, pool, nil, "")
-	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
-	const want = 5 * time.Second
+	coupon := registerPopup(t, pool, Popup{
+		Headline:      "カートの商品に使えるクーポン",
+		ButtonLabel:   "クーポンを受け取る",
+		ButtonURL:     "/coupons/cart",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
+			{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+		},
+	})
+	decider := NewDecider(pool)
+	steps := []struct {
+		visitorID string
+		at        time.Time
+		name      string
+		url       string
+		want      []string
+	}{
+		{visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), name: "page_view", url: "/items/101"},
+		{visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 1, 0, 0, jst), name: "page_view", url: "/items/102"},
+		{visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 2, 0, 0, jst), name: "page_view", url: "/items/103", want: []string{coupon}},
+		{visitorID: "v-2c9d", at: time.Date(2026, 12, 21, 10, 10, 0, 0, jst), name: "page_view", url: "/items/101"},
+		{visitorID: "v-2c9d", at: time.Date(2026, 12, 21, 10, 11, 0, 0, jst), name: "add_to_cart", url: "/items/101"},
+		{visitorID: "v-2c9d", at: time.Date(2026, 12, 21, 10, 12, 0, 0, jst), name: "page_view", url: "/items/102"},
+		{visitorID: "v-2c9d", at: time.Date(2026, 12, 21, 10, 13, 0, 0, jst), name: "page_view", url: "/items/103"},
+	}
+	for _, s := range steps {
+		events := []collect.Event{{VisitorID: s.visitorID, Name: s.name, Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at}}
+		recordEvents(t, pool, events)
 
-	_, got, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", "/items/123", at)
+		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+
+		if err != nil {
+			t.Fatalf("Decide(%q, %s at %v) failed: %v", s.visitorID, s.name, s.at, err)
+		}
+		if diff := cmp.Diff(s.want, popupIDs(decisions)); diff != "" {
+			t.Errorf("Decide(%q, %s at %v) popup IDs mismatch (-want +got):\n%s", s.visitorID, s.name, s.at, diff)
+		}
+	}
+}
+
+func TestDecideCountsEventsInTheSession(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	popup := registerPopup(t, pool, Popup{
+		Headline:      "気になる商品はありましたか",
+		ButtonLabel:   "ランキングを見る",
+		ButtonURL:     "/ranking",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+		},
+	})
+	decider := NewDecider(pool)
+	// 10:30 のページビューは、前のイベントから 30 分空いたので、新しいセッションの最初のイベントになる。
+	steps := []struct {
+		at   time.Time
+		want []string
+	}{
+		{at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst)},
+		{at: time.Date(2026, 12, 21, 10, 30, 0, 0, jst)},
+		{at: time.Date(2026, 12, 21, 10, 59, 59, 0, jst), want: []string{popup}},
+	}
+	for _, s := range steps {
+		events := []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: s.at, ReceivedAt: s.at}}
+		recordEvents(t, pool, events)
+
+		decisions, _, err := decider.Decide(t.Context(), "v-7f3a", events, s.at)
+
+		if err != nil {
+			t.Fatalf("Decide(page view at %v) failed: %v", s.at, err)
+		}
+		if diff := cmp.Diff(s.want, popupIDs(decisions)); diff != "" {
+			t.Errorf("Decide(page view at %v) popup IDs mismatch (-want +got):\n%s", s.at, diff)
+		}
+	}
+}
+
+func TestDecideJudgesBehaviorConditions(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name       string
+		match      string
+		conditions []BehaviorCondition
+		earlier    []collect.Event
+		later      []collect.Event
+		wantShown  bool
+	}{
+		{
+			name:  "any_met_by_the_second_condition",
+			match: "any",
+			conditions: []BehaviorCondition{
+				{EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
+				{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+			},
+			earlier:   []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown: true,
+		},
+		{
+			name:  "any_met_by_none",
+			match: "any",
+			conditions: []BehaviorCondition{
+				{EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
+				{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+			},
+			wantShown: false,
+		},
+		{
+			name:       "less_than_only_at_the_first_page_view",
+			match:      "all",
+			conditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
+			wantShown:  true,
+		},
+		{
+			name:       "less_than_only_after_the_event",
+			match:      "all",
+			conditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
+			earlier:    []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown:  false,
+		},
+		{
+			name:       "less_than_only_before_a_later_event",
+			match:      "all",
+			conditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
+			later:      []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/102", OccurredAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}},
+			wantShown:  true,
+		},
+		{
+			name:       "page_views_on_other_paths",
+			match:      "all",
+			conditions: []BehaviorCondition{{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}},
+			earlier:    []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/cart", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown:  false,
+		},
+		{
+			name:       "custom_events_on_the_path",
+			match:      "all",
+			conditions: []BehaviorCondition{{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}},
+			earlier:    []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown:  false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := pgtest.NewPool(t)
+			popup := registerPopup(t, pool, Popup{
+				Headline:           "カートの商品に使えるクーポン",
+				ButtonLabel:        "クーポンを受け取る",
+				ButtonURL:          "/coupons/cart",
+				Path:               "/items/",
+				PathMatch:          "prefix",
+				StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+				EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+				BehaviorMatch:      tt.match,
+				BehaviorConditions: tt.conditions,
+			})
+			pageView := collect.Event{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/102", OccurredAt: at, ReceivedAt: at}
+			events := slices.Concat(tt.earlier, []collect.Event{pageView}, tt.later)
+			recordEvents(t, pool, events)
+			trigger := events[len(tt.earlier)]
+			var want []string
+			if tt.wantShown {
+				want = []string{popup}
+			}
+
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", []collect.Event{trigger}, at)
+
+			if err != nil {
+				t.Fatalf("Decide() failed: %v", err)
+			}
+			if diff := cmp.Diff(want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide() popup IDs mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestDecideWaitsOnlyForPopupsWithoutBehaviorConditions(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name        string
+		conditions  []BehaviorCondition
+		wantDelayMs uint32
+	}{
+		{name: "without_behavior_conditions", wantDelayMs: 5000},
+		{
+			name:        "with_behavior_conditions",
+			conditions:  []BehaviorCondition{{Path: "/items/", PathMatch: "prefix", Times: 1, Comparison: "at_least"}},
+			wantDelayMs: 0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := pgtest.NewPool(t)
+			registerPopup(t, pool, Popup{
+				Headline:           "年末セール開催中",
+				ButtonLabel:        "セール会場へ",
+				ButtonURL:          "/sale",
+				Path:               "/items/",
+				PathMatch:          "prefix",
+				StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+				EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+				BehaviorMatch:      "all",
+				BehaviorConditions: tt.conditions,
+			})
+			events := []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", events, at)
+
+			if err != nil {
+				t.Fatalf("Decide() failed: %v", err)
+			}
+			if len(decisions) != 1 {
+				t.Fatalf("Decide() returned %d decisions, want 1", len(decisions))
+			}
+			if got := decisions[0].GetDelayMs(); got != tt.wantDelayMs {
+				t.Errorf("Decide() delay = %d ms, want %d ms", got, tt.wantDelayMs)
+			}
+		})
+	}
+}
+
+func TestDecideJudgesOnEventsUsedInBehaviorConditions(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	coupon := registerPopup(t, pool, Popup{
+		Headline:           "カートの商品に使えるクーポン",
+		ButtonLabel:        "クーポンを受け取る",
+		ButtonURL:          "/coupons/cart",
+		Path:               "/items/",
+		PathMatch:          "prefix",
+		StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:      "all",
+		BehaviorConditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "at_least"}},
+	})
+	registerPopup(t, pool, Popup{
+		Headline:      "年末セール開催中",
+		ButtonLabel:   "セール会場へ",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+	})
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	events := []collect.Event{
+		{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at, ReceivedAt: at},
+		{VisitorID: "v-7f3a", Name: "view_item", Params: map[string]any{}, URL: "/items/101", OccurredAt: at, ReceivedAt: at},
+	}
+	recordEvents(t, pool, events)
+	// 年末セールのポップアップは、より新しいが、行動の条件を持たないので、カスタムイベントでは判定しない。
+	want := []string{coupon}
+
+	decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", events, at)
 
 	if err != nil {
 		t.Fatalf("Decide() failed: %v", err)
 	}
-	if got != want {
-		t.Errorf("Decide() delay = %v, want %v", got, want)
+	if diff := cmp.Diff(want, popupIDs(decisions)); diff != "" {
+		t.Errorf("Decide() popup IDs mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestDecideReturnsConditionEventNamesOfPopupsNotShown(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	register := func(startsAt time.Time, conditions []BehaviorCondition) string {
+		return registerPopup(t, pool, Popup{
+			Headline:           "カートの商品に使えるクーポン",
+			ButtonLabel:        "クーポンを受け取る",
+			ButtonURL:          "/coupons/cart",
+			Path:               "/items/",
+			PathMatch:          "prefix",
+			StartsAt:           startsAt,
+			EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+			BehaviorMatch:      "all",
+			BehaviorConditions: conditions,
+		})
+	}
+	inPeriod := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
+	register(inPeriod, []BehaviorCondition{
+		{EventName: "view_item", Times: 2, Comparison: "at_least"},
+		{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+		{Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "less_than"},
+	})
+	register(inPeriod, []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "at_least"}})
+	register(time.Date(2026, 12, 25, 0, 0, 0, 0, jst), []BehaviorCondition{{EventName: "search", Times: 1, Comparison: "at_least"}})
+	shown := register(inPeriod, []BehaviorCondition{{EventName: "begin_checkout", Times: 1, Comparison: "at_least"}})
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	recordEvents(t, pool, []collect.Event{impression("v-7f3a", shown, at.Add(-time.Hour))})
+	want := []string{"add_to_cart", "view_item"}
+
+	_, got, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", nil, at)
+
+	if err != nil {
+		t.Fatalf("Decide() failed: %v", err)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Decide() condition event names mismatch (-want +got):\n%s", diff)
 	}
 }
 
 func TestHandlerDecidesAfterRecording(t *testing.T) {
 	t.Parallel()
 	const website = "https://www.example.com"
-	const pageViewID = "00000000-0000-4000-8000-000000000002"
 	tests := []struct {
 		name           string
 		withImpression bool
@@ -322,6 +638,18 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 			}
 		})
 	}
+}
+
+// pageViewID は、Decide に渡すページビューのイベント ID である。
+const pageViewID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
+
+// popupIDs は、decisions のポップアップの ID を、決定の順に返す。
+func popupIDs(decisions []*madeleinev1.PopupDecision) []string {
+	var ids []string
+	for _, d := range decisions {
+		ids = append(ids, d.GetPopup().GetPopupId())
+	}
+	return ids
 }
 
 func registerPopup(t *testing.T, pool *pgxpool.Pool, p Popup) string {

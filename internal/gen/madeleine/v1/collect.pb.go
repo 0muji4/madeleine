@@ -342,7 +342,9 @@ type PopupDecision struct {
 	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	Popup   *Popup `protobuf:"bytes,2,opt,name=popup,proto3" json:"popup,omitempty"`
 	// The delay in milliseconds from the occurrence of the triggering event to the display.
-	DelayMs       uint32 `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3" json:"delay_ms,omitempty"`
+	DelayMs uint32 `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3" json:"delay_ms,omitempty"`
+	// The user is in the control group of the popup, so the SDK sends popup_holdout instead of drawing it.
+	Holdout       bool `protobuf:"varint,4,opt,name=holdout,proto3" json:"holdout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -396,6 +398,13 @@ func (x *PopupDecision) GetDelayMs() uint32 {
 		return x.DelayMs
 	}
 	return 0
+}
+
+func (x *PopupDecision) GetHoldout() bool {
+	if x != nil {
+		return x.Holdout
+	}
+	return false
 }
 
 // The values of the fields of the modal template of a popup that the SDK draws.
@@ -513,11 +522,12 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\x04kind\"\x80\x01\n" +
 	"\x0fCollectResponse\x129\n" +
 	"\tdecisions\x18\x01 \x03(\v2\x1b.madeleine.v1.PopupDecisionR\tdecisions\x122\n" +
-	"\x15condition_event_names\x18\x02 \x03(\tR\x13conditionEventNames\"p\n" +
+	"\x15condition_event_names\x18\x02 \x03(\tR\x13conditionEventNames\"\x8a\x01\n" +
 	"\rPopupDecision\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12)\n" +
 	"\x05popup\x18\x02 \x01(\v2\x13.madeleine.v1.PopupR\x05popup\x12\x19\n" +
-	"\bdelay_ms\x18\x03 \x01(\rR\adelayMs\"\xb1\x01\n" +
+	"\bdelay_ms\x18\x03 \x01(\rR\adelayMs\x12\x18\n" +
+	"\aholdout\x18\x04 \x01(\bR\aholdout\"\xb1\x01\n" +
 	"\x05Popup\x12\x19\n" +
 	"\bpopup_id\x18\x01 \x01(\tR\apopupId\x12\x1a\n" +
 	"\bheadline\x18\x02 \x01(\tR\bheadline\x12\x12\n" +

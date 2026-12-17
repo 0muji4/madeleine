@@ -135,6 +135,9 @@ The design documents in `docs/` record the requirements and the design decisions
 9. Measuring effectiveness
    - [PRD: Control groups](docs/effect-measurement/prd-control-group.md), [DD: Control groups](docs/effect-measurement/dd-control-group.md)
    - [PRD: Comparing effectiveness](docs/effect-measurement/prd-comparison.md), [DD: Comparing effectiveness](docs/effect-measurement/dd-comparison.md)
+10. Mobile SDK
+    - [PRD: Measuring app events](docs/mobile-sdk/prd-app-events.md), [DD: Measuring app events](docs/mobile-sdk/dd-app-events.md)
+    - [PRD: Showing popups in apps](docs/mobile-sdk/prd-app-popups.md), [DD: Showing popups in apps](docs/mobile-sdk/dd-app-popups.md)
 
 ## Contributing
 

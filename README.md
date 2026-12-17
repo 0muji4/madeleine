@@ -131,6 +131,7 @@ Madeleine.setUserId(null)
 - The SDK measures a screen view each time another Activity comes to the front, with its class name as the screen name. In apps that switch screens within one Activity, pass `measuresScreenViews = false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
 - The SDK generates a visitor ID at the first launch and stores it in the no-backup directory. Reinstalling the app gives it a new visitor ID.
 - The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to a network, when the app launches and when the app moves to the background.
+- On the operator pages, check "Android app" and enter the screen name to show a popup in the app. The SDK draws it in a Dialog over the Activity where the triggering event occurred, if that screen is still in front. The back operation closes it. A button URL that is a path opens that page of the website, and a custom URL scheme opens a screen of the app.
 
 ## Configuration
 

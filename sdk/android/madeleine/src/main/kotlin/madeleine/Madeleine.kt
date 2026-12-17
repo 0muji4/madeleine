@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import madeleine.v1.Collect.Value
 
-/** The SDK that an Android app embeds to send users' actions to the delivery server as events. */
+/** The SDK that an Android app embeds to send users' actions to the delivery server as events, and to show the popups that the delivery server decides. */
 object Madeleine {
     private const val TAG = "madeleine"
 
@@ -42,8 +42,15 @@ object Madeleine {
         executor = Executors.newSingleThreadScheduledExecutor()
         val store = EventStore(File(directory, "events"))
         val sender = Sender(executor, store, HttpTransport(serverUrl), VisitorId.load(directory))
-        val client = Client(store, sender, File(directory, "condition_event_names"))
+        val screens = ScreenTracker(measuresScreenViews) { screenName ->
+            val now = System.currentTimeMillis()
+            executor.execute { this.client?.recordScreenView(screenName, now) }
+        }
+        val dialog = PopupDialog(serverUrl) { screens.front }
+        val popups = PopupScheduler(executor) { popup, track -> dialog.show(popup, track) }
+        val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         this.client = client
+        application.registerActivityLifecycleCallbacks(screens)
 
         // Send the events that remain from when the device was offline as soon as it connects.
         val connectivity = application.getSystemService(ConnectivityManager::class.java)
@@ -58,12 +65,6 @@ object Madeleine {
                 executor.execute { client.send() }
             }
         })
-        if (measuresScreenViews) {
-            application.registerActivityLifecycleCallbacks(ScreenTracker { screenName ->
-                val now = System.currentTimeMillis()
-                executor.execute { client.recordScreenView(screenName, now) }
-            })
-        }
     }
 
     /**
@@ -130,20 +131,30 @@ internal fun toValue(value: Any): Value? = when (value) {
 }
 
 /**
- * Calls back with the screen name each time an Activity comes to the front that is another instance than the previous screen.
+ * Keeps the Activity in front, on which the SDK shows popups. If [measuresScreenViews] is true, it calls back with the screen name
+ * each time an Activity comes to the front that is another instance than the previous screen.
  *
  * An Activity also comes to the front when the app returns from the background or when a permission dialog closes.
  * The screen has not changed then, so it compares instances.
  */
-private class ScreenTracker(private val onScreen: (String) -> Unit) : Application.ActivityLifecycleCallbacks {
+private class ScreenTracker(
+    private val measuresScreenViews: Boolean,
+    private val onScreen: (String) -> Unit,
+) : Application.ActivityLifecycleCallbacks {
     private var lastScreen = WeakReference<Activity>(null)
+
+    /** The Activity in front. Read it only on the main thread. */
+    val front: Activity?
+        get() = lastScreen.get()
 
     override fun onActivityResumed(activity: Activity) {
         if (activity === lastScreen.get()) {
             return
         }
         lastScreen = WeakReference(activity)
-        onScreen(activity.javaClass.simpleName)
+        if (measuresScreenViews) {
+            onScreen(activity.javaClass.simpleName)
+        }
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}

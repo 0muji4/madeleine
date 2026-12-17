@@ -33,12 +33,14 @@
 
     /// Follows, from the root of the key window, the presented modal, the top of a navigation controller
     /// and the selected tab, in this order.
-    private static func frontViewController() -> UIViewController? {
+    static func frontViewController() -> UIViewController? {
       let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
       var screen = windows.first(where: \.isKeyWindow)?.rootViewController
       while true {
-        // An alert covers the screen without changing it, so the screen behind it stays in front.
-        if let presented = screen?.presentedViewController, !(presented is UIAlertController) {
+        // An alert or a popup covers the screen without changing it, so the screen behind it stays in front.
+        if let presented = screen?.presentedViewController,
+          !(presented is UIAlertController || presented is PopupViewController)
+        {
           screen = presented
         } else if let top = (screen as? UINavigationController)?.topViewController {
           screen = top

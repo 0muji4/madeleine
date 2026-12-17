@@ -12,7 +12,9 @@ final class ClientTests: XCTestCase {
     // Give the clock of the launch, so that the sender does not drop the events as older than 72 hours.
     let sender = Sender(
       queue: queue, store: store, transport: transport, visitorID: "QH4X7KD2MZB6JW3RNT5YPVLC2E", now: { self.launchedAt })
-    let client = Client(queue: queue, store: store, sender: sender, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
+    let popups = PopupScheduler(queue: queue) { _, _ in }
+    let client = Client(
+      queue: queue, store: store, sender: sender, popups: popups, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
     let want = [["screen_view", "u-1001"], ["add_to_cart", "u-1001"]]
 
     var storedBeforeStart: [Madeleine_V1_Event] = []
@@ -34,7 +36,9 @@ final class ClientTests: XCTestCase {
     // Give the clock of the launch, so that the sender does not drop the events as older than 72 hours.
     let sender = Sender(
       queue: queue, store: store, transport: transport, visitorID: "QH4X7KD2MZB6JW3RNT5YPVLC2E", now: { self.launchedAt })
-    let client = Client(queue: queue, store: store, sender: sender, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
+    let popups = PopupScheduler(queue: queue) { _, _ in }
+    let client = Client(
+      queue: queue, store: store, sender: sender, popups: popups, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
     let want = [
       ["screen_view", "HomeViewController"],
       ["screen_view", "ItemViewController"],
@@ -49,6 +53,43 @@ final class ClientTests: XCTestCase {
     }
 
     XCTAssertEqual(store.events.map { [$0.name, $0.screenName] }, want)
+  }
+
+  func testRecordsPopupInteractionsAsEvents() throws {
+    let queue = DispatchQueue(label: #function)
+    let store = EventStore(file: try temporaryDirectory().appendingPathComponent("events"))
+    let transport = FakeTransport()
+    let sender = Sender(
+      queue: queue, store: store, transport: transport, visitorID: "QH4X7KD2MZB6JW3RNT5YPVLC2E", now: { self.launchedAt })
+    var trackShown: ((String) -> Void)?
+    let popups = PopupScheduler(queue: queue, now: { self.launchedAt }) { _, track in
+      trackShown = track
+    }
+    let client = Client(
+      queue: queue, store: store, sender: sender, popups: popups, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
+    let want = [["popup_impression", "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"]]
+
+    queue.sync {
+      client.start(userID: "")
+      client.recordScreenView("ItemViewController", at: launchedAt)
+    }
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = transport.requests[0].events[0].eventID
+        $0.popup = Madeleine_V1_Popup.with {
+          $0.popupID = "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"
+          $0.headline = "Year-end sale now on"
+          $0.buttonLabel = "Shop the sale"
+          $0.buttonURL = "/sale"
+        }
+      }]
+    }
+    transport.respond(HTTPResponse(status: 200, retryAfter: 0, body: try response.serializedBytes()))
+    queue.sync {}
+    trackShown?("popup_impression")
+    queue.sync {}
+
+    XCTAssertEqual(store.events.map { [$0.name, $0.params["popup_id"]?.stringValue ?? ""] }, want)
   }
 
   func testConvertsParameterValues() {

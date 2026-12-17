@@ -103,6 +103,7 @@ Madeleine.setUserID(nil)
 - The SDK measures a screen view each time the UIViewController in front changes, with its class name as the screen name. It does so by replacing `viewDidAppear(_:)` of UIViewController. In SwiftUI apps, or if another library also replaces that method, pass `measuresScreenViews: false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
 - The SDK generates a visitor ID at the first launch and stores it in Application Support, excluded from backups. Reinstalling the app gives it a new visitor ID.
 - The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to the network, when the app launches and when the app moves to the background.
+- On the operator pages, check "iOS app" and enter the screen name to show a popup in the app. The SDK draws it with UIKit over the screen where the triggering event occurred, if that screen is still in front. A button URL that is a path opens that page of the website, and a custom URL scheme opens a screen of the app.
 
 ## Configuration
 

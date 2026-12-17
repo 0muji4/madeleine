@@ -49,6 +49,12 @@ func TestPopupConstraints(t *testing.T) {
 		{name: "goal_without_days", set: "goal_event_name = 'purchase'", wantErr: true},
 		{name: "days_without_a_goal", set: "goal_days = 1", wantErr: true},
 		{name: "goal_of_31_days", set: "goal_event_name = 'purchase', goal_days = 31", wantErr: true},
+		{name: "app_screens", set: "ios_screen = 'HomeViewController', android_screen = 'HomeActivity'", wantErr: false},
+		{name: "apps_only", set: "path = NULL, path_match = NULL, ios_screen = 'HomeViewController'", wantErr: false},
+		{name: "path_without_match", set: "path_match = NULL", wantErr: true},
+		{name: "no_platform", set: "path = NULL, path_match = NULL", wantErr: true},
+		{name: "empty_ios_screen", set: "ios_screen = ''", wantErr: true},
+		{name: "empty_android_screen", set: "android_screen = ''", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

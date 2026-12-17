@@ -36,6 +36,8 @@ type Event struct {
 	Params     map[string]any
 	URL        string
 	ScreenName string
+	// Platform is the platform of the SDK that sent the event. The zero value is the website.
+	Platform   madeleinev1.Platform
 	OccurredAt time.Time
 	ReceivedAt time.Time
 	// UserID is the user ID of the member who was logged in when the event occurred. It is empty if no one was logged in.
@@ -97,6 +99,10 @@ func (h *AppHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the visitor ID is not valid", http.StatusBadRequest)
 		return
 	}
+	if p := req.GetPlatform(); p != madeleinev1.Platform_PLATFORM_IOS && p != madeleinev1.Platform_PLATFORM_ANDROID {
+		http.Error(w, "the platform is not iOS or Android", http.StatusBadRequest)
+		return
+	}
 	if wait, ok := h.limiter.count(visitor); !ok {
 		tooManyRequests(w, wait)
 		return
@@ -138,6 +144,7 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 			Params:     params(e.GetParams()),
 			URL:        e.GetUrl(),
 			ScreenName: e.GetScreenName(),
+			Platform:   req.GetPlatform(),
 			OccurredAt: occurredAt,
 			ReceivedAt: receivedAt,
 			UserID:     e.GetUserId(),

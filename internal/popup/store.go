@@ -23,16 +23,16 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		err := tx.QueryRow(ctx, `
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
-				path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
+				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 				goal_event_name, goal_days
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
-				$7, $8, $9, $10, now(), $11, $12, nullif($13, ''), nullif($14, 0)
+				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13, $14, nullif($15, ''), nullif($16, 0)
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
-			p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
+			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
 			p.GoalEventName, p.GoalDays).Scan(&id)
 		if err != nil {
 			return err
@@ -52,11 +52,12 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		tag, err := tx.Exec(ctx, `
 			UPDATE popups
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
-				button_label = $6, button_url = $7, path = $8, path_match = $9, starts_at = $10, ends_at = $11,
-				behavior_match = $12, holdout_percent = $13, goal_event_name = nullif($14, ''), goal_days = nullif($15, 0)
+				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
+				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
+				behavior_match = $14, holdout_percent = $15, goal_event_name = nullif($16, ''), goal_days = nullif($17, 0)
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
-			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
+			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
 			p.GoalEventName, p.GoalDays)
 		if err != nil {
 			return err
@@ -104,7 +105,9 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
+			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
+			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
+			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			coalesce(goal_event_name, '') AS goal_event_name, coalesce(goal_days, 0) AS goal_days,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
@@ -129,7 +132,9 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
+			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
+			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
+			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			coalesce(goal_event_name, '') AS goal_event_name, coalesce(goal_days, 0) AS goal_days,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
@@ -170,7 +175,9 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
+			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
+			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
+			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			coalesce(goal_event_name, '') AS goal_event_name, coalesce(goal_days, 0) AS goal_days,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)

@@ -11,6 +11,15 @@ message CollectRequest {
   repeated Event events = 2;
   // The visitor ID that the app's SDK generated. The website's SDK leaves it empty, and the delivery server uses the visitor ID in the cookie.
   string visitor_id = 3;
+  Platform platform = 4;
+}
+
+// The platform of the SDK that sent a request.
+enum Platform {
+  // The website's SDK does not send a platform.
+  PLATFORM_UNSPECIFIED = 0;
+  PLATFORM_IOS = 1;
+  PLATFORM_ANDROID = 2;
 }
 
 // One event that the SDK measured.

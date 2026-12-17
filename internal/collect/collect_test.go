@@ -389,12 +389,14 @@ func TestAppHandler(t *testing.T) {
 		Name:       "screen_view",
 		Params:     map[string]any{},
 		ScreenName: "HomeViewController",
+		Platform:   madeleinev1.Platform_PLATFORM_IOS,
 		UserID:     "u-1001",
 	}}
 
 	tests := []struct {
 		name       string
 		visitorID  string
+		platform   madeleinev1.Platform
 		cookie     []string
 		wantStatus int
 		wantEvents []Event
@@ -402,23 +404,32 @@ func TestAppHandler(t *testing.T) {
 		{
 			name:       "visitor ID in the body",
 			visitorID:  visitor,
+			platform:   madeleinev1.Platform_PLATFORM_IOS,
 			wantStatus: http.StatusOK,
 			wantEvents: converted,
 		},
 		{
 			name:       "cookie of another visitor",
 			visitorID:  visitor,
+			platform:   madeleinev1.Platform_PLATFORM_IOS,
 			cookie:     []string{visitorCookie + "=N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"},
 			wantStatus: http.StatusOK,
 			wantEvents: converted,
 		},
 		{
 			name:       "visitor ID is missing",
+			platform:   madeleinev1.Platform_PLATFORM_IOS,
 			wantStatus: http.StatusBadRequest,
 		},
 		{
 			name:       "visitor ID is lowercase",
 			visitorID:  "qh4x7kd2mzb6jw3rnt5ypvlc2e",
+			platform:   madeleinev1.Platform_PLATFORM_IOS,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "platform is missing",
+			visitorID:  visitor,
 			wantStatus: http.StatusBadRequest,
 		},
 	}
@@ -427,6 +438,7 @@ func TestAppHandler(t *testing.T) {
 			body, err := proto.Marshal(&madeleinev1.CollectRequest{
 				SentAtMs:  1797160920000,
 				VisitorId: tt.visitorID,
+				Platform:  tt.platform,
 				Events: []*madeleinev1.Event{{
 					EventId:      "c3a9e1f7-5b2d-4e8a-a6f0-9d4b7c1e2a38",
 					Name:         "screen_view",
@@ -465,7 +477,7 @@ func TestAppHandler(t *testing.T) {
 
 func TestAppHandlerRejectsRequestsOver300PerMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		body, err := proto.Marshal(&madeleinev1.CollectRequest{SentAtMs: 1797160920000, VisitorId: "QH4X7KD2MZB6JW3RNT5YPVLC2E"})
+		body, err := proto.Marshal(&madeleinev1.CollectRequest{SentAtMs: 1797160920000, VisitorId: "QH4X7KD2MZB6JW3RNT5YPVLC2E", Platform: madeleinev1.Platform_PLATFORM_ANDROID})
 		if err != nil {
 			t.Fatal(err)
 		}

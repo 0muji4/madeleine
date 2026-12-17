@@ -21,6 +21,57 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// The platform of the SDK that sent a request.
+type Platform int32
+
+const (
+	// The website's SDK does not send a platform.
+	Platform_PLATFORM_UNSPECIFIED Platform = 0
+	Platform_PLATFORM_IOS         Platform = 1
+	Platform_PLATFORM_ANDROID     Platform = 2
+)
+
+// Enum value maps for Platform.
+var (
+	Platform_name = map[int32]string{
+		0: "PLATFORM_UNSPECIFIED",
+		1: "PLATFORM_IOS",
+		2: "PLATFORM_ANDROID",
+	}
+	Platform_value = map[string]int32{
+		"PLATFORM_UNSPECIFIED": 0,
+		"PLATFORM_IOS":         1,
+		"PLATFORM_ANDROID":     2,
+	}
+)
+
+func (x Platform) Enum() *Platform {
+	p := new(Platform)
+	*p = x
+	return p
+}
+
+func (x Platform) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Platform) Descriptor() protoreflect.EnumDescriptor {
+	return file_madeleine_v1_collect_proto_enumTypes[0].Descriptor()
+}
+
+func (Platform) Type() protoreflect.EnumType {
+	return &file_madeleine_v1_collect_proto_enumTypes[0]
+}
+
+func (x Platform) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Platform.Descriptor instead.
+func (Platform) EnumDescriptor() ([]byte, []int) {
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{0}
+}
+
 // The batch of events that the SDK sends in one request.
 type CollectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -28,7 +79,8 @@ type CollectRequest struct {
 	SentAtMs int64    `protobuf:"varint,1,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`
 	Events   []*Event `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"`
 	// The visitor ID that the app's SDK generated. The website's SDK leaves it empty, and the delivery server uses the visitor ID in the cookie.
-	VisitorId     string `protobuf:"bytes,3,opt,name=visitor_id,json=visitorId,proto3" json:"visitor_id,omitempty"`
+	VisitorId     string   `protobuf:"bytes,3,opt,name=visitor_id,json=visitorId,proto3" json:"visitor_id,omitempty"`
+	Platform      Platform `protobuf:"varint,4,opt,name=platform,proto3,enum=madeleine.v1.Platform" json:"platform,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -82,6 +134,13 @@ func (x *CollectRequest) GetVisitorId() string {
 		return x.VisitorId
 	}
 	return ""
+}
+
+func (x *CollectRequest) GetPlatform() Platform {
+	if x != nil {
+		return x.Platform
+	}
+	return Platform_PLATFORM_UNSPECIFIED
 }
 
 // One event that the SDK measured.
@@ -516,13 +575,14 @@ var File_madeleine_v1_collect_proto protoreflect.FileDescriptor
 
 const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\n" +
-	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"z\n" +
+	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"\xae\x01\n" +
 	"\x0eCollectRequest\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x01 \x01(\x03R\bsentAtMs\x12+\n" +
 	"\x06events\x18\x02 \x03(\v2\x13.madeleine.v1.EventR\x06events\x12\x1d\n" +
 	"\n" +
-	"visitor_id\x18\x03 \x01(\tR\tvisitorId\"\xb1\x02\n" +
+	"visitor_id\x18\x03 \x01(\tR\tvisitorId\x122\n" +
+	"\bplatform\x18\x04 \x01(\x0e2\x16.madeleine.v1.PlatformR\bplatform\"\xb1\x02\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x127\n" +
@@ -557,7 +617,11 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\timage_url\x18\x04 \x01(\tR\bimageUrl\x12!\n" +
 	"\fbutton_label\x18\x05 \x01(\tR\vbuttonLabel\x12\x1d\n" +
 	"\n" +
-	"button_url\x18\x06 \x01(\tR\tbuttonUrlBCZAgithub.com/0muji4/madeleine/internal/gen/madeleine/v1;madeleinev1b\x06proto3"
+	"button_url\x18\x06 \x01(\tR\tbuttonUrl*L\n" +
+	"\bPlatform\x12\x18\n" +
+	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fPLATFORM_IOS\x10\x01\x12\x14\n" +
+	"\x10PLATFORM_ANDROID\x10\x02BCZAgithub.com/0muji4/madeleine/internal/gen/madeleine/v1;madeleinev1b\x06proto3"
 
 var (
 	file_madeleine_v1_collect_proto_rawDescOnce sync.Once
@@ -571,27 +635,30 @@ func file_madeleine_v1_collect_proto_rawDescGZIP() []byte {
 	return file_madeleine_v1_collect_proto_rawDescData
 }
 
+var file_madeleine_v1_collect_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_madeleine_v1_collect_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_madeleine_v1_collect_proto_goTypes = []any{
-	(*CollectRequest)(nil),  // 0: madeleine.v1.CollectRequest
-	(*Event)(nil),           // 1: madeleine.v1.Event
-	(*Value)(nil),           // 2: madeleine.v1.Value
-	(*CollectResponse)(nil), // 3: madeleine.v1.CollectResponse
-	(*PopupDecision)(nil),   // 4: madeleine.v1.PopupDecision
-	(*Popup)(nil),           // 5: madeleine.v1.Popup
-	nil,                     // 6: madeleine.v1.Event.ParamsEntry
+	(Platform)(0),           // 0: madeleine.v1.Platform
+	(*CollectRequest)(nil),  // 1: madeleine.v1.CollectRequest
+	(*Event)(nil),           // 2: madeleine.v1.Event
+	(*Value)(nil),           // 3: madeleine.v1.Value
+	(*CollectResponse)(nil), // 4: madeleine.v1.CollectResponse
+	(*PopupDecision)(nil),   // 5: madeleine.v1.PopupDecision
+	(*Popup)(nil),           // 6: madeleine.v1.Popup
+	nil,                     // 7: madeleine.v1.Event.ParamsEntry
 }
 var file_madeleine_v1_collect_proto_depIdxs = []int32{
-	1, // 0: madeleine.v1.CollectRequest.events:type_name -> madeleine.v1.Event
-	6, // 1: madeleine.v1.Event.params:type_name -> madeleine.v1.Event.ParamsEntry
-	4, // 2: madeleine.v1.CollectResponse.decisions:type_name -> madeleine.v1.PopupDecision
-	5, // 3: madeleine.v1.PopupDecision.popup:type_name -> madeleine.v1.Popup
-	2, // 4: madeleine.v1.Event.ParamsEntry.value:type_name -> madeleine.v1.Value
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	2, // 0: madeleine.v1.CollectRequest.events:type_name -> madeleine.v1.Event
+	0, // 1: madeleine.v1.CollectRequest.platform:type_name -> madeleine.v1.Platform
+	7, // 2: madeleine.v1.Event.params:type_name -> madeleine.v1.Event.ParamsEntry
+	5, // 3: madeleine.v1.CollectResponse.decisions:type_name -> madeleine.v1.PopupDecision
+	6, // 4: madeleine.v1.PopupDecision.popup:type_name -> madeleine.v1.Popup
+	3, // 5: madeleine.v1.Event.ParamsEntry.value:type_name -> madeleine.v1.Value
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_madeleine_v1_collect_proto_init() }
@@ -610,13 +677,14 @@ func file_madeleine_v1_collect_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_madeleine_v1_collect_proto_rawDesc), len(file_madeleine_v1_collect_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_madeleine_v1_collect_proto_goTypes,
 		DependencyIndexes: file_madeleine_v1_collect_proto_depIdxs,
+		EnumInfos:         file_madeleine_v1_collect_proto_enumTypes,
 		MessageInfos:      file_madeleine_v1_collect_proto_msgTypes,
 	}.Build()
 	File_madeleine_v1_collect_proto = out.File

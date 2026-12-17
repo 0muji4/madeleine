@@ -288,6 +288,97 @@ func TestPagesRejectAControlGroupPercentageOver50(t *testing.T) {
 	}
 }
 
+func TestPagesRegisterAnAppPopupAndShowIt(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	want := validForm()
+	want["platform"] = []string{"ios", "android"}
+	want.Set("path", "")
+	want.Set("path_match", "exact")
+	want.Set("ios_screen", "HomeViewController")
+	want.Set("android_screen", "HomeActivity")
+	wantListed := "iOS app: HomeViewController<br>Android app: HomeActivity"
+	rec := httptest.NewRecorder()
+
+	pages.Create(rec, formRequest("/popups", want))
+
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("POST /popups: status = %d, want %d\n%s", rec.Code, http.StatusSeeOther, rec.Body)
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	if len(popups) != 1 {
+		t.Fatalf("POST /popups: registered %d popups, want 1", len(popups))
+	}
+	id := popups[0].ID
+	edit := httptest.NewRequest(http.MethodGet, "/popups/"+id, nil)
+	edit.SetPathValue("id", id)
+	rec = httptest.NewRecorder()
+	pages.Edit(rec, edit)
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
+	}
+	rec = httptest.NewRecorder()
+	pages.List(rec, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	if !strings.Contains(rec.Body.String(), wantListed) {
+		t.Errorf("GET /popups: body does not contain %q:\n%s", wantListed, rec.Body)
+	}
+}
+
+func TestPagesChangeWhereToShow(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	registered, err := parseForm(validForm(), jst)
+	if err != nil {
+		t.Fatalf("parsing a valid form: %v", err)
+	}
+	id := registerPopup(t, pool, registered)
+	target := "/popups/" + id
+	want := validForm()
+	want["platform"] = []string{"ios"}
+	want.Set("path", "")
+	want.Set("path_match", "exact")
+	want.Set("ios_screen", "HomeViewController")
+	update := formRequest(target, want)
+	update.SetPathValue("id", id)
+	edit := httptest.NewRequest(http.MethodGet, target, nil)
+	edit.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+
+	pages.Update(httptest.NewRecorder(), update)
+	pages.Edit(rec, edit)
+
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
+	}
+}
+
+func TestPagesRejectAnEmptyScreenName(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	form := validForm()
+	form["platform"] = []string{"web", "ios"}
+	const wantMessage = "Enter the screen name in the iOS app."
+	rec := httptest.NewRecorder()
+
+	pages.Create(rec, formRequest("/popups", form))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST /popups without the iOS screen name: status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	if !strings.Contains(rec.Body.String(), wantMessage) {
+		t.Errorf("POST /popups without the iOS screen name: body does not contain %q:\n%s", wantMessage, rec.Body)
+	}
+	if diff := cmp.Diff(form, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("POST /popups without the iOS screen name: submitted form mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestListPopupsPutsTheNewestFirst(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -688,7 +779,8 @@ func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string)
 	return id
 }
 
-// submittedValues returns the values that a browser sends when it submits the form in body without changes. It does not include the value of the file input.
+// submittedValues returns the values that a browser sends when it submits the form in body without changes.
+// It does not include the value of the file input, or the values of unchecked checkboxes.
 func submittedValues(t *testing.T, body io.Reader) url.Values {
 	t.Helper()
 	doc, err := html.Parse(body)
@@ -703,7 +795,11 @@ func submittedValues(t *testing.T, body io.Reader) url.Values {
 		}
 		switch n.Data {
 		case "input":
-			if kind, _ := attribute(n, "type"); kind == "file" {
+			kind, _ := attribute(n, "type")
+			if kind == "file" {
+				continue
+			}
+			if _, checked := attribute(n, "checked"); kind == "checkbox" && !checked {
 				continue
 			}
 			value, _ := attribute(n, "value")

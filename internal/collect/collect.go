@@ -19,13 +19,13 @@ import (
 // The SDK sends request bodies of at most 64KiB because of the keepalive limit.
 const maxBodySize = 64 << 10
 
-// maxAge is the 10 minutes after which the SDK stops retrying, plus 1 minute for the error of the clock correction.
-// The handler does not record older events, because record could miss duplicates among them.
-const maxAge = 11 * time.Minute
+// MaxAge is the 72 hours after which the app's SDK stops retrying, plus 1 minute for the error of the clock correction.
+// The handler does not record older events.
+const MaxAge = 72*time.Hour + time.Minute
 
-// maxAhead is the 1 minute allowed for the error of the clock correction. The handler does not record events whose corrected occurrence time is more than 1 minute after the reception time,
+// MaxAhead is the 1 minute allowed for the error of the clock correction. The handler does not record events whose corrected occurrence time is more than 1 minute after the reception time,
 // because an event with a falsified future occurrence time would always come last when events are ordered by occurrence.
-const maxAhead = time.Minute
+const MaxAhead = time.Minute
 
 // Event is an event that the delivery server received and whose occurrence time it corrected.
 type Event struct {
@@ -128,7 +128,7 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {
 		occurredAt := correct(e.GetOccurredAtMs(), req.GetSentAtMs(), receivedAt)
-		if occurredAt.Before(receivedAt.Add(-maxAge)) || occurredAt.After(receivedAt.Add(maxAhead)) {
+		if occurredAt.Before(receivedAt.Add(-MaxAge)) || occurredAt.After(receivedAt.Add(MaxAhead)) {
 			continue
 		}
 		events = append(events, Event{

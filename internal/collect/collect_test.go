@@ -352,8 +352,8 @@ func TestHandlerDropsEventsOutsideTheAcceptedPeriod(t *testing.T) {
 	body, err := proto.Marshal(&madeleinev1.CollectRequest{
 		SentAtMs: sentAtMs,
 		Events: []*madeleinev1.Event{
-			{EventId: "too-old", Name: "page_view", OccurredAtMs: sentAtMs - (11*time.Minute + time.Millisecond).Milliseconds()},
-			{EventId: "oldest", Name: "page_view", OccurredAtMs: sentAtMs - (11 * time.Minute).Milliseconds()},
+			{EventId: "too-old", Name: "page_view", OccurredAtMs: sentAtMs - (72*time.Hour + time.Minute + time.Millisecond).Milliseconds()},
+			{EventId: "oldest", Name: "page_view", OccurredAtMs: sentAtMs - (72*time.Hour + time.Minute).Milliseconds()},
 			{EventId: "latest", Name: "page_view", OccurredAtMs: sentAtMs + time.Minute.Milliseconds()},
 			{EventId: "too-new", Name: "page_view", OccurredAtMs: sentAtMs + (time.Minute + time.Millisecond).Milliseconds()},
 			{EventId: "2-minutes-ahead", Name: "page_view", OccurredAtMs: sentAtMs + (2 * time.Minute).Milliseconds()},

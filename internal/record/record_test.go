@@ -38,6 +38,15 @@ func TestRecorderRecordsEvents(t *testing.T) {
 			OccurredAt: time.Date(2026, 12, 13, 10, 1, 15, 0, time.UTC),
 			ReceivedAt: receivedAt,
 		},
+		{
+			ID:         "c3a9e1f7-5b2d-4e8a-a6f0-9d4b7c1e2a38",
+			VisitorID:  "QH4X7KD2MZB6JW3RNT5YPVLC2E",
+			Name:       "screen_view",
+			Params:     map[string]any{},
+			ScreenName: "HomeViewController",
+			OccurredAt: time.Date(2026, 12, 13, 10, 1, 20, 0, time.UTC),
+			ReceivedAt: receivedAt,
+		},
 	}
 
 	if err := recorder.Record(t.Context(), events); err != nil {
@@ -46,7 +55,7 @@ func TestRecorderRecordsEvents(t *testing.T) {
 
 	// Recorder records user IDs in user_periods, not in events.
 	rows, err := recorder.Pool.Query(t.Context(), `
-		SELECT event_id::text, visitor_id, name, params, url, occurred_at, received_at, '' AS user_id
+		SELECT event_id::text, visitor_id, name, params, url, screen_name, occurred_at, received_at, '' AS user_id
 		FROM events ORDER BY occurred_at`)
 	if err != nil {
 		t.Fatal(err)

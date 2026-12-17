@@ -1,4 +1,4 @@
-// Package collect receives the events that the website's SDK sends.
+// Package collect receives the events that the website's SDK and the app's SDK send.
 package collect
 
 import (
@@ -35,6 +35,7 @@ type Event struct {
 	// Each value of Params is a string, int64, float64 or bool.
 	Params     map[string]any
 	URL        string
+	ScreenName string
 	OccurredAt time.Time
 	ReceivedAt time.Time
 	// UserID is the user ID of the member who was logged in when the event occurred. It is empty if no one was logged in.
@@ -53,7 +54,7 @@ type Decider interface {
 	Decide(ctx context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error)
 }
 
-// Handler receives a CollectRequest that the SDK POSTs, passes it to the Recorder, and returns a CollectResponse.
+// Handler receives a CollectRequest that the website's SDK POSTs, passes it to the Recorder, and returns a CollectResponse.
 type Handler struct {
 	Recorder Recorder
 	Decider  Decider
@@ -69,23 +70,61 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the origin is not allowed", http.StatusForbidden)
 		return
 	}
+	req, ok := readRequest(w, r)
+	if !ok {
+		return
+	}
+	recordAndRespond(w, r, h.Recorder, h.Decider, req, setVisitorID(w, r), receivedAt)
+}
 
+// AppHandler receives a CollectRequest that the app's SDK POSTs with the visitor ID in the body, and returns a CollectResponse.
+// Apps send no Origin header and keep no cookies, and a page on another site cannot read other users' visitor IDs, so it checks neither.
+type AppHandler struct {
+	Recorder Recorder
+	Decider  Decider
+
+	limiter visitorLimiter
+}
+
+func (h *AppHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	receivedAt := time.Now()
+	req, ok := readRequest(w, r)
+	if !ok {
+		return
+	}
+	visitor := req.GetVisitorId()
+	if !validVisitorID(visitor) {
+		http.Error(w, "the visitor ID is not valid", http.StatusBadRequest)
+		return
+	}
+	if wait, ok := h.limiter.count(visitor); !ok {
+		tooManyRequests(w, wait)
+		return
+	}
+	recordAndRespond(w, r, h.Recorder, h.Decider, req, visitor, receivedAt)
+}
+
+// readRequest reads a CollectRequest from the body of r. If it cannot, it writes an error response and returns false.
+func readRequest(w http.ResponseWriter, r *http.Request) (*madeleinev1.CollectRequest, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodySize))
 	if errors.As(err, new(*http.MaxBytesError)) {
 		http.Error(w, "the request body is too large", http.StatusRequestEntityTooLarge)
-		return
+		return nil, false
 	}
 	if err != nil {
 		http.Error(w, "reading the request body failed", http.StatusBadRequest)
-		return
+		return nil, false
 	}
 	req := &madeleinev1.CollectRequest{}
 	if err := proto.Unmarshal(body, req); err != nil {
 		http.Error(w, "the request body is not a CollectRequest", http.StatusBadRequest)
-		return
+		return nil, false
 	}
-	visitor := setVisitorID(w, r)
+	return req, true
+}
 
+// recordAndRespond records the events of req as the events of the visitor visitor, and writes the popups to show as a CollectResponse.
+func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder, decider Decider, req *madeleinev1.CollectRequest, visitor string, receivedAt time.Time) {
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {
 		occurredAt := correct(e.GetOccurredAtMs(), req.GetSentAtMs(), receivedAt)
@@ -98,6 +137,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Name:       e.GetName(),
 			Params:     params(e.GetParams()),
 			URL:        e.GetUrl(),
+			ScreenName: e.GetScreenName(),
 			OccurredAt: occurredAt,
 			ReceivedAt: receivedAt,
 			UserID:     e.GetUserId(),
@@ -105,13 +145,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// If recording fails, return 503 so that the SDK retries.
-	if err := h.Recorder.Record(r.Context(), events); err != nil {
+	if err := recorder.Record(r.Context(), events); err != nil {
 		log.Printf("collect: recording %d events: %v", len(events), err)
 		http.Error(w, "recording the events failed", http.StatusServiceUnavailable)
 		return
 	}
 	// Decide after recording, so that a popup_impression in the same request counts as already shown.
-	decisions, names, err := h.Decider.Decide(r.Context(), visitor, events, receivedAt)
+	decisions, names, err := decider.Decide(r.Context(), visitor, events, receivedAt)
 	if err != nil {
 		log.Printf("collect: deciding popups: %v", err)
 		http.Error(w, "deciding popups failed", http.StatusServiceUnavailable)

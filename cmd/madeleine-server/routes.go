@@ -9,15 +9,17 @@ import (
 	"github.com/0muji4/madeleine/internal/reference"
 )
 
-// addRoutes registers on mux the paths of requests from the website and users' browsers.
+// addRoutes registers on mux the paths of requests from the website, users' browsers and apps.
 // The website's load balancer forwards requests under /madeleine/ on the website's origin to the delivery server.
 // The delivery server processes at most concurrency requests under /madeleine/ at the same time.
-func addRoutes(mux *http.ServeMux, concurrency int, events *collect.Handler, images *popup.ImageHandler) {
+func addRoutes(mux *http.ServeMux, concurrency int, events *collect.Handler, appEvents *collect.AppHandler, images *popup.ImageHandler) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	madeleine := http.NewServeMux()
 	madeleine.Handle("POST /madeleine/v1/events", collect.LimitPerVisitor(events))
+	// Apps send to a separate path, so that the delivery server decides from the path, before reading the body, whether to check the Origin header.
+	madeleine.Handle("POST /madeleine/app/v1/events", appEvents)
 	madeleine.Handle("GET /madeleine/images/{hash}", images)
 	mux.Handle("/madeleine/", collect.LimitConcurrency(concurrency, madeleine))
 }

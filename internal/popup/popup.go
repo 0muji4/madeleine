@@ -29,6 +29,8 @@ type Popup struct {
 	// BehaviorMatch is the combination of the behavior conditions: "all" (match all) or "any" (match any).
 	BehaviorMatch      string              `db:"behavior_match"`
 	BehaviorConditions []BehaviorCondition `db:"behavior_conditions"`
+	// HoldoutPercent is the percentage, from 0 to 50, of the users who match the delivery conditions that are assigned to the control group.
+	HoldoutPercent int `db:"holdout_percent"`
 }
 
 // BehaviorCondition is a condition on the number of events.
@@ -112,6 +114,10 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		if err := checkBehaviorCondition(c); err != nil {
 			return Popup{}, err
 		}
+	}
+	p.HoldoutPercent, err = strconv.Atoi(form.Get("holdout_percent"))
+	if err != nil || p.HoldoutPercent < 0 || p.HoldoutPercent > 50 {
+		return Popup{}, &formError{field: "holdout_percent", message: "Enter an integer from 0 to 50 as the control group percentage."}
 	}
 	return p, nil
 }

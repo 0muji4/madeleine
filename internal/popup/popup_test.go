@@ -30,6 +30,7 @@ func validForm() url.Values {
 		"condition_times":      {"", "", "", "", ""},
 		"condition_comparison": {"at_least", "at_least", "at_least", "at_least", "at_least"},
 		"condition_days":       {"", "", "", "", ""},
+		"holdout_percent":      {"0"},
 	}
 }
 
@@ -51,6 +52,7 @@ func TestParseForm(t *testing.T) {
 		"condition_times":      {"3", "", "1", "", ""},
 		"condition_comparison": {"at_least", "at_least", "less_than", "at_least", "at_least"},
 		"condition_days":       {"", "", " 1 ", "", ""},
+		"holdout_percent":      {"20"},
 	}
 	want := Popup{
 		Headline:      "Year-end sale now on",
@@ -66,6 +68,7 @@ func TestParseForm(t *testing.T) {
 			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
 			{EventName: "add_to_cart", Times: 1, Comparison: "less_than", Days: 1},
 		},
+		HoldoutPercent: 20,
 	}
 
 	got, err := parseForm(form, jst)
@@ -115,6 +118,11 @@ func TestParseFormChecksValues(t *testing.T) {
 		{field: "ends_at", value: "2026-12-20T00:00", wantErr: true},
 		{field: "behavior_match", value: "any", wantErr: false},
 		{field: "behavior_match", value: "", wantErr: true},
+		{field: "holdout_percent", value: "50", wantErr: false},
+		{field: "holdout_percent", value: "51", wantErr: true},
+		{field: "holdout_percent", value: "-1", wantErr: true},
+		{field: "holdout_percent", value: "12.5", wantErr: true},
+		{field: "holdout_percent", value: "", wantErr: true},
 	}
 	for _, tt := range tests {
 		form := validForm()

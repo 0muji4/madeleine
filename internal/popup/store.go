@@ -156,7 +156,7 @@ const userRanges = `
 		SELECT $1, '-infinity', NULL WHERE NOT EXISTS (SELECT FROM latest)
 	)`
 
-// popupsNotShown returns, newest first, the popups whose delivery period includes at and that are not yet shown to the user of the latest period of the visitor visitorID.
+// popupsNotShown returns, newest first, the popups whose delivery period includes at and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID.
 func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, error) {
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	// With LATERAL, PostgreSQL looks up, for each popup, only the partial indexes of the months since the start of its delivery period.
@@ -177,7 +177,7 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 			FROM ranges, LATERAL (
 				SELECT
 				FROM events
-				WHERE name = 'popup_impression' AND visitor_id = ranges.visitor_id
+				WHERE name IN ('popup_impression', 'popup_holdout') AND visitor_id = ranges.visitor_id
 					AND params ->> 'popup_id' = popups.popup_id::text
 					AND occurred_at >= greatest(popups.starts_at, ranges.started_at)
 					AND (ranges.ended_at IS NULL OR occurred_at < ranges.ended_at)
@@ -293,4 +293,28 @@ func getImage(ctx context.Context, pool *pgxpool.Pool, hash string) (storedImage
 		return storedImage{}, errNotFound
 	}
 	return img, err
+}
+
+// userKey is the key of the user of the latest period of the visitor $1: 'u:' and the user ID, or 'v:' and the visitor ID while the user is not logged in.
+const userKey = `coalesce(
+	(SELECT 'u:' || user_id FROM user_periods WHERE visitor_id = $1 ORDER BY started_at DESC LIMIT 1),
+	'v:' || $1
+)`
+
+// assignGroup stores holdout as the group of the user of the latest period of the visitor visitorID for the popup popupID, unless the user has one,
+// and returns the user's group. Concurrent calls for the same user return the group stored first.
+func assignGroup(ctx context.Context, pool *pgxpool.Pool, visitorID, popupID string, holdout bool) (bool, error) {
+	_, err := pool.Exec(ctx, `
+		INSERT INTO popup_assignments (popup_id, user_key, holdout, assigned_at)
+		VALUES ($2, `+userKey+`, $3, now())
+		ON CONFLICT DO NOTHING`, visitorID, popupID, holdout)
+	if err != nil {
+		return false, err
+	}
+	// A new statement sees the row of a concurrent call, which the insert waited for.
+	var stored bool
+	err = pool.QueryRow(ctx, `
+		SELECT holdout FROM popup_assignments WHERE popup_id = $2 AND user_key = `+userKey,
+		visitorID, popupID).Scan(&stored)
+	return stored, err
 }

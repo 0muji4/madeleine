@@ -881,6 +881,149 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 	}
 }
 
+func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	sale := registerPopup(t, pool, Popup{
+		Headline:       "Year-end sale now on",
+		ButtonLabel:    "Shop the sale",
+		ButtonURL:      "/sale",
+		Path:           "/items/",
+		PathMatch:      "prefix",
+		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:  "all",
+		HoldoutPercent: 20,
+	})
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name      string
+		visitorID string
+		draw      int
+		want      []*madeleinev1.PopupDecision
+	}{
+		{
+			name:      "draw_below_the_percentage",
+			visitorID: "QZ7LMB3XKD2W4PRTNVHYJ6CEFG",
+			draw:      19,
+			want:      []*madeleinev1.PopupDecision{{EventId: pageViewID, Popup: &madeleinev1.Popup{PopupId: sale}, DelayMs: 5000, Holdout: true}},
+		},
+		{
+			name:      "draw_at_the_percentage",
+			visitorID: "R4TKW2MXQZBN7DHJYC5LP3VEGA",
+			draw:      20,
+			want: []*madeleinev1.PopupDecision{{
+				EventId: pageViewID,
+				Popup:   &madeleinev1.Popup{PopupId: sale, Headline: "Year-end sale now on", ButtonLabel: "Shop the sale", ButtonUrl: "/sale"},
+				DelayMs: 5000,
+			}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			decider := &Decider{pool: pool, draw: func() int { return tt.draw }}
+			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
+
+			got, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, got, protocmp.Transform()); diff != "" {
+				t.Errorf("Decide(%q) decisions mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideKeepsTheGroupOfAUser(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	sale := Popup{
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+	}
+	sale.ID = registerPopup(t, pool, sale)
+	// The marketer raises the percentage from 20% to 50% on 12-22.
+	steps := []struct {
+		name           string
+		holdoutPercent int
+		visitorID      string
+		userID         string
+		at             time.Time
+		draw           int
+		wantHoldout    bool
+	}{
+		{name: "first_assigned_to_the_shown_group", holdoutPercent: 20, visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), draw: 30, wantHoldout: false},
+		{name: "first_assigned_to_the_control_group", holdoutPercent: 20, visitorID: "v-2c9d", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 1, 0, 0, jst), draw: 10, wantHoldout: true},
+		{name: "same_user_id_in_another_browser", holdoutPercent: 20, visitorID: "v-5e21", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 2, 0, 0, jst), draw: 90, wantHoldout: true},
+		{name: "assigned_before_the_percentage_was_raised", holdoutPercent: 50, visitorID: "v-7f3a", at: time.Date(2026, 12, 22, 10, 0, 0, 0, jst), draw: 30, wantHoldout: false},
+		{name: "assigned_after_the_percentage_was_raised", holdoutPercent: 50, visitorID: "v-9a1b", at: time.Date(2026, 12, 22, 10, 1, 0, 0, jst), draw: 30, wantHoldout: true},
+	}
+	for _, s := range steps {
+		sale.HoldoutPercent = s.holdoutPercent
+		if err := updatePopup(t.Context(), pool, sale, nil); err != nil {
+			t.Fatalf("%s: setting the control group percentage: %v", s.name, err)
+		}
+		events := []collect.Event{{VisitorID: s.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: s.at, ReceivedAt: s.at, UserID: s.userID}}
+		recordEvents(t, pool, events)
+		decider := &Decider{pool: pool, draw: func() int { return s.draw }}
+
+		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+
+		if err != nil {
+			t.Fatalf("%s: Decide(%q) failed: %v", s.name, s.visitorID, err)
+		}
+		if len(decisions) != 1 || decisions[0].GetHoldout() != s.wantHoldout {
+			t.Errorf("%s: Decide(%q) = %v, want one decision with holdout %v", s.name, s.visitorID, decisions, s.wantHoldout)
+		}
+	}
+}
+
+func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	sale := registerPopup(t, pool, Popup{
+		Headline:       "Year-end sale now on",
+		ButtonLabel:    "Shop the sale",
+		ButtonURL:      "/sale",
+		Path:           "/items/",
+		PathMatch:      "prefix",
+		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:  "all",
+		HoldoutPercent: 20,
+	})
+	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
+	heldOutAt := time.Date(2026, 12, 21, 10, 0, 5, 0, jst)
+	recordEvents(t, pool, []collect.Event{{
+		VisitorID:  visitorID,
+		Name:       "popup_holdout",
+		Params:     map[string]any{"popup_id": sale},
+		URL:        "/items/123",
+		OccurredAt: heldOutAt,
+		ReceivedAt: heldOutAt,
+	}})
+	at := time.Date(2026, 12, 22, 10, 0, 0, 0, jst)
+	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
+	decider := &Decider{pool: pool, draw: func() int { return 0 }}
+
+	decisions, _, err := decider.Decide(t.Context(), visitorID, events, at)
+
+	if err != nil {
+		t.Fatalf("Decide(%q) failed: %v", visitorID, err)
+	}
+	if len(decisions) != 0 {
+		t.Errorf("Decide(%q) after popup_holdout = %v, want no decisions", visitorID, decisions)
+	}
+}
+
 // pageViewID is the event ID of the page view passed to Decide.
 const pageViewID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
 

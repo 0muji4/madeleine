@@ -2,6 +2,7 @@ package popup
 
 import (
 	"context"
+	"math/rand/v2"
 	"net/url"
 	"slices"
 	"strings"
@@ -27,11 +28,13 @@ const pageViewReadLimit = 10000
 // Decider decides the popups to show a visitor, triggered by events.
 type Decider struct {
 	pool *pgxpool.Pool
+	// draw returns a random number from 0 up to 100, which puts a user in the control group when it is below the popup's percentage.
+	draw func() int
 }
 
 // NewDecider returns a Decider that uses the database of pool.
 func NewDecider(pool *pgxpool.Pool) *Decider {
-	return &Decider{pool: pool}
+	return &Decider{pool: pool, draw: func() int { return rand.IntN(100) }}
 }
 
 // Decide returns the popups to show the user of the visitor visitorID's latest period, each triggered by a page view or by an event whose name is used in a behavior condition among events,
@@ -77,7 +80,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 		// decide evaluates a popup without behavior conditions only by a page view of its page.
 		if len(p.BehaviorConditions) == 0 {
 			if trigger.Name == pageView {
-				return popupDecision(trigger, p, displayDelay), nil
+				return d.decision(ctx, visitorID, trigger, p, displayDelay)
 			}
 			continue
 		}
@@ -86,7 +89,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 			return nil, err
 		}
 		if ok {
-			return popupDecision(trigger, p, 0), nil
+			return d.decision(ctx, visitorID, trigger, p, 0)
 		}
 	}
 	return nil, nil
@@ -212,6 +215,25 @@ func (k *counter) readPageViews(ctx context.Context) error {
 	}
 	k.pageViews, k.pageViewsRead = views, true
 	return nil
+}
+
+// decision returns the decision for p triggered by trigger, with the delay delay.
+// If the user is in the control group of p, the decision holds p out.
+func (d *Decider) decision(ctx context.Context, visitorID string, trigger collect.Event, p Popup, delay time.Duration) (*madeleinev1.PopupDecision, error) {
+	decision := popupDecision(trigger, p, delay)
+	if p.HoldoutPercent == 0 {
+		return decision, nil
+	}
+	holdout, err := assignGroup(ctx, d.pool, visitorID, p.ID, d.draw() < p.HoldoutPercent)
+	if err != nil {
+		return nil, err
+	}
+	if holdout {
+		// The SDK draws nothing for a held-out popup, so it needs only the ID.
+		decision.Popup = &madeleinev1.Popup{PopupId: p.ID}
+		decision.Holdout = true
+	}
+	return decision, nil
 }
 
 // popupDecision returns the decision to show p triggered by trigger, with the delay delay.

@@ -125,6 +125,79 @@ func TestDecideMatchesPaths(t *testing.T) {
 	}
 }
 
+func TestDecideMatchesScreens(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	items := registerPopup(t, pool, Popup{
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		IOSScreen:     "ItemViewController",
+		AndroidScreen: "ItemActivity",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+	})
+	cart := registerPopup(t, pool, Popup{
+		Headline:      "Almost at free shipping",
+		ButtonLabel:   "Find items",
+		ButtonURL:     "/items/",
+		IOSScreen:     "CartViewController",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+	})
+	// The behavior condition makes add_to_cart a trigger, so that the iOS add_to_cart below reaches the decision of the cart popup.
+	registerPopup(t, pool, Popup{
+		Headline:           "Complete your order",
+		ButtonLabel:        "Go to checkout",
+		ButtonURL:          "/checkout",
+		AndroidScreen:      "CheckoutActivity",
+		StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:      "all",
+		BehaviorConditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "at_least"}},
+	})
+	decider := NewDecider(pool)
+	const visitor = "QH4X7KD2MZB6JW3RNT5YPVLC2E"
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+
+	tests := []struct {
+		name     string
+		platform madeleinev1.Platform
+		event    string
+		url      string
+		screen   string
+		want     []string
+	}{
+		{name: "website page", event: "page_view", url: "https://www.example.com/items/123", want: []string{items}},
+		{name: "website page of no popup", event: "page_view", url: "https://www.example.com/cart", want: nil},
+		{name: "iOS screen", platform: madeleinev1.Platform_PLATFORM_IOS, event: "screen_view", screen: "ItemViewController", want: []string{items}},
+		{name: "iOS screen of an app-only popup", platform: madeleinev1.Platform_PLATFORM_IOS, event: "screen_view", screen: "CartViewController", want: []string{cart}},
+		{name: "Android screen", platform: madeleinev1.Platform_PLATFORM_ANDROID, event: "screen_view", screen: "ItemActivity", want: []string{items}},
+		{name: "Android screen of an iOS-only popup", platform: madeleinev1.Platform_PLATFORM_ANDROID, event: "screen_view", screen: "CartViewController", want: nil},
+		{name: "iOS screen with the Android name", platform: madeleinev1.Platform_PLATFORM_IOS, event: "screen_view", screen: "ItemActivity", want: nil},
+		{name: "Android screen view without a screen name", platform: madeleinev1.Platform_PLATFORM_ANDROID, event: "screen_view", screen: "", want: nil},
+		{name: "iOS event other than a screen view", platform: madeleinev1.Platform_PLATFORM_IOS, event: "add_to_cart", screen: "CartViewController", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := []collect.Event{{ID: pageViewID, VisitorID: visitor, Name: tt.event, Params: map[string]any{}, URL: tt.url, ScreenName: tt.screen, Platform: tt.platform, OccurredAt: at, ReceivedAt: at}}
+
+			decisions, _, err := decider.Decide(t.Context(), visitor, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%s %s of %q%q) failed: %v", tt.platform, tt.event, tt.url, tt.screen, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%s %s of %q%q) popup IDs mismatch (-want +got):\n%s", tt.platform, tt.event, tt.url, tt.screen, diff)
+			}
+		})
+	}
+}
+
 func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)

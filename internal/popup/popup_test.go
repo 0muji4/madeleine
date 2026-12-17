@@ -19,8 +19,11 @@ func validForm() url.Values {
 		"image_url":            {""},
 		"button_label":         {"Shop the sale"},
 		"button_url":           {"/sale"},
+		"platform":             {"web"},
 		"path":                 {"/items/"},
 		"path_match":           {"prefix"},
+		"ios_screen":           {""},
+		"android_screen":       {""},
 		"starts_at":            {"2026-12-20T00:00"},
 		"ends_at":              {"2026-12-31T23:59"},
 		"behavior_match":       {"all"},
@@ -43,8 +46,11 @@ func TestParseForm(t *testing.T) {
 		"image_url":            {""},
 		"button_label":         {"Shop the sale"},
 		"button_url":           {"/sale"},
+		"platform":             {"web", "ios"},
 		"path":                 {"/items/"},
 		"path_match":           {"prefix"},
+		"ios_screen":           {" HomeViewController "},
+		"android_screen":       {""},
 		"starts_at":            {"2026-12-20T00:00"},
 		"ends_at":              {"2026-12-31T23:59"},
 		"behavior_match":       {"all"},
@@ -65,6 +71,7 @@ func TestParseForm(t *testing.T) {
 		ButtonURL:     "/sale",
 		Path:          "/items/",
 		PathMatch:     "prefix",
+		IOSScreen:     "HomeViewController",
 		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		BehaviorMatch: "all",
@@ -84,6 +91,75 @@ func TestParseForm(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("parseForm(%v) returned unexpected difference (-want +got):\n%s", form, diff)
+	}
+}
+
+func TestParseFormReadsThePlacesOfTheCheckedPlatforms(t *testing.T) {
+	type places struct{ path, pathMatch, iosScreen, androidScreen string }
+	tests := []struct {
+		name      string
+		platforms []string
+		want      places
+	}{
+		{name: "website", platforms: []string{"web"}, want: places{path: "/items/", pathMatch: "prefix"}},
+		{name: "iOS app", platforms: []string{"ios"}, want: places{iosScreen: "HomeViewController"}},
+		{name: "Android app", platforms: []string{"android"}, want: places{androidScreen: "HomeActivity"}},
+		{
+			name:      "all platforms",
+			platforms: []string{"web", "ios", "android"},
+			want:      places{path: "/items/", pathMatch: "prefix", iosScreen: "HomeViewController", androidScreen: "HomeActivity"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form["platform"] = tt.platforms
+			form.Set("ios_screen", "HomeViewController")
+			form.Set("android_screen", "HomeActivity")
+
+			p, err := parseForm(form, jst)
+
+			if err != nil {
+				t.Fatalf("parseForm(form with platforms %v) error = %v", tt.platforms, err)
+			}
+			if got := (places{p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen}); got != tt.want {
+				t.Errorf("parseForm(form with platforms %v) places = %+v, want %+v", tt.platforms, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseFormChecksPlaces(t *testing.T) {
+	tests := []struct {
+		name      string
+		platforms []string
+		field     string
+		value     string
+		wantErr   bool
+	}{
+		{name: "no platform", platforms: nil, wantErr: true},
+		{name: "empty iOS screen", platforms: []string{"web", "ios"}, field: "ios_screen", value: "", wantErr: true},
+		{name: "blank iOS screen", platforms: []string{"web", "ios"}, field: "ios_screen", value: "  ", wantErr: true},
+		{name: "empty Android screen", platforms: []string{"web", "android"}, field: "android_screen", value: "", wantErr: true},
+		{name: "relative path without the website", platforms: []string{"ios"}, field: "path", value: "items/", wantErr: false},
+		{name: "empty iOS screen without the iOS app", platforms: []string{"web", "android"}, field: "ios_screen", value: "", wantErr: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form["platform"] = tt.platforms
+			form.Set("ios_screen", "HomeViewController")
+			form.Set("android_screen", "HomeActivity")
+			if tt.field != "" {
+				form.Set(tt.field, tt.value)
+			}
+
+			_, err := parseForm(form, jst)
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("parseForm(form with platforms %v and %s=%q) error = %v, wantErr %v", tt.platforms, tt.field, tt.value, err, tt.wantErr)
+			}
+		})
 	}
 }
 

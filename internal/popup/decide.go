@@ -14,11 +14,14 @@ import (
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 )
 
-// pageView is the event name that the SDK gives to page views.
+// pageView is the event name that the website's SDK gives to page views.
 const pageView = "page_view"
 
-// displayDelay is the time from a page view to the display of a popup without behavior conditions.
-// If a popup covers a page right after it opens, the user cannot see at once the content they came for.
+// screenView is the event name that the app's SDK gives to screen views.
+const screenView = "screen_view"
+
+// displayDelay is the time from a page or screen view to the display of a popup without behavior conditions.
+// If a popup covers a page or screen right after it opens, the user cannot see at once the content they came for.
 const displayDelay = 5 * time.Second
 
 // pageViewReadLimit is the maximum number of page views read at a time to evaluate page view conditions.
@@ -37,7 +40,7 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 	return &Decider{pool: pool, draw: func() int { return rand.IntN(100) }}
 }
 
-// Decide returns the popups to show the user of the visitor visitorID's latest period, each triggered by a page view or by an event whose name is used in a behavior condition among events,
+// Decide returns the popups to show the user of the visitor visitorID's latest period, each triggered by a page or screen view or by an event whose name is used in a behavior condition among events,
 // and the event names of the conditions of the popups not yet shown to that user.
 func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
 	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
@@ -48,7 +51,7 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect
 	names := conditionEventNames(popups)
 	var decisions []*madeleinev1.PopupDecision
 	for _, e := range events {
-		if e.Name != pageView && !slices.Contains(names, e.Name) {
+		if e.Name != pageView && e.Name != screenView && !slices.Contains(names, e.Name) {
 			continue
 		}
 		decision, err := d.decide(ctx, visitorID, popups, e)
@@ -62,24 +65,38 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect
 	return decisions, names, nil
 }
 
-// decide returns the first popup in popups that is shown on the page of trigger and meets its delivery conditions at the time of trigger.
+// decide returns the first popup in popups that is shown on the page or screen of trigger and meets its delivery conditions at the time of trigger.
 // It returns nil if there is none.
 func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
 	u, err := url.Parse(trigger.URL)
 	if err != nil {
 		return nil, nil
 	}
+	// view is the event that opens a page on the website, or a screen in an app.
+	view := pageView
+	if trigger.Platform != madeleinev1.Platform_PLATFORM_UNSPECIFIED {
+		view = screenView
+	}
 	var candidates []Popup
 	for _, p := range popups {
-		if pathMatches(u.Path, p.Path, p.PathMatch) {
+		var shown bool
+		switch trigger.Platform {
+		case madeleinev1.Platform_PLATFORM_IOS:
+			shown = p.IOSScreen != "" && p.IOSScreen == trigger.ScreenName
+		case madeleinev1.Platform_PLATFORM_ANDROID:
+			shown = p.AndroidScreen != "" && p.AndroidScreen == trigger.ScreenName
+		default:
+			shown = p.Path != "" && pathMatches(u.Path, p.Path, p.PathMatch)
+		}
+		if shown {
 			candidates = append(candidates, p)
 		}
 	}
 	k := &counter{pool: d.pool, visitorID: visitorID, candidates: candidates, end: trigger.OccurredAt}
 	for _, p := range candidates {
-		// decide evaluates a popup without behavior conditions only by a page view of its page.
+		// decide evaluates a popup without behavior conditions only by a view of its page or screen.
 		if len(p.BehaviorConditions) == 0 {
-			if trigger.Name == pageView {
+			if trigger.Name == view {
 				return d.decision(ctx, visitorID, trigger, p, displayDelay)
 			}
 			continue

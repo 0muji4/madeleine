@@ -3,6 +3,7 @@ package popup
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,13 +20,16 @@ type Popup struct {
 	ImageURL    string `db:"image_url"`
 	ButtonLabel string `db:"button_label"`
 	ButtonURL   string `db:"button_url"`
-	// Path is the URL path of the page on which the popup is shown.
+	// Path is the URL path of the page on which the popup is shown on the website. It is empty if the popup is not shown on the website.
 	Path string `db:"path"`
 	// PathMatch is how to match Path: "exact" or "prefix".
-	PathMatch    string    `db:"path_match"`
-	StartsAt     time.Time `db:"starts_at"`
-	EndsAt       time.Time `db:"ends_at"`
-	RegisteredAt time.Time `db:"registered_at"`
+	PathMatch string `db:"path_match"`
+	// IOSScreen and AndroidScreen are the screen names on which the popup is shown in each app. They are empty if it is not shown in the app.
+	IOSScreen     string    `db:"ios_screen"`
+	AndroidScreen string    `db:"android_screen"`
+	StartsAt      time.Time `db:"starts_at"`
+	EndsAt        time.Time `db:"ends_at"`
+	RegisteredAt  time.Time `db:"registered_at"`
 	// BehaviorMatch is the combination of the behavior conditions: "all" (match all) or "any" (match any).
 	BehaviorMatch      string              `db:"behavior_match"`
 	BehaviorConditions []BehaviorCondition `db:"behavior_conditions"`
@@ -74,8 +78,6 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		ImageURL:    strings.TrimSpace(form.Get("image_url")),
 		ButtonLabel: strings.TrimSpace(form.Get("button_label")),
 		ButtonURL:   strings.TrimSpace(form.Get("button_url")),
-		Path:        strings.TrimSpace(form.Get("path")),
-		PathMatch:   form.Get("path_match"),
 	}
 	if p.Headline == "" {
 		return Popup{}, &formError{field: "headline", message: "Enter a headline."}
@@ -91,11 +93,30 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if !isPath(p.ButtonURL) && !isHTTPSURL(p.ButtonURL) {
 		return Popup{}, &formError{field: "button_url", message: "Enter a button URL: a path that starts with / or a URL that starts with https."}
 	}
-	if !isPath(p.Path) {
-		return Popup{}, &formError{field: "path", message: "Enter a target page path that starts with /."}
+	platforms := form["platform"]
+	if slices.Contains(platforms, "web") {
+		p.Path, p.PathMatch = strings.TrimSpace(form.Get("path")), form.Get("path_match")
+		if !isPath(p.Path) {
+			return Popup{}, &formError{field: "path", message: "Enter a target page path that starts with /."}
+		}
+		if p.PathMatch != "exact" && p.PathMatch != "prefix" {
+			return Popup{}, &formError{field: "path_match", message: "Choose how to match the path."}
+		}
 	}
-	if p.PathMatch != "exact" && p.PathMatch != "prefix" {
-		return Popup{}, &formError{field: "path_match", message: "Choose how to match the path."}
+	if slices.Contains(platforms, "ios") {
+		p.IOSScreen = strings.TrimSpace(form.Get("ios_screen"))
+		if p.IOSScreen == "" {
+			return Popup{}, &formError{field: "ios_screen", message: "Enter the screen name in the iOS app."}
+		}
+	}
+	if slices.Contains(platforms, "android") {
+		p.AndroidScreen = strings.TrimSpace(form.Get("android_screen"))
+		if p.AndroidScreen == "" {
+			return Popup{}, &formError{field: "android_screen", message: "Enter the screen name in the Android app."}
+		}
+	}
+	if p.Path == "" && p.IOSScreen == "" && p.AndroidScreen == "" {
+		return Popup{}, &formError{field: "platform", message: "Choose one or more platforms to show the popup on."}
 	}
 	startsAt, err := time.ParseInLocation(datetimeLayout, form.Get("starts_at"), location)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -47,10 +48,10 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <h1>Popups</h1>
 <p><a href="/popups/new">Register a popup</a></p>
 <table>
-<tr><th>Headline</th><th>Target page</th><th>Delivery period</th><th>Behavior conditions</th><th>Control group</th><th>Registered at</th><th>Results</th></tr>
+<tr><th>Headline</th><th>Where to show</th><th>Delivery period</th><th>Behavior conditions</th><th>Control group</th><th>Registered at</th><th>Results</th></tr>
 {{range .Popups}}<tr>
 <td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
-<td>{{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})</td>
+<td>{{if .Path}}Website: {{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})<br>{{end}}{{with .IOSScreen}}iOS app: {{.}}<br>{{end}}{{with .AndroidScreen}}Android app: {{.}}{{end}}</td>
 <td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}</td>
 <td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}Match all{{else}}Match any{{end}}
 <ul>
@@ -82,11 +83,19 @@ JPEG, PNG, WebP or GIF, up to 960 pixels wide and 200KB
 Choosing a new image replaces it. <label><input type="checkbox" name="remove_image"> Remove the image</label>
 {{end}}<p><label>Button label <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
 <p><label>Button URL <input name="button_url" value="{{.Popup.ButtonURL}}" placeholder="/sale" required></label>
-<p><label>Target page path <input name="path" value="{{.Popup.Path}}" placeholder="/items/" required></label>
+<fieldset>
+<legend>Where to show</legend>
+<p><label><input type="checkbox" name="platform" value="web"{{if .Checked "web"}} checked{{end}}> Website</label>
+<label>Target page path <input name="path" value="{{.Popup.Path}}" placeholder="/items/"></label>
 <label>Match <select name="path_match">
 <option value="exact"{{if eq .Popup.PathMatch "exact"}} selected{{end}}>Exact match</option>
 <option value="prefix"{{if eq .Popup.PathMatch "prefix"}} selected{{end}}>Prefix match</option>
 </select></label>
+<p><label><input type="checkbox" name="platform" value="ios"{{if .Checked "ios"}} checked{{end}}> iOS app</label>
+<label>iOS screen name <input name="ios_screen" value="{{.Popup.IOSScreen}}" placeholder="HomeViewController"></label>
+<p><label><input type="checkbox" name="platform" value="android"{{if .Checked "android"}} checked{{end}}> Android app</label>
+<label>Android screen name <input name="android_screen" value="{{.Popup.AndroidScreen}}" placeholder="HomeActivity"></label>
+</fieldset>
 <p><label>Delivery period start <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required></label>
 <p><label>Delivery period end <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
 <fieldset>
@@ -125,9 +134,16 @@ type listData struct {
 
 type formData struct {
 	Popup Popup
+	// Platforms are the checked platforms: "web", "ios" and "android".
+	Platforms []string
 	// Message is the reason why the values that the marketer entered were rejected.
 	Message  string
 	Location *time.Location
+}
+
+// Checked reports whether the checkbox of platform is checked.
+func (d formData) Checked(platform string) bool {
+	return slices.Contains(d.Platforms, platform)
 }
 
 // conditionRowCount is the number of behavior condition rows in the form.
@@ -153,7 +169,7 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 
 // NewForm shows the form for registering a popup.
 func (p *Pages) NewForm(w http.ResponseWriter, r *http.Request) {
-	render(w, http.StatusOK, formTemplate, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all"}, Location: p.location})
+	render(w, http.StatusOK, formTemplate, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all"}, Platforms: []string{"web"}, Location: p.location})
 }
 
 // Create registers the popup in the form and moves to the list.
@@ -177,7 +193,17 @@ func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	render(w, http.StatusOK, formTemplate, formData{Popup: popup, Location: p.location})
+	var platforms []string
+	if popup.Path != "" {
+		platforms = append(platforms, "web")
+	}
+	if popup.IOSScreen != "" {
+		platforms = append(platforms, "ios")
+	}
+	if popup.AndroidScreen != "" {
+		platforms = append(platforms, "android")
+	}
+	render(w, http.StatusOK, formTemplate, formData{Popup: popup, Platforms: platforms, Location: p.location})
 }
 
 // Update changes the popup whose ID is id in the path to the values in the form and moves to the list.
@@ -294,6 +320,8 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 		ButtonURL:          form.Get("button_url"),
 		Path:               form.Get("path"),
 		PathMatch:          form.Get("path_match"),
+		IOSScreen:          form.Get("ios_screen"),
+		AndroidScreen:      form.Get("android_screen"),
 		BehaviorMatch:      form.Get("behavior_match"),
 		BehaviorConditions: behaviorConditionsInForm(form),
 	}
@@ -303,7 +331,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
-	render(w, http.StatusBadRequest, formTemplate, formData{Popup: popup, Message: message, Location: p.location})
+	render(w, http.StatusBadRequest, formTemplate, formData{Popup: popup, Platforms: form["platform"], Message: message, Location: p.location})
 }
 
 func render(w http.ResponseWriter, status int, t *template.Template, data any) {

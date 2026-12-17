@@ -2,15 +2,15 @@
 // @generated from file madeleine/v1/collect.proto (package madeleine.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file madeleine/v1/collect.proto.
  */
 export const file_madeleine_v1_collect: GenFile = /*@__PURE__*/
-  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIl0KDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50EhIKCnZpc2l0b3JfaWQYAyABKAki5wEKBUV2ZW50EhAKCGV2ZW50X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSLwoGcGFyYW1zGAMgAygLMh8ubWFkZWxlaW5lLnYxLkV2ZW50LlBhcmFtc0VudHJ5EgsKA3VybBgEIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgFIAEoAxIPCgd1c2VyX2lkGAYgASgJEhMKC3NjcmVlbl9uYW1lGAcgASgJGkIKC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRIiCgV2YWx1ZRgCIAEoCzITLm1hZGVsZWluZS52MS5WYWx1ZToCOAEiagoFVmFsdWUSFgoMc3RyaW5nX3ZhbHVlGAEgASgJSAASEwoJaW50X3ZhbHVlGAIgASgDSAASFgoMZG91YmxlX3ZhbHVlGAMgASgBSAASFAoKYm9vbF92YWx1ZRgEIAEoCEgAQgYKBGtpbmQiYAoPQ29sbGVjdFJlc3BvbnNlEi4KCWRlY2lzaW9ucxgBIAMoCzIbLm1hZGVsZWluZS52MS5Qb3B1cERlY2lzaW9uEh0KFWNvbmRpdGlvbl9ldmVudF9uYW1lcxgCIAMoCSJoCg1Qb3B1cERlY2lzaW9uEhAKCGV2ZW50X2lkGAEgASgJEiIKBXBvcHVwGAIgASgLMhMubWFkZWxlaW5lLnYxLlBvcHVwEhAKCGRlbGF5X21zGAMgASgNEg8KB2hvbGRvdXQYBCABKAgidgoFUG9wdXASEAoIcG9wdXBfaWQYASABKAkSEAoIaGVhZGxpbmUYAiABKAkSDAoEYm9keRgDIAEoCRIRCglpbWFnZV91cmwYBCABKAkSFAoMYnV0dG9uX2xhYmVsGAUgASgJEhIKCmJ1dHRvbl91cmwYBiABKAlCQ1pBZ2l0aHViLmNvbS8wbXVqaTQvbWFkZWxlaW5lL2ludGVybmFsL2dlbi9tYWRlbGVpbmUvdjE7bWFkZWxlaW5ldjFiBnByb3RvMw");
+  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIocBCg5Db2xsZWN0UmVxdWVzdBISCgpzZW50X2F0X21zGAEgASgDEiMKBmV2ZW50cxgCIAMoCzITLm1hZGVsZWluZS52MS5FdmVudBISCgp2aXNpdG9yX2lkGAMgASgJEigKCHBsYXRmb3JtGAQgASgOMhYubWFkZWxlaW5lLnYxLlBsYXRmb3JtIucBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMSDwoHdXNlcl9pZBgGIAEoCRITCgtzY3JlZW5fbmFtZRgHIAEoCRpCCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSIgoFdmFsdWUYAiABKAsyEy5tYWRlbGVpbmUudjEuVmFsdWU6AjgBImoKBVZhbHVlEhYKDHN0cmluZ192YWx1ZRgBIAEoCUgAEhMKCWludF92YWx1ZRgCIAEoA0gAEhYKDGRvdWJsZV92YWx1ZRgDIAEoAUgAEhQKCmJvb2xfdmFsdWUYBCABKAhIAEIGCgRraW5kImAKD0NvbGxlY3RSZXNwb25zZRIuCglkZWNpc2lvbnMYASADKAsyGy5tYWRlbGVpbmUudjEuUG9wdXBEZWNpc2lvbhIdChVjb25kaXRpb25fZXZlbnRfbmFtZXMYAiADKAkiaAoNUG9wdXBEZWNpc2lvbhIQCghldmVudF9pZBgBIAEoCRIiCgVwb3B1cBgCIAEoCzITLm1hZGVsZWluZS52MS5Qb3B1cBIQCghkZWxheV9tcxgDIAEoDRIPCgdob2xkb3V0GAQgASgIInYKBVBvcHVwEhAKCHBvcHVwX2lkGAEgASgJEhAKCGhlYWRsaW5lGAIgASgJEgwKBGJvZHkYAyABKAkSEQoJaW1hZ2VfdXJsGAQgASgJEhQKDGJ1dHRvbl9sYWJlbBgFIAEoCRISCgpidXR0b25fdXJsGAYgASgJKkwKCFBsYXRmb3JtEhgKFFBMQVRGT1JNX1VOU1BFQ0lGSUVEEAASEAoMUExBVEZPUk1fSU9TEAESFAoQUExBVEZPUk1fQU5EUk9JRBACQkNaQWdpdGh1Yi5jb20vMG11amk0L21hZGVsZWluZS9pbnRlcm5hbC9nZW4vbWFkZWxlaW5lL3YxO21hZGVsZWluZXYxYgZwcm90bzM");
 
 /**
  * The batch of events that the SDK sends in one request.
@@ -36,6 +36,11 @@ export type CollectRequest = Message<"madeleine.v1.CollectRequest"> & {
    * @generated from field: string visitor_id = 3;
    */
   visitorId: string;
+
+  /**
+   * @generated from field: madeleine.v1.Platform platform = 4;
+   */
+  platform: Platform;
 };
 
 /**
@@ -264,4 +269,34 @@ export type Popup = Message<"madeleine.v1.Popup"> & {
  */
 export const PopupSchema: GenMessage<Popup> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 5);
+
+/**
+ * The platform of the SDK that sent a request.
+ *
+ * @generated from enum madeleine.v1.Platform
+ */
+export enum Platform {
+  /**
+   * The website's SDK does not send a platform.
+   *
+   * @generated from enum value: PLATFORM_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PLATFORM_IOS = 1;
+   */
+  IOS = 1,
+
+  /**
+   * @generated from enum value: PLATFORM_ANDROID = 2;
+   */
+  ANDROID = 2,
+}
+
+/**
+ * Describes the enum madeleine.v1.Platform.
+ */
+export const PlatformSchema: GenEnum<Platform> = /*@__PURE__*/
+  enumDesc(file_madeleine_v1_collect, 0);
 

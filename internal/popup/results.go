@@ -66,14 +66,14 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 func groupRow(group string, c groupCount) resultRow {
 	row := resultRow{Group: group, Users: c.users, Achieved: c.achieved, Rate: "–"}
 	if c.users > 0 {
-		row.Rate = fmt.Sprintf("%.1f%%", 100*float64(c.achieved)/float64(c.users))
+		row.Rate = fmt.Sprintf("%.1f%%", 100*c.rate())
 	}
 	return row
 }
 
 // compare returns the difference between the goal rates of shown and control, and the probability that its direction is right.
 func compare(shown, control groupCount) *comparison {
-	difference := 100 * (float64(shown.achieved)/float64(shown.users) - float64(control.achieved)/float64(control.users))
+	difference := 100 * (shown.rate() - control.rate())
 	confidence := probabilityShownIsHigher(shown, control)
 	if difference < 0 {
 		confidence = 1 - confidence

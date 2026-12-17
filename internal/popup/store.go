@@ -333,6 +333,11 @@ type groupCount struct {
 	achieved int
 }
 
+// rate returns the goal rate of a group with users.
+func (c groupCount) rate() float64 {
+	return float64(c.achieved) / float64(c.users)
+}
+
 // countGoals counts, for the shown group and the control group of p, the users who matched the delivery conditions and those who caused p's goal within p.GoalDays after.
 // A user is a user ID, or a visitor ID's period without a login, and counts from the user's earliest popup_impression or popup_holdout.
 func countGoals(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, control groupCount, err error) {

@@ -2,3 +2,6 @@
 node_modules/
 dist/
 bin/
+.build/
+.swiftpm/
+/Package.resolved

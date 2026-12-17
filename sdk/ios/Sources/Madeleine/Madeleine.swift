@@ -1,0 +1,163 @@
+import Foundation
+import Network
+
+#if canImport(UIKit)
+  import UIKit
+#endif
+
+/// The SDK that an iOS app embeds to send users' actions to the delivery server as events.
+public enum Madeleine {
+  /// The value of an event parameter.
+  public enum Value: Equatable, ExpressibleByStringLiteral, ExpressibleByIntegerLiteral,
+    ExpressibleByFloatLiteral, ExpressibleByBooleanLiteral
+  {
+    case string(String)
+    case int(Int64)
+    case double(Double)
+    case bool(Bool)
+
+    public init(stringLiteral value: String) { self = .string(value) }
+    public init(integerLiteral value: Int64) { self = .int(value) }
+    public init(floatLiteral value: Double) { self = .double(value) }
+    public init(booleanLiteral value: Bool) { self = .bool(value) }
+  }
+
+  private static var client: Client?
+  private static var pathMonitor: NWPathMonitor?
+
+  /// Prepares the SDK. Call it once on the main thread when the app launches, before its first screen appears.
+  ///
+  /// The SDK holds the events until the app calls `start(userID:)`.
+  ///
+  /// - Parameters:
+  ///   - serverURL: The origin under which the delivery server receives /madeleine/, such as https://www.example.com.
+  ///   - measuresScreenViews: Whether the SDK measures a screen view each time the UIViewController in front changes.
+  ///     Turn it off in SwiftUI apps, and in apps where another library also replaces viewDidAppear(_:),
+  ///     and call `trackScreenView(_:)` instead.
+  public static func configure(serverURL: URL, measuresScreenViews: Bool = true) {
+    guard client == nil else {
+      return
+    }
+    let directory = storageDirectory()
+    let queue = DispatchQueue(label: "madeleine")
+    let store = EventStore(file: directory.appendingPathComponent("events"))
+    let sender = Sender(
+      queue: queue,
+      store: store,
+      transport: URLSessionTransport(serverURL: serverURL),
+      visitorID: VisitorID.load(from: directory)
+    )
+    let client = Client(queue: queue, store: store, sender: sender, defaults: .standard)
+    self.client = client
+
+    // Send the events that remain from when the device was offline as soon as it connects.
+    let monitor = NWPathMonitor()
+    monitor.pathUpdateHandler = { path in
+      if path.status == .satisfied {
+        client.queue.async { client.send() }
+      }
+    }
+    monitor.start(queue: queue)
+    pathMonitor = monitor
+
+    #if canImport(UIKit)
+      NotificationCenter.default.addObserver(
+        forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+      ) { _ in
+        sendInBackground(client)
+      }
+      if measuresScreenViews {
+        ScreenTracker.install { screenName in
+          let now = Date()
+          client.queue.async { client.recordScreenView(screenName, at: now) }
+        }
+      }
+    #endif
+  }
+
+  /// Starts sending events. Call it at every launch, after the app knows whether a user is logged in.
+  ///
+  /// - Parameter userID: The user ID that the app assigned to the logged-in user, or nil if no one is logged in.
+  ///   The delivery server uses it without verifying it, so use an ID that is hard to guess.
+  public static func start(userID: String?) {
+    guard let client else {
+      return
+    }
+    client.queue.async { client.start(userID: userID ?? "") }
+  }
+
+  /// Changes the user ID attached to subsequent events. Call it when the user logs in, and with nil when the user logs out.
+  public static func setUserID(_ userID: String?) {
+    guard let client else {
+      return
+    }
+    client.queue.async { client.setUserID(userID ?? "") }
+  }
+
+  /// Measures a custom event. Names starting with popup_ are rejected, because the SDK uses them for popup interactions.
+  public static func track(_ name: String, params: [String: Value] = [:]) {
+    guard let client else {
+      return
+    }
+    guard !name.hasPrefix("popup_") else {
+      print("madeleine: the event name \(name) is reserved for popups")
+      return
+    }
+    let now = Date()
+    let converted = params.mapValues(\.message)
+    client.queue.async { client.record(name, params: converted, at: now) }
+  }
+
+  /// Measures a screen view of the screen named `screenName`. Call it when a screen appears if the SDK does not measure screen views.
+  public static func trackScreenView(_ screenName: String) {
+    guard let client else {
+      return
+    }
+    let now = Date()
+    client.queue.async { client.recordScreenView(screenName, at: now) }
+  }
+
+  /// Returns the directory where the SDK stores the visitor ID and the events, excluded from the device's backups.
+  private static func storageDirectory() -> URL {
+    var directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Madeleine", isDirectory: true)
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    // A visitor ID restored to a new device would be shared with the old device.
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? directory.setResourceValues(values)
+    return directory
+  }
+
+  #if canImport(UIKit)
+    /// Sends the stored events while iOS lets the app run in the background.
+    private static func sendInBackground(_ client: Client) {
+      var task = UIBackgroundTaskIdentifier.invalid
+      let end = {
+        guard task != .invalid else {
+          return
+        }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+      }
+      // The app is suspended about 5 seconds after it moves to the background, so ask for more time before sending.
+      task = UIApplication.shared.beginBackgroundTask(withName: "madeleine.send", expirationHandler: end)
+      client.queue.async {
+        client.sendAll { DispatchQueue.main.async(execute: end) }
+      }
+    }
+  #endif
+}
+
+extension Madeleine.Value {
+  var message: Madeleine_V1_Value {
+    var value = Madeleine_V1_Value()
+    switch self {
+    case .string(let string): value.stringValue = string
+    case .int(let int): value.intValue = int
+    case .double(let double): value.doubleValue = double
+    case .bool(let bool): value.boolValue = bool
+    }
+    return value
+  }
+}

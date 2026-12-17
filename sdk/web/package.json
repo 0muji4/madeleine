@@ -21,7 +21,7 @@
     "test": "vitest run",
     "lint": "gts lint",
     "fix": "gts fix",
-    "generate": "cd ../.. && buf lint && buf generate"
+    "generate": "cd ../.. && buf lint && buf generate && buf generate --template buf.gen.mobile.yaml"
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.76.0",

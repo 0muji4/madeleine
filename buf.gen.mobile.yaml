@@ -1,0 +1,10 @@
+# Running npm run generate in sdk/web also generates the Swift code of the iOS SDK from the definitions in proto/.
+# It uses the remote plugins on buf.build, so it needs access to buf.build.
+version: v2
+# The out directories are emptied before generation, so do not put hand-written files there.
+clean: true
+plugins:
+  # Package.swift requires swift-protobuf of this version or later.
+  - remote: buf.build/apple/swift:v1.43.0
+    out: sdk/ios/Sources/Madeleine/gen
+    opt: Visibility=Internal

@@ -5,7 +5,7 @@ import Network
   import UIKit
 #endif
 
-/// The SDK that an iOS app embeds to send users' actions to the delivery server as events.
+/// The SDK that an iOS app embeds to send users' actions to the delivery server as events, and to show the popups that the delivery server decides.
 public enum Madeleine {
   /// The value of an event parameter.
   public enum Value: Equatable, ExpressibleByStringLiteral, ExpressibleByIntegerLiteral,
@@ -47,7 +47,14 @@ public enum Madeleine {
       transport: URLSessionTransport(serverURL: serverURL),
       visitorID: VisitorID.load(from: directory)
     )
-    let client = Client(queue: queue, store: store, sender: sender, defaults: .standard)
+    let popups = PopupScheduler(queue: queue) { popup, track in
+      #if canImport(UIKit)
+        DispatchQueue.main.async {
+          PopupViewController.present(popup, serverURL: serverURL, track: track)
+        }
+      #endif
+    }
+    let client = Client(queue: queue, store: store, sender: sender, popups: popups, defaults: .standard)
     self.client = client
 
     // Send the events that remain from when the device was offline as soon as it connects.

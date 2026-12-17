@@ -1,6 +1,6 @@
 import Foundation
 
-/// Creates events, holds them until the app calls start, and passes them to a `Sender`.
+/// Creates events, holds them until the app calls start, and passes them to a `Sender` and a `PopupScheduler`.
 ///
 /// Call its methods only on `queue`.
 final class Client {
@@ -11,6 +11,7 @@ final class Client {
   let queue: DispatchQueue
   private let store: EventStore
   private let sender: Sender
+  private let popups: PopupScheduler
   private let defaults: UserDefaults
   // Until the app calls start, the SDK does not know whether a user is logged in, so it holds the events in memory.
   private var started = false
@@ -20,14 +21,18 @@ final class Client {
   private var screenName = ""
   private var conditionEventNames: Set<String>
 
-  init(queue: DispatchQueue, store: EventStore, sender: Sender, defaults: UserDefaults) {
+  init(queue: DispatchQueue, store: EventStore, sender: Sender, popups: PopupScheduler, defaults: UserDefaults) {
     self.queue = queue
     self.store = store
     self.sender = sender
+    self.popups = popups
     self.defaults = defaults
     conditionEventNames = Set(defaults.stringArray(forKey: Self.conditionEventNamesKey) ?? [])
     sender.onResponse = { [weak self] response in
       self?.received(response)
+    }
+    popups.track = { [weak self] name, popupID in
+      self?.record(name, params: ["popup_id": Madeleine_V1_Value.with { $0.stringValue = popupID }], at: Date())
     }
   }
 
@@ -39,6 +44,7 @@ final class Client {
     event.params = params
     event.occurredAtMs = occurredAt.milliseconds
     event.screenName = screenName
+    popups.eventOccurred(id: event.eventID, at: occurredAt)
     guard started else {
       held.append(event)
       return
@@ -55,6 +61,7 @@ final class Client {
 
   /// Measures a screen view, and attaches `name` to the events that occur until the next screen view.
   func recordScreenView(_ name: String, at occurredAt: Date) {
+    popups.screenChanged()
     screenName = name
     record(Self.screenView, params: [:], at: occurredAt)
   }
@@ -88,5 +95,6 @@ final class Client {
   private func received(_ response: Madeleine_V1_CollectResponse) {
     conditionEventNames = Set(response.conditionEventNames)
     defaults.set(response.conditionEventNames, forKey: Self.conditionEventNamesKey)
+    popups.receive(response)
   }
 }

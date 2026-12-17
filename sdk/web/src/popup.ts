@@ -76,7 +76,7 @@ export class PopupScheduler {
   private pageEvents = new Map<string, number>();
   private shownOnPage = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  // The same popup can arrive on the next page of the same tab before the delivery server records the popup_impression, so remember the shown IDs per tab.
+  // The same popup can arrive on the next page of the same tab before the delivery server records the popup_impression or popup_holdout, so remember the shown IDs per tab.
   private readonly shown = new Set(loadShownPopupIDs());
 
   /** track sends displaying, clicking and closing a popup as events. */
@@ -97,7 +97,7 @@ export class PopupScheduler {
    * If it arrives after that time, it shows the popup at once. If a popup is waiting to be shown, a later one replaces it.
    */
   receive(response: CollectResponse): void {
-    for (const {eventId, popup, delayMs} of response.decisions) {
+    for (const {eventId, popup, delayMs, holdout} of response.decisions) {
       const occurredAtMs = this.pageEvents.get(eventId);
       if (
         this.shownOnPage ||
@@ -109,17 +109,23 @@ export class PopupScheduler {
       }
       clearTimeout(this.timer);
       this.timer = setTimeout(
-        () => this.show(popup),
+        () => this.show(popup, holdout),
         occurredAtMs + delayMs - Date.now(),
       );
     }
   }
 
-  private show(popup: Popup): void {
+  private show(popup: Popup, holdout: boolean): void {
     this.shownOnPage = true;
     this.shown.add(popup.popupId);
     saveShownPopupIDs([...this.shown]);
-    showPopup(popup, name => this.track(name, {popup_id: popup.popupId}));
+    const track = (name: string) => this.track(name, {popup_id: popup.popupId});
+    // Treat a held-out popup like a shown one up to this point, so that the control group differs only in not seeing it.
+    if (holdout) {
+      track('popup_holdout');
+      return;
+    }
+    showPopup(popup, track);
   }
 }
 

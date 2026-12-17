@@ -51,6 +51,8 @@ message PopupDecision {
   Popup popup = 2;
   // The delay in milliseconds from the occurrence of the triggering event to the display.
   uint32 delay_ms = 3;
+  // The user is in the control group of the popup, so the SDK sends popup_holdout instead of drawing it.
+  bool holdout = 4;
 }
 
 // The values of the fields of the modal template of a popup that the SDK draws.

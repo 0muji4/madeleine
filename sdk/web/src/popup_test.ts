@@ -48,6 +48,20 @@ describe('PopupScheduler', () => {
     });
   }
 
+  /** Returns a response in which the delivery server decided the coupon popup for trigger and held it out for the user. */
+  function heldOutCouponFor(trigger: Event): CollectResponse {
+    return create(CollectResponseSchema, {
+      decisions: [
+        {
+          eventId: trigger.eventId,
+          delayMs: 0,
+          popup: {popupId: '0193b6e3-1c2d-4e5f-8a9b-0c1d2e3f4a5b'},
+          holdout: true,
+        },
+      ],
+    });
+  }
+
   /** Returns the Shadow DOM of the shown popups. */
   function shownPopups(): ShadowRoot[] {
     return [...document.querySelectorAll('madeleine-popup')].map(
@@ -318,6 +332,56 @@ describe('PopupScheduler', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(track.mock.calls).toEqual(want);
+  });
+
+  it('sends popup_holdout instead of drawing a held-out popup', async () => {
+    const track = vi.fn();
+    const scheduler = new PopupScheduler(track);
+    scheduler.eventOccurred(createEvent('page_view', {}, '/items/123'));
+    const addToCart = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(addToCart);
+    const want = [
+      ['popup_holdout', {popup_id: '0193b6e3-1c2d-4e5f-8a9b-0c1d2e3f4a5b'}],
+    ];
+
+    scheduler.receive(heldOutCouponFor(addToCart));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(track.mock.calls).toEqual(want);
+    expect(shownPopups()).toHaveLength(0);
+  });
+
+  it('drops a popup that arrives after a held-out popup on the page', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/items/123');
+    scheduler.eventOccurred(pageView);
+    const addToCart = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(addToCart);
+    scheduler.receive(heldOutCouponFor(addToCart));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(shownPopups()).toHaveLength(0);
+  });
+
+  it('does not send popup_holdout again on the next page of the same tab', async () => {
+    const track = vi.fn();
+    const scheduler = new PopupScheduler(track);
+    scheduler.eventOccurred(createEvent('page_view', {}, '/items/123'));
+    const first = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(first);
+    scheduler.receive(heldOutCouponFor(first));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    scheduler.eventOccurred(createEvent('page_view', {}, '/items/456'));
+    const second = createEvent('add_to_cart', {}, '/items/456');
+    scheduler.eventOccurred(second);
+    scheduler.receive(heldOutCouponFor(second));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(track).toHaveBeenCalledTimes(1);
   });
 
   it.each([

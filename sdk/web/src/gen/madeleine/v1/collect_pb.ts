@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file madeleine/v1/collect.proto.
  */
 export const file_madeleine_v1_collect: GenFile = /*@__PURE__*/
-  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIkkKDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50ItIBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMSDwoHdXNlcl9pZBgGIAEoCRpCCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSIgoFdmFsdWUYAiABKAsyEy5tYWRlbGVpbmUudjEuVmFsdWU6AjgBImoKBVZhbHVlEhYKDHN0cmluZ192YWx1ZRgBIAEoCUgAEhMKCWludF92YWx1ZRgCIAEoA0gAEhYKDGRvdWJsZV92YWx1ZRgDIAEoAUgAEhQKCmJvb2xfdmFsdWUYBCABKAhIAEIGCgRraW5kImAKD0NvbGxlY3RSZXNwb25zZRIuCglkZWNpc2lvbnMYASADKAsyGy5tYWRlbGVpbmUudjEuUG9wdXBEZWNpc2lvbhIdChVjb25kaXRpb25fZXZlbnRfbmFtZXMYAiADKAkiaAoNUG9wdXBEZWNpc2lvbhIQCghldmVudF9pZBgBIAEoCRIiCgVwb3B1cBgCIAEoCzITLm1hZGVsZWluZS52MS5Qb3B1cBIQCghkZWxheV9tcxgDIAEoDRIPCgdob2xkb3V0GAQgASgIInYKBVBvcHVwEhAKCHBvcHVwX2lkGAEgASgJEhAKCGhlYWRsaW5lGAIgASgJEgwKBGJvZHkYAyABKAkSEQoJaW1hZ2VfdXJsGAQgASgJEhQKDGJ1dHRvbl9sYWJlbBgFIAEoCRISCgpidXR0b25fdXJsGAYgASgJQkNaQWdpdGh1Yi5jb20vMG11amk0L21hZGVsZWluZS9pbnRlcm5hbC9nZW4vbWFkZWxlaW5lL3YxO21hZGVsZWluZXYxYgZwcm90bzM");
+  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIl0KDkNvbGxlY3RSZXF1ZXN0EhIKCnNlbnRfYXRfbXMYASABKAMSIwoGZXZlbnRzGAIgAygLMhMubWFkZWxlaW5lLnYxLkV2ZW50EhIKCnZpc2l0b3JfaWQYAyABKAki5wEKBUV2ZW50EhAKCGV2ZW50X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSLwoGcGFyYW1zGAMgAygLMh8ubWFkZWxlaW5lLnYxLkV2ZW50LlBhcmFtc0VudHJ5EgsKA3VybBgEIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgFIAEoAxIPCgd1c2VyX2lkGAYgASgJEhMKC3NjcmVlbl9uYW1lGAcgASgJGkIKC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRIiCgV2YWx1ZRgCIAEoCzITLm1hZGVsZWluZS52MS5WYWx1ZToCOAEiagoFVmFsdWUSFgoMc3RyaW5nX3ZhbHVlGAEgASgJSAASEwoJaW50X3ZhbHVlGAIgASgDSAASFgoMZG91YmxlX3ZhbHVlGAMgASgBSAASFAoKYm9vbF92YWx1ZRgEIAEoCEgAQgYKBGtpbmQiYAoPQ29sbGVjdFJlc3BvbnNlEi4KCWRlY2lzaW9ucxgBIAMoCzIbLm1hZGVsZWluZS52MS5Qb3B1cERlY2lzaW9uEh0KFWNvbmRpdGlvbl9ldmVudF9uYW1lcxgCIAMoCSJoCg1Qb3B1cERlY2lzaW9uEhAKCGV2ZW50X2lkGAEgASgJEiIKBXBvcHVwGAIgASgLMhMubWFkZWxlaW5lLnYxLlBvcHVwEhAKCGRlbGF5X21zGAMgASgNEg8KB2hvbGRvdXQYBCABKAgidgoFUG9wdXASEAoIcG9wdXBfaWQYASABKAkSEAoIaGVhZGxpbmUYAiABKAkSDAoEYm9keRgDIAEoCRIRCglpbWFnZV91cmwYBCABKAkSFAoMYnV0dG9uX2xhYmVsGAUgASgJEhIKCmJ1dHRvbl91cmwYBiABKAlCQ1pBZ2l0aHViLmNvbS8wbXVqaTQvbWFkZWxlaW5lL2ludGVybmFsL2dlbi9tYWRlbGVpbmUvdjE7bWFkZWxlaW5ldjFiBnByb3RvMw");
 
 /**
  * The batch of events that the SDK sends in one request.
@@ -29,6 +29,13 @@ export type CollectRequest = Message<"madeleine.v1.CollectRequest"> & {
    * @generated from field: repeated madeleine.v1.Event events = 2;
    */
   events: Event[];
+
+  /**
+   * The visitor ID that the app's SDK generated. The website's SDK leaves it empty, and the delivery server uses the visitor ID in the cookie.
+   *
+   * @generated from field: string visitor_id = 3;
+   */
+  visitorId: string;
 };
 
 /**
@@ -83,6 +90,13 @@ export type Event = Message<"madeleine.v1.Event"> & {
    * @generated from field: string user_id = 6;
    */
   userId: string;
+
+  /**
+   * The screen name of the app's screen in front when the event occurred. Empty for the website's events, which have a URL instead.
+   *
+   * @generated from field: string screen_name = 7;
+   */
+  screenName: string;
 };
 
 /**

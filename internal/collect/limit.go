@@ -33,29 +33,32 @@ const (
 
 // LimitPerVisitor counts requests per minute for each visitor ID in the cookie and returns 429 to requests over the limit.
 func LimitPerVisitor(next http.Handler) http.Handler {
-	return &visitorLimiter{next: next, counts: map[string]int{}}
+	l := &visitorLimiter{}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(visitorCookie)
+		if err != nil || !validVisitorID(c.Value) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if wait, ok := l.count(c.Value); !ok {
+			tooManyRequests(w, wait)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
-type visitorLimiter struct {
-	next http.Handler
+// tooManyRequests writes 429 with the time wait until the visitor can send again.
+func tooManyRequests(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+	http.Error(w, "too many requests for the visitor ID", http.StatusTooManyRequests)
+}
 
+// visitorLimiter counts requests per minute for each visitor ID. The zero value is ready to use.
+type visitorLimiter struct {
 	mu     sync.Mutex
 	minute time.Time
 	counts map[string]int
-}
-
-func (l *visitorLimiter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(visitorCookie)
-	if err != nil || !validVisitorID(c.Value) {
-		l.next.ServeHTTP(w, r)
-		return
-	}
-	if wait, ok := l.count(c.Value); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-		http.Error(w, "too many requests for the visitor ID", http.StatusTooManyRequests)
-		return
-	}
-	l.next.ServeHTTP(w, r)
 }
 
 // count counts a request of visitorID in the current minute. If it cannot count the request, it returns the time until the next minute and false.
@@ -65,7 +68,7 @@ func (l *visitorLimiter) count(visitorID string) (time.Duration, bool) {
 	now := time.Now()
 	if minute := now.Truncate(time.Minute); !minute.Equal(l.minute) {
 		l.minute = minute
-		clear(l.counts)
+		l.counts = map[string]int{}
 	}
 	n, counted := l.counts[visitorID]
 	if n >= requestsPerVisitorPerMinute || (!counted && len(l.counts) >= maxCountedVisitors) {

@@ -9,6 +9,8 @@ message CollectRequest {
   // Sent time (browser clock, Unix time in milliseconds).
   int64 sent_at_ms = 1;
   repeated Event events = 2;
+  // The visitor ID that the app's SDK generated. The website's SDK leaves it empty, and the delivery server uses the visitor ID in the cookie.
+  string visitor_id = 3;
 }
 
 // One event that the SDK measured.
@@ -24,6 +26,8 @@ message Event {
   int64 occurred_at_ms = 5;
   // The user ID that the website assigned to the member who was logged in when the event occurred. Empty if no one was logged in.
   string user_id = 6;
+  // The screen name of the app's screen in front when the event occurred. Empty for the website's events, which have a URL instead.
+  string screen_name = 7;
 }
 
 // The value of an event parameter. It holds one of a string, an integer, a float or a boolean.

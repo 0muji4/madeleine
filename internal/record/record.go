@@ -21,16 +21,16 @@ const eventIDRetention = 15 * time.Minute
 const recordSQL = `
 WITH input AS (
 	SELECT *
-	FROM unnest($1::uuid[], $2::text[], $3::text[], $4::jsonb[], $5::text[], $6::timestamptz[], $7::timestamptz[])
-		WITH ORDINALITY AS input (event_id, visitor_id, name, params, url, occurred_at, received_at, position)
+	FROM unnest($1::uuid[], $2::text[], $3::text[], $4::jsonb[], $5::text[], $6::text[], $7::timestamptz[], $8::timestamptz[])
+		WITH ORDINALITY AS input (event_id, visitor_id, name, params, url, screen_name, occurred_at, received_at, position)
 ), added AS (
 	INSERT INTO recent_event_ids (event_id, received_at)
 	SELECT event_id, received_at FROM input
 	ON CONFLICT DO NOTHING
 	RETURNING event_id
 ), recorded AS (
-	INSERT INTO events (event_id, visitor_id, name, params, url, occurred_at, received_at)
-	SELECT DISTINCT ON (event_id) event_id, visitor_id, name, params, url, occurred_at, received_at
+	INSERT INTO events (event_id, visitor_id, name, params, url, screen_name, occurred_at, received_at)
+	SELECT DISTINCT ON (event_id) event_id, visitor_id, name, params, url, screen_name, occurred_at, received_at
 	FROM input JOIN added USING (event_id)
 	ORDER BY event_id, position
 	RETURNING event_id
@@ -48,15 +48,15 @@ type Recorder struct {
 // If it cannot split them, it splits them by the events that the SDK sends again.
 func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	n := len(events)
-	ids, visitorIDs, names, urls := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	ids, visitorIDs, names, urls, screenNames := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 	params := make([]map[string]any, n)
 	occurredAts, receivedAts := make([]time.Time, n), make([]time.Time, n)
 	for i, e := range events {
-		ids[i], visitorIDs[i], names[i], urls[i] = e.ID, e.VisitorID, e.Name, e.URL
+		ids[i], visitorIDs[i], names[i], urls[i], screenNames[i] = e.ID, e.VisitorID, e.Name, e.URL, e.ScreenName
 		params[i] = e.Params
 		occurredAts[i], receivedAts[i] = e.OccurredAt, e.ReceivedAt
 	}
-	rows, err := r.Pool.Query(ctx, recordSQL, ids, visitorIDs, names, params, urls, occurredAts, receivedAts)
+	rows, err := r.Pool.Query(ctx, recordSQL, ids, visitorIDs, names, params, urls, screenNames, occurredAts, receivedAts)
 	if err != nil {
 		return err
 	}

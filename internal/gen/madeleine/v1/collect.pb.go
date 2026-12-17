@@ -25,8 +25,10 @@ const (
 type CollectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Sent time (browser clock, Unix time in milliseconds).
-	SentAtMs      int64    `protobuf:"varint,1,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`
-	Events        []*Event `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"`
+	SentAtMs int64    `protobuf:"varint,1,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`
+	Events   []*Event `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"`
+	// The visitor ID that the app's SDK generated. The website's SDK leaves it empty, and the delivery server uses the visitor ID in the cookie.
+	VisitorId     string `protobuf:"bytes,3,opt,name=visitor_id,json=visitorId,proto3" json:"visitor_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -75,6 +77,13 @@ func (x *CollectRequest) GetEvents() []*Event {
 	return nil
 }
 
+func (x *CollectRequest) GetVisitorId() string {
+	if x != nil {
+		return x.VisitorId
+	}
+	return ""
+}
+
 // One event that the SDK measured.
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -88,7 +97,9 @@ type Event struct {
 	// Occurrence time (browser clock, Unix time in milliseconds).
 	OccurredAtMs int64 `protobuf:"varint,5,opt,name=occurred_at_ms,json=occurredAtMs,proto3" json:"occurred_at_ms,omitempty"`
 	// The user ID that the website assigned to the member who was logged in when the event occurred. Empty if no one was logged in.
-	UserId        string `protobuf:"bytes,6,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId string `protobuf:"bytes,6,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// The screen name of the app's screen in front when the event occurred. Empty for the website's events, which have a URL instead.
+	ScreenName    string `protobuf:"bytes,7,opt,name=screen_name,json=screenName,proto3" json:"screen_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -161,6 +172,13 @@ func (x *Event) GetOccurredAtMs() int64 {
 func (x *Event) GetUserId() string {
 	if x != nil {
 		return x.UserId
+	}
+	return ""
+}
+
+func (x *Event) GetScreenName() string {
+	if x != nil {
+		return x.ScreenName
 	}
 	return ""
 }
@@ -498,18 +516,22 @@ var File_madeleine_v1_collect_proto protoreflect.FileDescriptor
 
 const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\n" +
-	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"[\n" +
+	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"z\n" +
 	"\x0eCollectRequest\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x01 \x01(\x03R\bsentAtMs\x12+\n" +
-	"\x06events\x18\x02 \x03(\v2\x13.madeleine.v1.EventR\x06events\"\x90\x02\n" +
+	"\x06events\x18\x02 \x03(\v2\x13.madeleine.v1.EventR\x06events\x12\x1d\n" +
+	"\n" +
+	"visitor_id\x18\x03 \x01(\tR\tvisitorId\"\xb1\x02\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x127\n" +
 	"\x06params\x18\x03 \x03(\v2\x1f.madeleine.v1.Event.ParamsEntryR\x06params\x12\x10\n" +
 	"\x03url\x18\x04 \x01(\tR\x03url\x12$\n" +
 	"\x0eoccurred_at_ms\x18\x05 \x01(\x03R\foccurredAtMs\x12\x17\n" +
-	"\auser_id\x18\x06 \x01(\tR\x06userId\x1aN\n" +
+	"\auser_id\x18\x06 \x01(\tR\x06userId\x12\x1f\n" +
+	"\vscreen_name\x18\a \x01(\tR\n" +
+	"screenName\x1aN\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12)\n" +
 	"\x05value\x18\x02 \x01(\v2\x13.madeleine.v1.ValueR\x05value:\x028\x01\"\x99\x01\n" +

@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
@@ -378,4 +379,116 @@ func TestHandlerDropsEventsOutsideTheAcceptedPeriod(t *testing.T) {
 	if want := []string{"oldest", "latest"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("recorded event IDs %v, want %v", got, want)
 	}
+}
+
+func TestAppHandler(t *testing.T) {
+	const visitor = "QH4X7KD2MZB6JW3RNT5YPVLC2E"
+	converted := []Event{{
+		ID:         "c3a9e1f7-5b2d-4e8a-a6f0-9d4b7c1e2a38",
+		VisitorID:  visitor,
+		Name:       "screen_view",
+		Params:     map[string]any{},
+		ScreenName: "HomeViewController",
+		UserID:     "u-1001",
+	}}
+
+	tests := []struct {
+		name       string
+		visitorID  string
+		cookie     []string
+		wantStatus int
+		wantEvents []Event
+	}{
+		{
+			name:       "visitor ID in the body",
+			visitorID:  visitor,
+			wantStatus: http.StatusOK,
+			wantEvents: converted,
+		},
+		{
+			name:       "cookie of another visitor",
+			visitorID:  visitor,
+			cookie:     []string{visitorCookie + "=N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"},
+			wantStatus: http.StatusOK,
+			wantEvents: converted,
+		},
+		{
+			name:       "visitor ID is missing",
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "visitor ID is lowercase",
+			visitorID:  "qh4x7kd2mzb6jw3rnt5ypvlc2e",
+			wantStatus: http.StatusBadRequest,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, err := proto.Marshal(&madeleinev1.CollectRequest{
+				SentAtMs:  1797160920000,
+				VisitorId: tt.visitorID,
+				Events: []*madeleinev1.Event{{
+					EventId:      "c3a9e1f7-5b2d-4e8a-a6f0-9d4b7c1e2a38",
+					Name:         "screen_view",
+					ScreenName:   "HomeViewController",
+					OccurredAtMs: 1797160919000,
+					UserId:       "u-1001",
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/madeleine/app/v1/events", bytes.NewReader(body))
+			req.Header["Cookie"] = tt.cookie
+			recorder := &fakeRecorder{}
+			rec := httptest.NewRecorder()
+
+			(&AppHandler{Recorder: recorder, Decider: &fakeDecider{}}).ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if got := rec.Header().Get("Set-Cookie"); got != "" {
+				t.Errorf("Set-Cookie = %q, want none", got)
+			}
+			// TestCorrect checks the time correction, so this test does not compare times.
+			for i := range recorder.events {
+				recorder.events[i].OccurredAt = time.Time{}
+				recorder.events[i].ReceivedAt = time.Time{}
+			}
+			if !reflect.DeepEqual(recorder.events, tt.wantEvents) {
+				t.Errorf("recorded %+v, want %+v", recorder.events, tt.wantEvents)
+			}
+		})
+	}
+}
+
+func TestAppHandlerRejectsRequestsOver300PerMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		body, err := proto.Marshal(&madeleinev1.CollectRequest{SentAtMs: 1797160920000, VisitorId: "QH4X7KD2MZB6JW3RNT5YPVLC2E"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler := &AppHandler{Recorder: &fakeRecorder{}, Decider: &fakeDecider{}}
+		serve := func() *httptest.ResponseRecorder {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/madeleine/app/v1/events", bytes.NewReader(body)))
+			return rec
+		}
+		// The clock in synctest.Test starts at 00:00:00 and advances with time.Sleep.
+		time.Sleep(30 * time.Second)
+		for i := range 300 {
+			if rec := serve(); rec.Code != http.StatusOK {
+				t.Fatalf("request %d: status = %d, want %d", i+1, rec.Code, http.StatusOK)
+			}
+		}
+
+		rec := serve()
+		if rec.Code != http.StatusTooManyRequests {
+			t.Errorf("request 301: status = %d, want %d", rec.Code, http.StatusTooManyRequests)
+		}
+		if got := rec.Header().Get("Retry-After"); got != "30" {
+			t.Errorf("request 301: Retry-After = %q, want %q", got, "30")
+		}
+	})
 }

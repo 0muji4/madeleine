@@ -87,7 +87,10 @@ func main() {
 	mux := http.NewServeMux()
 	// Allow up to 4 times the connection limit, so that at most 3 requests wait for each connection to PostgreSQL.
 	concurrency := 4 * int(pool.Config().MaxConns)
-	addRoutes(mux, concurrency, &collect.Handler{Recorder: recorder, Decider: popup.NewDecider(pool), Origin: origin}, images)
+	decider := popup.NewDecider(pool)
+	events := &collect.Handler{Recorder: recorder, Decider: decider, Origin: origin}
+	appEvents := &collect.AppHandler{Recorder: recorder, Decider: decider}
+	addRoutes(mux, concurrency, events, appEvents, images)
 	server, err := newServer(mux, os.Getenv)
 	if err != nil {
 		log.Fatal(err)

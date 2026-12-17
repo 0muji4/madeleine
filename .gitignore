@@ -5,3 +5,6 @@ bin/
 .build/
 .swiftpm/
 /Package.resolved
+.gradle/
+build/
+local.properties

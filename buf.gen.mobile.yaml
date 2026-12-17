@@ -1,4 +1,4 @@
-# Running npm run generate in sdk/web also generates the Swift code of the iOS SDK from the definitions in proto/.
+# Running npm run generate in sdk/web also generates the Swift code of the iOS SDK and the Java code of the Android SDK from the definitions in proto/.
 # It uses the remote plugins on buf.build, so it needs access to buf.build.
 version: v2
 # The out directories are emptied before generation, so do not put hand-written files there.
@@ -8,3 +8,7 @@ plugins:
   - remote: buf.build/apple/swift:v1.43.0
     out: sdk/ios/Sources/Madeleine/gen
     opt: Visibility=Internal
+  # sdk/android/madeleine/build.gradle.kts requires protobuf-javalite of this version or later.
+  - remote: buf.build/protocolbuffers/java:v36.2
+    out: sdk/android/madeleine/src/main/java
+    opt: lite

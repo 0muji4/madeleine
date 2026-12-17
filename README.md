@@ -4,6 +4,7 @@
 [![License](https://img.shields.io/github/license/0muji4/madeleine)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-Active-brightgreen)
 
 Madeleine is an open source web engagement tool. Its SDK records what users do on your website, and its delivery server, which you run yourself, shows popups to users based on that behavior.
@@ -77,6 +78,32 @@ setUserId();
 - The delivery server uses the user ID without verifying it. Use an ID that is hard to guess, not an email address or a sequential number.
 - A popup image can also be a URL starting with `https` on your media host. If your website restricts images with a Content Security Policy, add that host to `img-src`. Uploaded images come from the website's own origin, so `'self'` covers them.
 
+## Adding the SDK to your iOS app
+
+The iOS SDK is the Swift package `Madeleine` at the root of this repository, for iOS 15 or later. In Xcode, add the package by the URL of this repository.
+
+The SDK sends events to `/madeleine/app/v1/events` under the URL that you pass to `configure`. Use the same origin as the website, whose load balancer already forwards `/madeleine/` to the delivery server.
+
+```swift
+import Madeleine
+
+// In application(_:didFinishLaunchingWithOptions:), before the first screen appears.
+Madeleine.configure(serverURL: URL(string: "https://www.example.com")!)
+
+// At every launch, after the app knows whether a user is logged in. The SDK holds the events until then.
+Madeleine.start(userID: currentUser?.id)
+
+// Measure a custom event. The SDK attaches the name of the screen in front.
+Madeleine.track("add_to_cart", params: ["item_id": "A-1001", "price": 2980])
+
+// When the user logs in or out.
+Madeleine.setUserID(nil)
+```
+
+- The SDK measures a screen view each time the UIViewController in front changes, with its class name as the screen name. It does so by replacing `viewDidAppear(_:)` of UIViewController. In SwiftUI apps, or if another library also replaces that method, pass `measuresScreenViews: false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
+- The SDK generates a visitor ID at the first launch and stores it in Application Support, excluded from backups. Reinstalling the app gives it a new visitor ID.
+- The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to the network, when the app launches and when the app moves to the background.
+
 ## Configuration
 
 The delivery server reads its configuration from environment variables. It receives events on port 8080.
@@ -105,6 +132,8 @@ madeleine/
 ├── proto/                 The messages between the SDK and the delivery server (Protocol Buffers)
 ├── sdk/web/               The SDK for websites (TypeScript)
 │   └── demo/              A Vite demo site that runs the SDK against a local delivery server
+├── sdk/ios/               The SDK for iOS apps (Swift)
+├── Package.swift          The Swift package of the iOS SDK
 ├── docs/                  Design documents
 └── compose.yaml           PostgreSQL for development
 ```

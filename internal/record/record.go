@@ -12,11 +12,22 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 )
 
-// eventIDRetention is the 11 minutes within which the second copy of an event arrives, plus a margin.
-// collect drops events older than 11 minutes, so the second copy arrives within 11 minutes of the first.
+// lateAfter is the 10 minutes after which the website's SDK stops retrying, plus 1 minute for the clock correction.
+// The first copy of an event that arrives within lateAfter arrived within lateAfter too, so recent_event_ids detects it.
+const lateAfter = 11 * time.Minute
+
+// eventIDRetention is lateAfter plus a margin.
 const eventIDRetention = 15 * time.Minute
 
-// recordSQL records in events only the events whose IDs it could add to recent_event_ids, and returns the input positions of the recorded events.
+// A later event searches for its first copy among its visitor's events in the range that collect accepts,
+// plus 1 minute for the difference between the clock corrections of the two copies.
+const (
+	firstCopyBefore = collect.MaxAge + time.Minute
+	firstCopyAfter  = collect.MaxAhead + time.Minute
+)
+
+// recordSQL records the events whose IDs it could add to recent_event_ids and, if they arrived later than lateAfter, that their visitor has not recorded.
+// It returns the input positions of the recorded events.
 // When one request has two events with the same event ID, it records the first one, as it does when they arrive in separate requests.
 const recordSQL = `
 WITH input AS (
@@ -32,6 +43,11 @@ WITH input AS (
 	INSERT INTO events (event_id, visitor_id, name, params, url, screen_name, occurred_at, received_at)
 	SELECT DISTINCT ON (event_id) event_id, visitor_id, name, params, url, screen_name, occurred_at, received_at
 	FROM input JOIN added USING (event_id)
+	WHERE input.occurred_at >= input.received_at - $9::interval OR NOT EXISTS (
+		SELECT FROM events
+		WHERE events.visitor_id = input.visitor_id AND events.event_id = input.event_id
+			AND events.occurred_at BETWEEN input.received_at - $10::interval AND input.received_at + $11::interval
+	)
 	ORDER BY event_id, position
 	RETURNING event_id
 )
@@ -56,7 +72,7 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 		params[i] = e.Params
 		occurredAts[i], receivedAts[i] = e.OccurredAt, e.ReceivedAt
 	}
-	rows, err := r.Pool.Query(ctx, recordSQL, ids, visitorIDs, names, params, urls, screenNames, occurredAts, receivedAts)
+	rows, err := r.Pool.Query(ctx, recordSQL, ids, visitorIDs, names, params, urls, screenNames, occurredAts, receivedAts, lateAfter, firstCopyBefore, firstCopyAfter)
 	if err != nil {
 		return err
 	}

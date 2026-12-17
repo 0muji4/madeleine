@@ -333,3 +333,64 @@ func newRecorder(t *testing.T, now time.Time) *Recorder {
 	}
 	return recorder
 }
+
+func TestRecorderRecordsALateEventOnce(t *testing.T) {
+	// The app's SDK sent the event, but the response did not reach it, so it resends the event later.
+	occurredAt := time.Date(2026, 12, 13, 10, 1, 10, 0, time.UTC)
+	event := collect.Event{
+		ID:         "c3a9e1f7-5b2d-4e8a-a6f0-9d4b7c1e2a38",
+		VisitorID:  "QH4X7KD2MZB6JW3RNT5YPVLC2E",
+		Name:       "add_to_cart",
+		Params:     map[string]any{"item_id": "123"},
+		ScreenName: "ItemViewController",
+		OccurredAt: occurredAt,
+	}
+
+	tests := []struct {
+		name      string
+		arrivals  []time.Time
+		wantCount int
+	}{
+		{
+			name:      "first copy at once, second copy 3 hours later",
+			arrivals:  []time.Time{occurredAt.Add(time.Second), occurredAt.Add(3 * time.Hour)},
+			wantCount: 1,
+		},
+		{
+			name:      "first copy 2 hours later, second copy 72 hours later",
+			arrivals:  []time.Time{occurredAt.Add(2 * time.Hour), occurredAt.Add(72 * time.Hour)},
+			wantCount: 1,
+		},
+		{
+			name:      "only copy 72 hours later",
+			arrivals:  []time.Time{occurredAt.Add(72 * time.Hour)},
+			wantCount: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			recorder := newRecorder(t, occurredAt)
+
+			for _, receivedAt := range tt.arrivals {
+				// The delivery server deletes the expired event IDs every minute.
+				if err := recorder.DeleteExpiredEventIDs(t.Context(), receivedAt); err != nil {
+					t.Fatal(err)
+				}
+				arrived := event
+				arrived.ReceivedAt = receivedAt
+				if err := recorder.Record(t.Context(), []collect.Event{arrived}); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var count int
+			if err := recorder.Pool.QueryRow(t.Context(), "SELECT count(*) FROM events").Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			if count != tt.wantCount {
+				t.Errorf("recorded %d events, want %d", count, tt.wantCount)
+			}
+		})
+	}
+}

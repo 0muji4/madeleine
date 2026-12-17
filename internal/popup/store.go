@@ -23,15 +23,15 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		err := tx.QueryRow(ctx, `
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
-				path, path_match, starts_at, ends_at, registered_at, behavior_match
+				path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
-				$7, $8, $9, $10, now(), $11
+				$7, $8, $9, $10, now(), $11, $12
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
-			p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch).Scan(&id)
+			p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -51,10 +51,10 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			UPDATE popups
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
 				button_label = $6, button_url = $7, path = $8, path_match = $9, starts_at = $10, ends_at = $11,
-				behavior_match = $12
+				behavior_match = $12, holdout_percent = $13
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
-			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch)
+			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent)
 		if err != nil {
 			return err
 		}
@@ -101,7 +101,7 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match,
+			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
@@ -125,7 +125,7 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match,
+			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
@@ -165,7 +165,7 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 		SELECT
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match,
+			button_label, button_url, path, path_match, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c

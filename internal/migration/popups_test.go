@@ -42,6 +42,9 @@ func TestPopupConstraints(t *testing.T) {
 		{name: "empty_period", set: "ends_at = starts_at", wantErr: true},
 		{name: "any_behavior_match", set: "behavior_match = 'any'", wantErr: false},
 		{name: "unknown_behavior_match", set: "behavior_match = 'none'", wantErr: true},
+		{name: "half_held_out", set: "holdout_percent = 50", wantErr: false},
+		{name: "most_held_out", set: "holdout_percent = 51", wantErr: true},
+		{name: "negative_holdout", set: "holdout_percent = -1", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

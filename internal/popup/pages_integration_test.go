@@ -223,6 +223,66 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 	}
 }
 
+func TestPagesChangeTheControlGroupPercentage(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	popup, err := parseForm(validForm(), jst)
+	if err != nil {
+		t.Fatalf("parsing a valid form: %v", err)
+	}
+	id := registerPopup(t, pool, popup)
+	target := "/popups/" + id
+	want := validForm()
+	want.Set("holdout_percent", "20")
+	update := formRequest(target, want)
+	update.SetPathValue("id", id)
+	edit := httptest.NewRequest(http.MethodGet, target, nil)
+	edit.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+	list := httptest.NewRecorder()
+
+	pages.Update(httptest.NewRecorder(), update)
+	pages.Edit(rec, edit)
+	pages.List(list, httptest.NewRequest(http.MethodGet, "/popups", nil))
+
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
+	}
+	if !strings.Contains(list.Body.String(), "<td>20%</td>") {
+		t.Errorf("GET /popups: body does not contain the control group of 20%%:\n%s", list.Body)
+	}
+}
+
+func TestPagesRejectAControlGroupPercentageOver50(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	form := validForm()
+	form.Set("holdout_percent", "51")
+	const wantMessage = "Enter an integer from 0 to 50 as the control group percentage."
+	rec := httptest.NewRecorder()
+
+	pages.Create(rec, formRequest("/popups", form))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST /popups with 51%%: status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	if !strings.Contains(rec.Body.String(), wantMessage) {
+		t.Errorf("POST /popups with 51%%: body does not contain %q:\n%s", wantMessage, rec.Body)
+	}
+	if diff := cmp.Diff(form, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("POST /popups with 51%%: submitted form mismatch (-want +got):\n%s", diff)
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	if len(popups) != 0 {
+		t.Errorf("POST /popups with 51%% registered %d popups, want 0", len(popups))
+	}
+}
+
 func TestListPopupsPutsTheNewestFirst(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)

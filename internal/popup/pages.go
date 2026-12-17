@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -46,7 +47,7 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <h1>Popups</h1>
 <p><a href="/popups/new">Register a popup</a></p>
 <table>
-<tr><th>Headline</th><th>Target page</th><th>Delivery period</th><th>Behavior conditions</th><th>Registered at</th></tr>
+<tr><th>Headline</th><th>Target page</th><th>Delivery period</th><th>Behavior conditions</th><th>Control group</th><th>Registered at</th></tr>
 {{range .Popups}}<tr>
 <td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
 <td>{{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})</td>
@@ -55,9 +56,10 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <ul>
 {{range .BehaviorConditions}}<li>{{with .Days}}In the past {{.}} {{if eq . 1}}day{{else}}days{{end}}, {{end}}{{if .EventName}}{{.EventName}}{{else}}page views of {{if eq .PathMatch "exact"}}{{.Path}}{{else}}paths starting with {{.Path}}{{end}}{{end}} {{if eq .Comparison "at_least"}}at least{{else}}fewer than{{end}} {{.Times}} {{if eq .Times 1}}time{{else}}times{{end}}
 {{end}}</ul>{{else}}None{{end}}</td>
+<td>{{if .HoldoutPercent}}{{.HoldoutPercent}}%{{else}}None{{end}}</td>
 <td>{{datetime .RegisteredAt $.Location}}</td>
 </tr>
-{{else}}<tr><td colspan="5">No popups are registered.</td></tr>
+{{else}}<tr><td colspan="6">No popups are registered.</td></tr>
 {{end}}</table>
 `))
 
@@ -105,6 +107,8 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 </tr>
 {{end}}</table>
 </fieldset>
+<p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required> %</label>
+The percentage of the users who match the delivery conditions that are not shown the popup, to compare their behavior with the users who see it. 0 shows the popup to every user.
 <p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 </form>
 <p><a href="/popups">Back to the list</a></p>
@@ -289,6 +293,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 		BehaviorMatch:      form.Get("behavior_match"),
 		BehaviorConditions: behaviorConditionsInForm(form),
 	}
+	popup.HoldoutPercent, _ = strconv.Atoi(form.Get("holdout_percent"))
 	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)

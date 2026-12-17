@@ -74,7 +74,22 @@ jobs:
       - run: swift test
       - run: xcodebuild build -scheme Madeleine -destination 'generic/platform=iOS Simulator'
 
-  # Check that the generated Go, TypeScript and Swift code matches the definitions in proto/.
+  sdk-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
+      # build runs the unit tests and lint, and builds the library.
+      - run: ./gradlew build
+
+  # Check that the generated Go, TypeScript, Swift and Java code matches the definitions in proto/.
   generate:
     runs-on: ubuntu-latest
     steps:

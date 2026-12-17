@@ -5,6 +5,7 @@
 ![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-Active-brightgreen)
 
 Madeleine is an open source web engagement tool. Its SDK records what users do on your website, and its delivery server, which you run yourself, shows popups to users based on that behavior.
@@ -105,6 +106,32 @@ Madeleine.setUserID(nil)
 - The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to the network, when the app launches and when the app moves to the background.
 - On the operator pages, check "iOS app" and enter the screen name to show a popup in the app. The SDK draws it with UIKit over the screen where the triggering event occurred, if that screen is still in front. A button URL that is a path opens that page of the website, and a custom URL scheme opens a screen of the app.
 
+## Adding the SDK to your Android app
+
+The Android SDK is the library module `sdk/android/madeleine`, for Android 7.0 (API level 24) or later. It is not published to Maven Central yet. Include the module in your app's Gradle build.
+
+The SDK sends events to `/madeleine/app/v1/events` under the URL that you pass to `configure`. Use the same origin as the website, whose load balancer already forwards `/madeleine/` to the delivery server.
+
+```kotlin
+import madeleine.Madeleine
+
+// In Application.onCreate, before the first Activity appears.
+Madeleine.configure(this, "https://www.example.com")
+
+// At every launch, after the app knows whether a user is logged in. The SDK holds the events until then.
+Madeleine.start(currentUser?.id)
+
+// Measure a custom event. The SDK attaches the name of the screen in front.
+Madeleine.track("add_to_cart", mapOf("item_id" to "A-1001", "price" to 2980))
+
+// When the user logs in or out.
+Madeleine.setUserId(null)
+```
+
+- The SDK measures a screen view each time another Activity comes to the front, with its class name as the screen name. In apps that switch screens within one Activity, pass `measuresScreenViews = false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
+- The SDK generates a visitor ID at the first launch and stores it in the no-backup directory. Reinstalling the app gives it a new visitor ID.
+- The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to a network, when the app launches and when the app moves to the background.
+
 ## Configuration
 
 The delivery server reads its configuration from environment variables. It receives events on port 8080.
@@ -134,6 +161,7 @@ madeleine/
 ├── sdk/web/               The SDK for websites (TypeScript)
 │   └── demo/              A Vite demo site that runs the SDK against a local delivery server
 ├── sdk/ios/               The SDK for iOS apps (Swift)
+├── sdk/android/           The SDK for Android apps (Kotlin)
 ├── Package.swift          The Swift package of the iOS SDK
 ├── docs/                  Design documents
 └── compose.yaml           PostgreSQL for development

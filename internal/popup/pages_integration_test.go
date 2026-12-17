@@ -223,7 +223,7 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 	}
 }
 
-func TestPagesChangeTheControlGroupPercentage(t *testing.T) {
+func TestPagesChangeTheControlGroupAndTheGoal(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
@@ -235,6 +235,9 @@ func TestPagesChangeTheControlGroupPercentage(t *testing.T) {
 	target := "/popups/" + id
 	want := validForm()
 	want.Set("holdout_percent", "20")
+	want.Set("goal_event_name", "purchase")
+	want.Set("goal_days", "1")
+	wantListed := []string{"<td>20%</td>", `<a href="/popups/` + id + `/results">Results</a>`}
 	update := formRequest(target, want)
 	update.SetPathValue("id", id)
 	edit := httptest.NewRequest(http.MethodGet, target, nil)
@@ -249,8 +252,10 @@ func TestPagesChangeTheControlGroupPercentage(t *testing.T) {
 	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
 		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
 	}
-	if !strings.Contains(list.Body.String(), "<td>20%</td>") {
-		t.Errorf("GET /popups: body does not contain the control group of 20%%:\n%s", list.Body)
+	for _, w := range wantListed {
+		if !strings.Contains(list.Body.String(), w) {
+			t.Errorf("GET /popups: body does not contain %q:\n%s", w, list.Body)
+		}
 	}
 }
 

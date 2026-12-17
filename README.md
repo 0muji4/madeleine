@@ -19,6 +19,7 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 - **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days.
 - **Linking user IDs.** When the website passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers and devices.
 - **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
+- **Control groups and goal rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the goal rates of the two groups and shows how likely the difference is to be real.
 
 ## Quick start
 

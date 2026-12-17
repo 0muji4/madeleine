@@ -131,6 +131,9 @@ The design documents in `docs/` record the requirements and the design decisions
    - [PRD: Live view](docs/live-view/prd-live-view.md), [DD: Live view](docs/live-view/dd-live-view.md)
 8. Linking user IDs
    - [PRD: Linking user IDs](docs/user-id/prd-user-id.md), [DD: Linking user IDs](docs/user-id/dd-user-id.md)
+9. Measuring effectiveness
+   - [PRD: Control groups](docs/effect-measurement/prd-control-group.md), [DD: Control groups](docs/effect-measurement/dd-control-group.md)
+   - [PRD: Comparing effectiveness](docs/effect-measurement/prd-comparison.md), [DD: Comparing effectiveness](docs/effect-measurement/dd-comparison.md)
 
 ## Contributing
 

@@ -31,6 +31,8 @@ func validForm() url.Values {
 		"condition_comparison": {"at_least", "at_least", "at_least", "at_least", "at_least"},
 		"condition_days":       {"", "", "", "", ""},
 		"holdout_percent":      {"0"},
+		"goal_event_name":      {""},
+		"goal_days":            {""},
 	}
 }
 
@@ -53,6 +55,8 @@ func TestParseForm(t *testing.T) {
 		"condition_comparison": {"at_least", "at_least", "less_than", "at_least", "at_least"},
 		"condition_days":       {"", "", " 1 ", "", ""},
 		"holdout_percent":      {"20"},
+		"goal_event_name":      {" purchase "},
+		"goal_days":            {"1"},
 	}
 	want := Popup{
 		Headline:      "Year-end sale now on",
@@ -69,6 +73,8 @@ func TestParseForm(t *testing.T) {
 			{EventName: "add_to_cart", Times: 1, Comparison: "less_than", Days: 1},
 		},
 		HoldoutPercent: 20,
+		GoalEventName:  "purchase",
+		GoalDays:       1,
 	}
 
 	got, err := parseForm(form, jst)
@@ -172,5 +178,34 @@ func TestParseFormChecksBehaviorConditions(t *testing.T) {
 		if (err != nil) != tt.wantErr {
 			t.Errorf("parseForm(form with the %s condition) error = %v, wantErr %v", tt.name, err, tt.wantErr)
 		}
+	}
+}
+
+func TestParseFormChecksGoals(t *testing.T) {
+	tests := []struct {
+		name    string
+		event   string
+		days    string
+		wantErr bool
+	}{
+		{name: "no_goal", event: "", days: "", wantErr: false},
+		{name: "30_days", event: "purchase", days: "30", wantErr: false},
+		{name: "no_days", event: "purchase", days: "", wantErr: true},
+		{name: "0_days", event: "purchase", days: "0", wantErr: true},
+		{name: "31_days", event: "purchase", days: "31", wantErr: true},
+		{name: "days_without_an_event", event: "", days: "7", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form.Set("goal_event_name", tt.event)
+			form.Set("goal_days", tt.days)
+
+			_, err := parseForm(form, jst)
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("parseForm(form with goal %q within %q days) error = %v, wantErr %v", tt.event, tt.days, err, tt.wantErr)
+			}
+		})
 	}
 }

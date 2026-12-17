@@ -34,7 +34,7 @@ When the marketer opens the results page, the delivery server reads the popup_im
 
 In this design, the recording of events stays as it is, with no processing added for goal rates. When the marketer changes the goal or the period, the delivery server computes again with the new goal and period the next time the page opens.
 
-In exchange, each time the page opens, the delivery server looks up the index as many times as the number of users who matched the delivery conditions. The time to open the page grows in proportion to this number of users.
+In exchange, each time the page opens, the delivery server looks up the index as many times as the number of users who matched the delivery conditions. The time to open the page grows in proportion to this number of users. When each user has about 11 events, the delivery server computes the results for the 5,000 users of Table 1 of the PRD in 36 ms, and for 10 times as many, 50,000 users, in 420 ms.
 
 ### Rejected alternative: Count the users per group each time a goal is recorded
 

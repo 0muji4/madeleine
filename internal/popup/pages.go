@@ -118,12 +118,13 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 </tr>
 {{end}}</table>
 </fieldset>
-<p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required> %</label>
+<p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required{{if .HoldoutLocked}} readonly{{end}}> %</label>
 The percentage of the users who match the delivery conditions that are not shown the popup, to compare their behavior with the users who see it. 0 shows the popup to every user.
-<p><label>Conversion event <input name="conversion_event_name" value="{{.Popup.ConversionEventName}}" placeholder="purchase"{{if .Locked}} readonly{{end}}></label>
-<label>within <input type="number" name="conversion_window_days" value="{{with .Popup.ConversionWindowDays}}{{.}}{{end}}" min="1" max="30"{{if .Locked}} readonly{{end}}> days</label>
+{{if .HoldoutLocked}}It cannot change after the delivery starts, because the two groups would then contain users from different periods. To show the popup to every user, register a new popup without a control group.{{end}}
+<p><label>Conversion event <input name="conversion_event_name" value="{{.Popup.ConversionEventName}}" placeholder="purchase"{{if .ConversionLocked}} readonly{{end}}></label>
+<label>within <input type="number" name="conversion_window_days" value="{{with .Popup.ConversionWindowDays}}{{.}}{{end}}" min="1" max="30"{{if .ConversionLocked}} readonly{{end}}> days</label>
 The event that the popup encourages, and the conversion window. The results page shows the ratio of users who cause the event within the days after they match the delivery conditions.
-{{if .Locked}}They cannot change after the delivery of a popup with a control group starts, because choosing them after seeing the results makes the verdict wrong more often.{{end}}
+{{if .ConversionLocked}}They cannot change after the delivery of a popup with a control group starts, because choosing them after seeing the results makes the verdict wrong more often.{{end}}
 <p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 </form>
 <p><a href="/popups">Back to the list</a></p>
@@ -140,9 +141,11 @@ type formData struct {
 	Platforms []string
 	// Message is the reason why the values that the marketer entered were rejected.
 	Message string
-	// Locked is whether the conversion event and the conversion window can no longer change.
-	Locked   bool
-	Location *time.Location
+	// HoldoutLocked is whether the control group percentage can no longer change.
+	HoldoutLocked bool
+	// ConversionLocked is whether the conversion event and the conversion window can no longer change.
+	ConversionLocked bool
+	Location         *time.Location
 }
 
 // Checked reports whether the checkbox of platform is checked.
@@ -207,7 +210,9 @@ func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 	if popup.AndroidScreen != "" {
 		platforms = append(platforms, "android")
 	}
-	render(w, http.StatusOK, formTemplate, formData{Popup: popup, Platforms: platforms, Locked: p.conversionLocked(popup), Location: p.location})
+	render(w, http.StatusOK, formTemplate, formData{
+		Popup: popup, Platforms: platforms, HoldoutLocked: p.started(popup), ConversionLocked: p.conversionLocked(popup), Location: p.location,
+	})
 }
 
 // Update changes the popup whose ID is id in the path to the values in the form and moves to the list.
@@ -219,6 +224,13 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	popup, img, err := p.readForm(w, r)
 	if err != nil {
 		p.renderInvalid(w, r, current, err)
+		return
+	}
+	if p.started(current) && popup.HoldoutPercent != current.HoldoutPercent {
+		p.renderInvalid(w, r, current, &formError{
+			field:   "holdout_percent",
+			message: "The control group percentage cannot change after the delivery starts.",
+		})
 		return
 	}
 	if p.conversionLocked(current) &&
@@ -247,10 +259,16 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/popups", http.StatusSeeOther)
 }
 
+// started reports whether the delivery of the registered popup current has started.
+// From then on, the users of its groups are being compared, so its control group percentage can no longer change.
+func (p *Pages) started(current Popup) bool {
+	return current.ID != "" && !p.now().Before(current.StartsAt)
+}
+
 // conversionLocked reports whether the conversion event and the conversion window of current can no longer change.
 // After the delivery of a popup with a control group starts, a marketer who sees the results could choose them to find a difference.
 func (p *Pages) conversionLocked(current Popup) bool {
-	return current.HoldoutPercent > 0 && !p.now().Before(current.StartsAt)
+	return p.started(current) && current.HoldoutPercent > 0
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -346,16 +364,20 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.HoldoutPercent, _ = strconv.Atoi(form.Get("holdout_percent"))
 	popup.ConversionEventName = form.Get("conversion_event_name")
 	popup.ConversionWindowDays, _ = strconv.Atoi(form.Get("conversion_window_days"))
-	locked := p.conversionLocked(current)
 	// The read-only fields show the registered values, which the marketer cannot edit back.
-	if locked {
+	holdoutLocked, conversionLocked := p.started(current), p.conversionLocked(current)
+	if holdoutLocked {
+		popup.HoldoutPercent = current.HoldoutPercent
+	}
+	if conversionLocked {
 		popup.ConversionEventName, popup.ConversionWindowDays = current.ConversionEventName, current.ConversionWindowDays
 	}
 	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
 	render(w, http.StatusBadRequest, formTemplate, formData{
-		Popup: popup, Platforms: form["platform"], Message: message, Locked: locked, Location: p.location,
+		Popup: popup, Platforms: form["platform"], Message: message,
+		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, Location: p.location,
 	})
 }
 

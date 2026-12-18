@@ -308,32 +308,6 @@ func getImage(ctx context.Context, pool *pgxpool.Pool, hash string) (storedImage
 	return img, err
 }
 
-// assignGroup stores holdout as the group of the user of the latest period of the visitor visitorID for the popup popupID, unless the user has one,
-// and returns the user's group. Concurrent calls for the same user return the group stored first.
-func assignGroup(ctx context.Context, pool *pgxpool.Pool, visitorID, popupID string, holdout bool) (bool, error) {
-	// The key is 'u:' and the user ID, or 'v:' and the visitor ID while the user is not logged in.
-	var key string
-	err := pool.QueryRow(ctx, `
-		WITH user_key AS (
-			SELECT coalesce(
-				(SELECT 'u:' || user_id FROM user_periods WHERE visitor_id = $1 ORDER BY started_at DESC LIMIT 1),
-				'v:' || $1
-			) AS key
-		), inserted AS (
-			INSERT INTO popup_assignments (popup_id, user_key, holdout, assigned_at)
-			SELECT $2, key, $3, now() FROM user_key
-			ON CONFLICT DO NOTHING
-		)
-		SELECT key FROM user_key`, visitorID, popupID, holdout).Scan(&key)
-	if err != nil {
-		return false, err
-	}
-	// A new statement sees the row of a concurrent call, which the insert waited for.
-	var stored bool
-	err = pool.QueryRow(ctx, `SELECT holdout FROM popup_assignments WHERE popup_id = $1 AND user_key = $2`, popupID, key).Scan(&stored)
-	return stored, err
-}
-
 // groupCount is the number of users of a group who matched the delivery conditions and the number of them who converted.
 type groupCount struct {
 	users     int

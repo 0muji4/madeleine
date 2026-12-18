@@ -311,3 +311,23 @@ func TestParseFormChecksConversionEvents(t *testing.T) {
 		})
 	}
 }
+
+func TestHoldoutBucket(t *testing.T) {
+	// The buckets are the first 8 bytes of the SHA-256 of the popup ID and the user key modulo 100, computed separately.
+	tests := []struct {
+		popupID string
+		userKey string
+		want    int
+	}{
+		{popupID: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", userKey: "u:u-1001", want: 86},
+		{popupID: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", userKey: "v:QZ7LMB3XKD2W4PRTNVHYJ6CEFG", want: 34},
+		{popupID: "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", userKey: "u:u-1001", want: 75},
+	}
+	for _, tt := range tests {
+		got := holdoutBucket(tt.popupID, tt.userKey)
+
+		if got != tt.want {
+			t.Errorf("holdoutBucket(%q, %q) = %d, want %d", tt.popupID, tt.userKey, got, tt.want)
+		}
+	}
+}

@@ -972,19 +972,19 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	tests := []struct {
 		name      string
 		visitorID string
-		draw      int
+		bucket    int
 		want      []*madeleinev1.PopupDecision
 	}{
 		{
-			name:      "draw_below_the_percentage",
+			name:      "bucket_below_the_percentage",
 			visitorID: "QZ7LMB3XKD2W4PRTNVHYJ6CEFG",
-			draw:      19,
+			bucket:    19,
 			want:      []*madeleinev1.PopupDecision{{EventId: pageViewID, Popup: &madeleinev1.Popup{PopupId: sale}, DelayMs: 5000, Holdout: true}},
 		},
 		{
-			name:      "draw_at_the_percentage",
+			name:      "bucket_at_the_percentage",
 			visitorID: "R4TKW2MXQZBN7DHJYC5LP3VEGA",
-			draw:      20,
+			bucket:    20,
 			want: []*madeleinev1.PopupDecision{{
 				EventId: pageViewID,
 				Popup:   &madeleinev1.Popup{PopupId: sale, Headline: "Year-end sale now on", ButtonLabel: "Shop the sale", ButtonUrl: "/sale"},
@@ -994,7 +994,7 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			decider := &Decider{pool: pool, draw: func() int { return tt.draw }}
+			decider := &Decider{pool: pool, bucket: func(string, string) int { return tt.bucket }}
 			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
 			got, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
@@ -1009,53 +1009,54 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	}
 }
 
-func TestDecideKeepsTheGroupOfAUser(t *testing.T) {
+func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := Popup{
-		Headline:      "Year-end sale now on",
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:       "Year-end sale now on",
+		ButtonLabel:    "Shop the sale",
+		ButtonURL:      "/sale",
+		Path:           "/items/",
+		PathMatch:      "prefix",
+		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:  "all",
+		HoldoutPercent: 20,
 	}
 	sale.ID = registerPopup(t, pool, sale)
-	// The marketer raises the percentage from 20% to 50% on 12-22.
-	steps := []struct {
-		name           string
-		holdoutPercent int
-		visitorID      string
-		userID         string
-		at             time.Time
-		draw           int
-		wantHoldout    bool
+	// A user is u: and the user ID while logged in, and v: and the visitor ID otherwise.
+	buckets := map[string]int{"u:u-1001": 10, "v:v-7f3a": 30}
+	decider := &Decider{pool: pool, bucket: func(popupID, userKey string) int {
+		bucket, ok := buckets[userKey]
+		if popupID != sale.ID || !ok {
+			t.Errorf("bucket(%q, %q) is called, want the popup %q and a user in %v", popupID, userKey, sale.ID, buckets)
+		}
+		return bucket
+	}}
+	tests := []struct {
+		name        string
+		visitorID   string
+		userID      string
+		at          time.Time
+		wantHoldout bool
 	}{
-		{name: "first_assigned_to_the_shown_group", holdoutPercent: 20, visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), draw: 30, wantHoldout: false},
-		{name: "first_assigned_to_the_control_group", holdoutPercent: 20, visitorID: "v-2c9d", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 1, 0, 0, jst), draw: 10, wantHoldout: true},
-		{name: "same_user_id_in_another_browser", holdoutPercent: 20, visitorID: "v-5e21", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 2, 0, 0, jst), draw: 90, wantHoldout: true},
-		{name: "assigned_before_the_percentage_was_raised", holdoutPercent: 50, visitorID: "v-7f3a", at: time.Date(2026, 12, 22, 10, 0, 0, 0, jst), draw: 30, wantHoldout: false},
-		{name: "assigned_after_the_percentage_was_raised", holdoutPercent: 50, visitorID: "v-9a1b", at: time.Date(2026, 12, 22, 10, 1, 0, 0, jst), draw: 30, wantHoldout: true},
+		{name: "visitor_without_a_login", visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), wantHoldout: false},
+		{name: "user_id_in_a_browser", visitorID: "v-2c9d", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 1, 0, 0, jst), wantHoldout: true},
+		{name: "same_user_id_in_another_browser", visitorID: "v-5e21", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 2, 0, 0, jst), wantHoldout: true},
 	}
-	for _, s := range steps {
-		sale.HoldoutPercent = s.holdoutPercent
-		if err := updatePopup(t.Context(), pool, sale, nil); err != nil {
-			t.Fatalf("%s: setting the control group percentage: %v", s.name, err)
-		}
-		events := []collect.Event{{VisitorID: s.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: s.at, ReceivedAt: s.at, UserID: s.userID}}
-		recordEvents(t, pool, events)
-		decider := &Decider{pool: pool, draw: func() int { return s.draw }}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: tt.at, ReceivedAt: tt.at, UserID: tt.userID}}
 
-		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, tt.at)
 
-		if err != nil {
-			t.Fatalf("%s: Decide(%q) failed: %v", s.name, s.visitorID, err)
-		}
-		if len(decisions) != 1 || decisions[0].GetHoldout() != s.wantHoldout {
-			t.Errorf("%s: Decide(%q) = %v, want one decision with holdout %v", s.name, s.visitorID, decisions, s.wantHoldout)
-		}
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if len(decisions) != 1 || decisions[0].GetHoldout() != tt.wantHoldout {
+				t.Errorf("Decide(%q) = %v, want one decision with holdout %v", tt.visitorID, decisions, tt.wantHoldout)
+			}
+		})
 	}
 }
 
@@ -1085,7 +1086,7 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	}})
 	at := time.Date(2026, 12, 22, 10, 0, 0, 0, jst)
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
-	decider := &Decider{pool: pool, draw: func() int { return 0 }}
+	decider := &Decider{pool: pool, bucket: func(string, string) int { return 0 }}
 
 	decisions, _, err := decider.Decide(t.Context(), visitorID, events, at)
 

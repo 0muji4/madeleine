@@ -24,7 +24,7 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
 				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-				goal_event_name, goal_days
+				conversion_event_name, conversion_window_days
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
@@ -33,7 +33,7 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
 			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.GoalEventName, p.GoalDays).Scan(&id)
+			p.ConversionEventName, p.ConversionWindowDays).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -54,11 +54,11 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
 				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
-				behavior_match = $14, holdout_percent = $15, goal_event_name = nullif($16, ''), goal_days = nullif($17, 0)
+				behavior_match = $14, holdout_percent = $15, conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0)
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.GoalEventName, p.GoalDays)
+			p.ConversionEventName, p.ConversionWindowDays)
 		if err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
 			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-			coalesce(goal_event_name, '') AS goal_event_name, coalesce(goal_days, 0) AS goal_days,
+			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
@@ -135,7 +135,7 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
 			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-			coalesce(goal_event_name, '') AS goal_event_name, coalesce(goal_days, 0) AS goal_days,
+			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
@@ -178,7 +178,7 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
 			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-			coalesce(goal_event_name, '') AS goal_event_name, coalesce(goal_days, 0) AS goal_days,
+			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
@@ -334,20 +334,20 @@ func assignGroup(ctx context.Context, pool *pgxpool.Pool, visitorID, popupID str
 	return stored, err
 }
 
-// groupCount is the number of users of a group who matched the delivery conditions and the number of them who achieved the goal.
+// groupCount is the number of users of a group who matched the delivery conditions and the number of them who converted.
 type groupCount struct {
-	users    int
-	achieved int
+	users     int
+	converted int
 }
 
-// rate returns the goal rate of a group with users.
+// rate returns the conversion rate of a group with users.
 func (c groupCount) rate() float64 {
-	return float64(c.achieved) / float64(c.users)
+	return float64(c.converted) / float64(c.users)
 }
 
-// countGoals counts, for the shown group and the control group of p, the users who matched the delivery conditions and those who caused p's goal within p.GoalDays after.
+// countConversions counts, for the shown group and the control group of p, the users who matched the delivery conditions and those who caused p's conversion event within p.ConversionWindowDays after.
 // A user is a user ID, or a visitor ID's period without a login, and counts from the user's earliest popup_impression or popup_holdout.
-func countGoals(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, control groupCount, err error) {
+func countConversions(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, control groupCount, err error) {
 	rows, err := pool.Query(ctx, `
 		WITH exposures AS (
 			SELECT
@@ -374,7 +374,7 @@ func countGoals(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, contro
 			) AS keyed
 			ORDER BY user_id, anonymous_visitor_id, anonymous_started_at, occurred_at
 		)
-		SELECT holdout, count(*), count(*) FILTER (WHERE achieved)
+		SELECT holdout, count(*), count(*) FILTER (WHERE converted)
 		FROM users, LATERAL (
 			SELECT EXISTS (
 				SELECT
@@ -390,10 +390,10 @@ func countGoals(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, contro
 						AND occurred_at < users.occurred_at + $4 * interval '24 hours'
 						AND (ranges.ended_at IS NULL OR occurred_at < ranges.ended_at)
 					LIMIT 1
-				) AS goal
-			) AS achieved
+				) AS conversion
+			) AS converted
 		) AS result
-		GROUP BY holdout`, p.ID, p.StartsAt, p.GoalEventName, p.GoalDays)
+		GROUP BY holdout`, p.ID, p.StartsAt, p.ConversionEventName, p.ConversionWindowDays)
 	if err != nil {
 		return groupCount{}, groupCount{}, err
 	}
@@ -401,7 +401,7 @@ func countGoals(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, contro
 	for rows.Next() {
 		var holdout bool
 		var c groupCount
-		if err := rows.Scan(&holdout, &c.users, &c.achieved); err != nil {
+		if err := rows.Scan(&holdout, &c.users, &c.converted); err != nil {
 			return groupCount{}, groupCount{}, err
 		}
 		if holdout {

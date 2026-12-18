@@ -14,55 +14,55 @@ var jst = time.FixedZone("JST", 9*60*60)
 // The 5 behavior condition rows are empty, and each select sends the value of its first option.
 func validForm() url.Values {
 	return url.Values{
-		"headline":             {"Year-end sale now on"},
-		"body":                 {"10% off everything. Until December 31."},
-		"image_url":            {""},
-		"button_label":         {"Shop the sale"},
-		"button_url":           {"/sale"},
-		"platform":             {"web"},
-		"path":                 {"/items/"},
-		"path_match":           {"prefix"},
-		"ios_screen":           {""},
-		"android_screen":       {""},
-		"starts_at":            {"2026-12-20T00:00"},
-		"ends_at":              {"2026-12-31T23:59"},
-		"behavior_match":       {"all"},
-		"condition_event_name": {"", "", "", "", ""},
-		"condition_path":       {"", "", "", "", ""},
-		"condition_path_match": {"exact", "exact", "exact", "exact", "exact"},
-		"condition_times":      {"", "", "", "", ""},
-		"condition_comparison": {"at_least", "at_least", "at_least", "at_least", "at_least"},
-		"condition_days":       {"", "", "", "", ""},
-		"holdout_percent":      {"0"},
-		"goal_event_name":      {""},
-		"goal_days":            {""},
+		"headline":               {"Year-end sale now on"},
+		"body":                   {"10% off everything. Until December 31."},
+		"image_url":              {""},
+		"button_label":           {"Shop the sale"},
+		"button_url":             {"/sale"},
+		"platform":               {"web"},
+		"path":                   {"/items/"},
+		"path_match":             {"prefix"},
+		"ios_screen":             {""},
+		"android_screen":         {""},
+		"starts_at":              {"2026-12-20T00:00"},
+		"ends_at":                {"2026-12-31T23:59"},
+		"behavior_match":         {"all"},
+		"condition_event_name":   {"", "", "", "", ""},
+		"condition_path":         {"", "", "", "", ""},
+		"condition_path_match":   {"exact", "exact", "exact", "exact", "exact"},
+		"condition_times":        {"", "", "", "", ""},
+		"condition_comparison":   {"at_least", "at_least", "at_least", "at_least", "at_least"},
+		"condition_days":         {"", "", "", "", ""},
+		"holdout_percent":        {"0"},
+		"conversion_event_name":  {""},
+		"conversion_window_days": {""},
 	}
 }
 
 func TestParseForm(t *testing.T) {
 	form := url.Values{
-		"headline":             {"Year-end sale now on"},
-		"body":                 {"10% off everything. Until December 31."},
-		"image_url":            {""},
-		"button_label":         {"Shop the sale"},
-		"button_url":           {"/sale"},
-		"platform":             {"web", "ios"},
-		"path":                 {"/items/"},
-		"path_match":           {"prefix"},
-		"ios_screen":           {" HomeViewController "},
-		"android_screen":       {""},
-		"starts_at":            {"2026-12-20T00:00"},
-		"ends_at":              {"2026-12-31T23:59"},
-		"behavior_match":       {"all"},
-		"condition_event_name": {"", "", " add_to_cart ", "", ""},
-		"condition_path":       {" /items/ ", "", "", "", ""},
-		"condition_path_match": {"prefix", "exact", "exact", "exact", "exact"},
-		"condition_times":      {"3", "", "1", "", ""},
-		"condition_comparison": {"at_least", "at_least", "less_than", "at_least", "at_least"},
-		"condition_days":       {"", "", " 1 ", "", ""},
-		"holdout_percent":      {"20"},
-		"goal_event_name":      {" purchase "},
-		"goal_days":            {"1"},
+		"headline":               {"Year-end sale now on"},
+		"body":                   {"10% off everything. Until December 31."},
+		"image_url":              {""},
+		"button_label":           {"Shop the sale"},
+		"button_url":             {"/sale"},
+		"platform":               {"web", "ios"},
+		"path":                   {"/items/"},
+		"path_match":             {"prefix"},
+		"ios_screen":             {" HomeViewController "},
+		"android_screen":         {""},
+		"starts_at":              {"2026-12-20T00:00"},
+		"ends_at":                {"2026-12-31T23:59"},
+		"behavior_match":         {"all"},
+		"condition_event_name":   {"", "", " add_to_cart ", "", ""},
+		"condition_path":         {" /items/ ", "", "", "", ""},
+		"condition_path_match":   {"prefix", "exact", "exact", "exact", "exact"},
+		"condition_times":        {"3", "", "1", "", ""},
+		"condition_comparison":   {"at_least", "at_least", "less_than", "at_least", "at_least"},
+		"condition_days":         {"", "", " 1 ", "", ""},
+		"holdout_percent":        {"20"},
+		"conversion_event_name":  {" purchase "},
+		"conversion_window_days": {"1"},
 	}
 	want := Popup{
 		Headline:      "Year-end sale now on",
@@ -79,9 +79,9 @@ func TestParseForm(t *testing.T) {
 			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
 			{EventName: "add_to_cart", Times: 1, Comparison: "less_than", Days: 1},
 		},
-		HoldoutPercent: 20,
-		GoalEventName:  "purchase",
-		GoalDays:       1,
+		HoldoutPercent:       20,
+		ConversionEventName:  "purchase",
+		ConversionWindowDays: 1,
 	}
 
 	got, err := parseForm(form, jst)
@@ -257,14 +257,14 @@ func TestParseFormChecksBehaviorConditions(t *testing.T) {
 	}
 }
 
-func TestParseFormChecksGoals(t *testing.T) {
+func TestParseFormChecksConversionEvents(t *testing.T) {
 	tests := []struct {
 		name    string
 		event   string
 		days    string
 		wantErr bool
 	}{
-		{name: "no_goal", event: "", days: "", wantErr: false},
+		{name: "no_conversion_event", event: "", days: "", wantErr: false},
 		{name: "30_days", event: "purchase", days: "30", wantErr: false},
 		{name: "no_days", event: "purchase", days: "", wantErr: true},
 		{name: "0_days", event: "purchase", days: "0", wantErr: true},
@@ -274,13 +274,13 @@ func TestParseFormChecksGoals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			form := validForm()
-			form.Set("goal_event_name", tt.event)
-			form.Set("goal_days", tt.days)
+			form.Set("conversion_event_name", tt.event)
+			form.Set("conversion_window_days", tt.days)
 
 			_, err := parseForm(form, jst)
 
 			if (err != nil) != tt.wantErr {
-				t.Errorf("parseForm(form with goal %q within %q days) error = %v, wantErr %v", tt.event, tt.days, err, tt.wantErr)
+				t.Errorf("parseForm(form with the conversion event %q within %q days) error = %v, wantErr %v", tt.event, tt.days, err, tt.wantErr)
 			}
 		})
 	}

@@ -2,7 +2,10 @@ package madeleine
 
 import java.io.File
 import java.util.concurrent.Executors
+import madeleine.v1.Collect.CollectResponse
 import madeleine.v1.Collect.Event
+import madeleine.v1.Collect.Popup
+import madeleine.v1.Collect.PopupDecision
 import madeleine.v1.Collect.Value
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -21,7 +24,8 @@ class ClientTest {
         val store = EventStore(File(directory, "events"))
         // Give the clock of the launch, so that the sender does not drop the events as older than 72 hours.
         val sender = Sender(executor, store, FakeTransport(), "QH4X7KD2MZB6JW3RNT5YPVLC2E") { launchedAt }
-        val client = Client(store, sender, File(directory, "condition_event_names"))
+        val popups = PopupScheduler(executor) { _, _ -> }
+        val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         val want = listOf(listOf("screen_view", "u-1001"), listOf("add_to_cart", "u-1001"))
 
         var storedBeforeStart = listOf<Event>()
@@ -44,7 +48,8 @@ class ClientTest {
         val directory = folder.newFolder()
         val store = EventStore(File(directory, "events"))
         val sender = Sender(executor, store, FakeTransport(), "QH4X7KD2MZB6JW3RNT5YPVLC2E") { launchedAt }
-        val client = Client(store, sender, File(directory, "condition_event_names"))
+        val popups = PopupScheduler(executor) { _, _ -> }
+        val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         val want = listOf(
             listOf("screen_view", "HomeActivity"),
             listOf("screen_view", "ItemActivity"),
@@ -61,6 +66,45 @@ class ClientTest {
         ).get()
 
         assertEquals(want, store.events.map { listOf(it.name, it.screenName) })
+    }
+
+    @Test
+    fun recordsPopupInteractionsAsEvents() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val directory = folder.newFolder()
+        val store = EventStore(File(directory, "events"))
+        val transport = FakeTransport()
+        val sender = Sender(executor, store, transport, "QH4X7KD2MZB6JW3RNT5YPVLC2E") { launchedAt }
+        var trackShown: ((String) -> Unit)? = null
+        val popups = PopupScheduler(executor, { launchedAt }) { _, track -> trackShown = track }
+        val client = Client(store, sender, popups, File(directory, "condition_event_names"))
+        val want = listOf(listOf("popup_impression", "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"))
+
+        executor.submit(
+            Runnable {
+                client.start("")
+                client.recordScreenView("ItemActivity", launchedAt)
+            },
+        ).get()
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder()
+                    .setEventId(transport.requests[0].getEvents(0).eventId)
+                    .setPopup(
+                        Popup.newBuilder()
+                            .setPopupId("0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21")
+                            .setHeadline("Year-end sale now on")
+                            .setButtonLabel("Shop the sale")
+                            .setButtonUrl("/sale"),
+                    ),
+            )
+            .build()
+        transport.respond(HttpResponse(200, 0, response.toByteArray()))
+        executor.submit(Runnable {}).get()
+        trackShown?.invoke("popup_impression")
+        executor.submit(Runnable {}).get()
+
+        assertEquals(want, store.events.map { listOf(it.name, it.paramsMap["popup_id"]?.stringValue.orEmpty()) })
     }
 
     @Test

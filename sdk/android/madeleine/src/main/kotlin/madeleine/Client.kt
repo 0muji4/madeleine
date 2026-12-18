@@ -8,13 +8,14 @@ import madeleine.v1.Collect.Event
 import madeleine.v1.Collect.Value
 
 /**
- * Creates events, holds them until the app calls start, and passes them to a [Sender].
+ * Creates events, holds them until the app calls start, and passes them to a [Sender] and a [PopupScheduler].
  *
  * Call its methods only on the thread of the executor of the [Sender].
  */
 internal class Client(
     private val store: EventStore,
     private val sender: Sender,
+    private val popups: PopupScheduler,
     /** The file that keeps the event names used in behavior conditions between launches. */
     private val conditionEventNamesFile: File,
 ) {
@@ -30,6 +31,10 @@ internal class Client(
 
     init {
         sender.onResponse = ::received
+        popups.track = { name, popupId ->
+            val id = Value.newBuilder().setStringValue(popupId).build()
+            record(name, mapOf("popup_id" to id), System.currentTimeMillis())
+        }
     }
 
     /** Measures an event that occurred at [occurredAtMs] on the screen in front. */
@@ -40,6 +45,7 @@ internal class Client(
             .putAllParams(params)
             .setOccurredAtMs(occurredAtMs)
             .setScreenName(screenName)
+        popups.eventOccurred(event.eventId, occurredAtMs)
         if (!started) {
             held.add(event.build())
             return
@@ -55,6 +61,7 @@ internal class Client(
 
     /** Measures a screen view, and attaches [name] to the events that occur until the next screen view. */
     fun recordScreenView(name: String, occurredAtMs: Long) {
+        popups.screenChanged()
         screenName = name
         record(SCREEN_VIEW, emptyMap(), occurredAtMs)
     }
@@ -84,6 +91,7 @@ internal class Client(
         } catch (e: IOException) {
             // When the storage is full, the names are kept only in memory until the next launch.
         }
+        popups.receive(response)
     }
 
     companion object {

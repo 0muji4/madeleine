@@ -21,7 +21,7 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 - **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days.
 - **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
 - **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
-- **Control groups and conversion rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the conversion rates of the two groups and shows how likely the difference is to be real.
+- **Control groups and conversion rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the conversion rates of the two groups and, after the delivery period and the conversion window have passed, shows whether the popup raised or lowered the conversion rate. It also tells when the ratio of the two groups drifts from the registered percentage.
 
 ## Quick start
 
@@ -208,6 +208,7 @@ The design documents in `docs/` record the requirements and the design decisions
 9. Measuring effectiveness
    - [PRD: Control groups](docs/effect-measurement/prd-control-group.md), [DD: Control groups](docs/effect-measurement/dd-control-group.md)
    - [PRD: Comparing effectiveness](docs/effect-measurement/prd-comparison.md), [DD: Comparing effectiveness](docs/effect-measurement/dd-comparison.md)
+   - [PRD: Judging effectiveness](docs/effect-measurement/prd-judgment.md), [DD: Judging effectiveness](docs/effect-measurement/dd-judgment.md)
 10. Mobile SDK
     - [PRD: Measuring app events](docs/mobile-sdk/prd-app-events.md), [DD: Measuring app events](docs/mobile-sdk/dd-app-events.md)
     - [PRD: Showing popups in apps](docs/mobile-sdk/prd-app-popups.md), [DD: Showing popups in apps](docs/mobile-sdk/dd-app-popups.md)

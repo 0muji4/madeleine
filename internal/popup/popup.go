@@ -35,10 +35,10 @@ type Popup struct {
 	BehaviorConditions []BehaviorCondition `db:"behavior_conditions"`
 	// HoldoutPercent is the percentage, from 0 to 50, of the users who match the delivery conditions that are assigned to the control group.
 	HoldoutPercent int `db:"holdout_percent"`
-	// GoalEventName is the event that the popup encourages. It is empty if the popup has no goal.
-	GoalEventName string `db:"goal_event_name"`
-	// GoalDays is the number of days after matching the delivery conditions in which a goal counts.
-	GoalDays int `db:"goal_days"`
+	// ConversionEventName is the event that the popup encourages. It is empty if the popup has no conversion event.
+	ConversionEventName string `db:"conversion_event_name"`
+	// ConversionWindowDays is the number of days after matching the delivery conditions in which a conversion counts.
+	ConversionWindowDays int `db:"conversion_window_days"`
 }
 
 // BehaviorCondition is a condition on the number of events.
@@ -144,17 +144,17 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if err != nil || p.HoldoutPercent < 0 || p.HoldoutPercent > 50 {
 		return Popup{}, &formError{field: "holdout_percent", message: "Enter an integer from 0 to 50 as the control group percentage."}
 	}
-	p.GoalEventName = strings.TrimSpace(form.Get("goal_event_name"))
-	goalDays := strings.TrimSpace(form.Get("goal_days"))
-	if p.GoalEventName == "" {
-		if goalDays != "" {
-			return Popup{}, &formError{field: "goal_event_name", message: "Enter the event name of the goal, or leave the days of the goal empty."}
+	p.ConversionEventName = strings.TrimSpace(form.Get("conversion_event_name"))
+	windowDays := strings.TrimSpace(form.Get("conversion_window_days"))
+	if p.ConversionEventName == "" {
+		if windowDays != "" {
+			return Popup{}, &formError{field: "conversion_event_name", message: "Enter the conversion event, or leave the conversion window empty."}
 		}
 		return p, nil
 	}
-	p.GoalDays, err = strconv.Atoi(goalDays)
-	if err != nil || p.GoalDays < 1 || p.GoalDays > 30 {
-		return Popup{}, &formError{field: "goal_days", message: "Enter an integer from 1 to 30 as the days of the goal."}
+	p.ConversionWindowDays, err = strconv.Atoi(windowDays)
+	if err != nil || p.ConversionWindowDays < 1 || p.ConversionWindowDays > 30 {
+		return Popup{}, &formError{field: "conversion_window_days", message: "Enter an integer from 1 to 30 as the days of the conversion window."}
 	}
 	return p, nil
 }

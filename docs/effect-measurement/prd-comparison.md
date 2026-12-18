@@ -6,39 +6,39 @@ With a control group, the effect of a popup can be measured as the difference in
 
 ## Approach
 
-The marketer registers the action that the popup encourages as a goal. The delivery server counts, per group, the users who matched the delivery conditions, and shows the ratio of those who achieved the goal as the goal rate. This lets the marketer check the difference in the example above and its confidence without an engineer's work (Table 1).
+The marketer registers the event of the action that the popup encourages as a conversion event. The delivery server counts, per group, the users who matched the delivery conditions, and shows the ratio of those who converted as the conversion rate. This lets the marketer check the difference in the example above and its confidence without an engineer's work (Table 1).
 
 ## New concepts
 
-### Goal
+### Conversion
 
-A goal is the event that represents the action a popup encourages. For a coupon popup, purchase is the goal. The goal rate is the ratio of users who achieved the goal after matching the delivery conditions, among the users who matched them. Goal, goal rate and confidence, described later, are terms used in KARTE ([KARTE](https://support.karte.io/post/4BnXV8jneRrngE8lhWpbAW)).
+A conversion is a user taking the action that a popup encourages. The marketer registers the event that represents that action as the conversion event. For a coupon popup, purchase is the conversion event. The conversion rate is the ratio of users who converted within the conversion window after matching the delivery conditions, among the users who matched them. Braze also counts, as conversion events, the actions that users take within a set time after receiving a message or being assigned to the control group ([Braze](https://www.braze.com/docs/user_guide/engagement_tools/campaigns/testing_and_more/conversion_events/)). Confidence, described later, is a term used in KARTE ([KARTE](https://support.karte.io/post/4BnXV8jneRrngE8lhWpbAW)).
 
 ## Requirements
 
 ### Functional requirements
 
-#### R1 The delivery server accepts the registration of the goal event and the period in which goals are counted, for each popup.
+#### R1 The delivery server accepts the registration of the conversion event and the conversion window, for each popup.
 
-The period is the number of days after matching the delivery conditions within which a goal is counted, and is an integer from 1 to 30. Without a period, a purchase months after matching the delivery conditions would also count as an effect of the popup. The time a user spends considering a purchase after adding a product to the cart is one day or one week ([TOKYO GATE](https://www.commercepick.com/archives/85642)). Therefore, 30 days covers users who considered a purchase after seeing the popup and then purchased.
+The conversion window is the number of days after matching the delivery conditions within which a conversion is counted, and is an integer from 1 to 30. Without a conversion window, a purchase months after matching the delivery conditions would also count as an effect of the popup. The time a user spends considering a purchase after adding a product to the cart is one day or one week ([TOKYO GATE](https://www.commercepick.com/archives/85642)). Therefore, 30 days covers users who considered a purchase after seeing the popup and then purchased.
 
 #### R2 The website and the app send, as an event that identifies the popup, the fact that a user in the control group matched the delivery conditions.
 
-For a user in the shown group, the impression event of the popup tells when the user matched the delivery conditions. Users in the control group are not shown the popup, so without this event, neither the time to start counting goals nor the number of users in the control group is known.
+For a user in the shown group, the impression event of the popup tells when the user matched the delivery conditions. Users in the control group are not shown the popup, so without this event, neither the time to start counting conversions nor the number of users in the control group is known.
 
-#### R3 The delivery server shows the goal rates of the shown group and the control group, and the confidence of their difference.
+#### R3 The delivery server shows the conversion rates of the shown group and the control group, and the confidence of their difference.
 
-Confidence is a value that represents how unlikely it is that the difference between the two goal rates arose from random variation. If only the difference is shown, the marketer mistakes a difference that arose by chance among few users for an effect. Table 1 shows an example of the values that the delivery server shows for a popup whose control group ratio is 20%.
+Confidence is a value that represents how unlikely it is that the difference between the two conversion rates arose from random variation. If only the difference is shown, the marketer mistakes a difference that arose by chance among few users for an effect. Table 1 shows an example of the values that the delivery server shows for a popup whose control group ratio is 20%.
 
-| Group | Users who matched the delivery conditions | Users who achieved the goal | Goal rate |
+| Group | Users who matched the delivery conditions | Users who converted | Conversion rate |
 | --- | --- | --- | --- |
 | Shown group | 4,000 | 480 | 12.0% |
 | Control group | 1,000 | 100 | 10.0% |
 
-In this example, the delivery server shows the difference in goal rates (2.0 points) together with the confidence of that difference.
+In this example, the delivery server shows the difference in conversion rates (2.0 points) together with the confidence of that difference.
 
 ## Out of scope
 
-- Goals measured by amount rather than by number of users, such as revenue
-- Registering several goals for one popup
-- Goal rates computed only from the users who clicked the popup
+- Conversions measured by amount rather than by number of users, such as revenue
+- Registering several conversion events for one popup
+- Conversion rates computed only from the users who clicked the popup

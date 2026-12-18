@@ -223,7 +223,7 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 	}
 }
 
-func TestPagesChangeTheControlGroupAndTheGoal(t *testing.T) {
+func TestPagesChangeTheControlGroupAndTheConversionEvent(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
@@ -235,8 +235,8 @@ func TestPagesChangeTheControlGroupAndTheGoal(t *testing.T) {
 	target := "/popups/" + id
 	want := validForm()
 	want.Set("holdout_percent", "20")
-	want.Set("goal_event_name", "purchase")
-	want.Set("goal_days", "1")
+	want.Set("conversion_event_name", "purchase")
+	want.Set("conversion_window_days", "1")
 	wantListed := []string{"<td>20%</td>", `<a href="/popups/` + id + `/results">Results</a>`}
 	update := formRequest(target, want)
 	update.SetPathValue("id", id)

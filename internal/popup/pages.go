@@ -119,9 +119,9 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 </fieldset>
 <p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required> %</label>
 The percentage of the users who match the delivery conditions that are not shown the popup, to compare their behavior with the users who see it. 0 shows the popup to every user.
-<p><label>Goal <input name="goal_event_name" value="{{.Popup.GoalEventName}}" placeholder="purchase"></label>
-<label>within <input type="number" name="goal_days" value="{{with .Popup.GoalDays}}{{.}}{{end}}" min="1" max="30"> days</label>
-The event that the popup encourages. The results page shows the ratio of users who cause it within the days after they match the delivery conditions.
+<p><label>Conversion event <input name="conversion_event_name" value="{{.Popup.ConversionEventName}}" placeholder="purchase"></label>
+<label>within <input type="number" name="conversion_window_days" value="{{with .Popup.ConversionWindowDays}}{{.}}{{end}}" min="1" max="30"> days</label>
+The event that the popup encourages, and the conversion window. The results page shows the ratio of users who cause the event within the days after they match the delivery conditions.
 <p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 </form>
 <p><a href="/popups">Back to the list</a></p>
@@ -326,8 +326,8 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 		BehaviorConditions: behaviorConditionsInForm(form),
 	}
 	popup.HoldoutPercent, _ = strconv.Atoi(form.Get("holdout_percent"))
-	popup.GoalEventName = form.Get("goal_event_name")
-	popup.GoalDays, _ = strconv.Atoi(form.Get("goal_days"))
+	popup.ConversionEventName = form.Get("conversion_event_name")
+	popup.ConversionWindowDays, _ = strconv.Atoi(form.Get("conversion_window_days"))
 	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)

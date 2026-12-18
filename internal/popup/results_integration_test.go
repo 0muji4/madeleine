@@ -13,22 +13,22 @@ import (
 	"github.com/0muji4/madeleine/internal/pgtest"
 )
 
-func TestResultsCountGoalsPerUser(t *testing.T) {
+func TestResultsCountConversionsPerUser(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
 	coupon := Popup{
-		Headline:       "A coupon for the items in your cart",
-		ButtonLabel:    "Get the coupon",
-		ButtonURL:      "/coupons/cart",
-		Path:           "/",
-		PathMatch:      "prefix",
-		StartsAt:       time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
-		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:  "all",
-		HoldoutPercent: 20,
-		GoalEventName:  "purchase",
-		GoalDays:       1,
+		Headline:             "A coupon for the items in your cart",
+		ButtonLabel:          "Get the coupon",
+		ButtonURL:            "/coupons/cart",
+		Path:                 "/",
+		PathMatch:            "prefix",
+		StartsAt:             time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:               time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:        "all",
+		HoldoutPercent:       20,
+		ConversionEventName:  "purchase",
+		ConversionWindowDays: 1,
 	}
 	coupon.ID = registerPopup(t, pool, coupon)
 	popupID := map[string]any{"popup_id": coupon.ID}
@@ -51,7 +51,7 @@ func TestResultsCountGoalsPerUser(t *testing.T) {
 		{VisitorID: "v-8f1a", Name: "page_view", Params: map[string]any{}, URL: "/cart", OccurredAt: time.Date(2026, 12, 21, 16, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 21, 16, 0, 0, 0, jst)},
 		{VisitorID: "v-8f1a", Name: "purchase", Params: map[string]any{}, URL: "/cart", OccurredAt: time.Date(2026, 12, 21, 16, 10, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 21, 16, 10, 0, 0, jst)},
 	})
-	wantShown, wantControl := groupCount{users: 3, achieved: 1}, groupCount{users: 2, achieved: 1}
+	wantShown, wantControl := groupCount{users: 3, converted: 1}, groupCount{users: 2, converted: 1}
 	wantPage := []string{
 		"<tr><td>Shown group</td><td>3</td><td>1</td><td>33.3%</td></tr>",
 		"<tr><td>Control group</td><td>2</td><td>1</td><td>50.0%</td></tr>",
@@ -61,14 +61,14 @@ func TestResultsCountGoalsPerUser(t *testing.T) {
 	req.SetPathValue("id", coupon.ID)
 	rec := httptest.NewRecorder()
 
-	shown, control, err := countGoals(t.Context(), pool, coupon)
+	shown, control, err := countConversions(t.Context(), pool, coupon)
 	pages.Results(rec, req)
 
 	if err != nil {
-		t.Fatalf("countGoals() failed: %v", err)
+		t.Fatalf("countConversions() failed: %v", err)
 	}
 	if shown != wantShown || control != wantControl {
-		t.Errorf("countGoals() = (%+v, %+v), want (%+v, %+v)", shown, control, wantShown, wantControl)
+		t.Errorf("countConversions() = (%+v, %+v), want (%+v, %+v)", shown, control, wantShown, wantControl)
 	}
 	for _, want := range wantPage {
 		if !strings.Contains(rec.Body.String(), want) {

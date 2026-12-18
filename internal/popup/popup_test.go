@@ -218,6 +218,32 @@ func TestParseFormChecksValues(t *testing.T) {
 	}
 }
 
+func TestParseFormChecksTheDeliveryPeriodOfAControlGroup(t *testing.T) {
+	tests := []struct {
+		name    string
+		holdout string
+		endsAt  string
+		wantErr bool
+	}{
+		{name: "7_days_with_a_control_group", holdout: "20", endsAt: "2026-12-27T00:00", wantErr: false},
+		{name: "a_minute_short_of_7_days_with_a_control_group", holdout: "20", endsAt: "2026-12-26T23:59", wantErr: true},
+		{name: "a_minute_without_a_control_group", holdout: "0", endsAt: "2026-12-20T00:01", wantErr: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form.Set("holdout_percent", tt.holdout)
+			form.Set("ends_at", tt.endsAt)
+
+			_, err := parseForm(form, jst)
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("parseForm(form with %s%% held out until %s) error = %v, wantErr %v", tt.holdout, tt.endsAt, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestParseFormChecksBehaviorConditions(t *testing.T) {
 	tests := []struct {
 		name    string

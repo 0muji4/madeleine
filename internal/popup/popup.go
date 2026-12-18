@@ -144,6 +144,10 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if err != nil || p.HoldoutPercent < 0 || p.HoldoutPercent > 50 {
 		return Popup{}, &formError{field: "holdout_percent", message: "Enter an integer from 0 to 50 as the control group percentage."}
 	}
+	// A shorter period can judge the popup by the users of some days of the week only.
+	if p.HoldoutPercent > 0 && p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {
+		return Popup{}, &formError{field: "ends_at", message: "A popup with a control group needs a delivery period of 7 days or longer, so that it covers every day of the week."}
+	}
 	p.ConversionEventName = strings.TrimSpace(form.Get("conversion_event_name"))
 	windowDays := strings.TrimSpace(form.Get("conversion_window_days"))
 	if p.ConversionEventName == "" {

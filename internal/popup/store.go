@@ -345,9 +345,18 @@ func (c groupCount) rate() float64 {
 	return float64(c.converted) / float64(c.users)
 }
 
-// countConversions counts, for the shown group and the control group of p, the users who matched the delivery conditions and those who caused p's conversion event within p.ConversionWindowDays after.
+// exposedUser is a user who matched the delivery conditions of a popup.
+type exposedUser struct {
+	// holdout is whether the user is in the control group.
+	holdout bool
+	// converted is whether the user caused the conversion event within the conversion window.
+	converted bool
+}
+
+// listExposedUsers returns the users who matched the delivery conditions of p, in the order in which they matched them,
+// with whether each caused p's conversion event within p.ConversionWindowDays after.
 // A user is a user ID, or a visitor ID's period without a login, and counts from the user's earliest popup_impression or popup_holdout.
-func countConversions(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, control groupCount, err error) {
+func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup) ([]exposedUser, error) {
 	rows, err := pool.Query(ctx, `
 		WITH exposures AS (
 			SELECT
@@ -374,7 +383,7 @@ func countConversions(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, 
 			) AS keyed
 			ORDER BY user_id, anonymous_visitor_id, anonymous_started_at, occurred_at
 		)
-		SELECT holdout, count(*), count(*) FILTER (WHERE converted)
+		SELECT holdout, converted
 		FROM users, LATERAL (
 			SELECT EXISTS (
 				SELECT
@@ -393,22 +402,13 @@ func countConversions(ctx context.Context, pool *pgxpool.Pool, p Popup) (shown, 
 				) AS conversion
 			) AS converted
 		) AS result
-		GROUP BY holdout`, p.ID, p.StartsAt, p.ConversionEventName, p.ConversionWindowDays)
+		ORDER BY users.occurred_at`, p.ID, p.StartsAt, p.ConversionEventName, p.ConversionWindowDays)
 	if err != nil {
-		return groupCount{}, groupCount{}, err
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var holdout bool
-		var c groupCount
-		if err := rows.Scan(&holdout, &c.users, &c.converted); err != nil {
-			return groupCount{}, groupCount{}, err
-		}
-		if holdout {
-			control = c
-		} else {
-			shown = c
-		}
-	}
-	return shown, control, rows.Err()
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (exposedUser, error) {
+		var u exposedUser
+		err := row.Scan(&u.holdout, &u.converted)
+		return u, err
+	})
 }

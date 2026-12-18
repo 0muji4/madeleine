@@ -20,12 +20,13 @@ import (
 type Pages struct {
 	pool     *pgxpool.Pool
 	location *time.Location
+	now      func() time.Time
 }
 
 // NewPages returns the pages that register popups in the database of pool.
 // The times of delivery periods are treated as times in location.
 func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
-	return &Pages{pool: pool, location: location}
+	return &Pages{pool: pool, location: location, now: time.Now}
 }
 
 var templateFuncs = template.FuncMap{
@@ -119,9 +120,10 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 </fieldset>
 <p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required> %</label>
 The percentage of the users who match the delivery conditions that are not shown the popup, to compare their behavior with the users who see it. 0 shows the popup to every user.
-<p><label>Conversion event <input name="conversion_event_name" value="{{.Popup.ConversionEventName}}" placeholder="purchase"></label>
-<label>within <input type="number" name="conversion_window_days" value="{{with .Popup.ConversionWindowDays}}{{.}}{{end}}" min="1" max="30"> days</label>
+<p><label>Conversion event <input name="conversion_event_name" value="{{.Popup.ConversionEventName}}" placeholder="purchase"{{if .Locked}} readonly{{end}}></label>
+<label>within <input type="number" name="conversion_window_days" value="{{with .Popup.ConversionWindowDays}}{{.}}{{end}}" min="1" max="30"{{if .Locked}} readonly{{end}}> days</label>
 The event that the popup encourages, and the conversion window. The results page shows the ratio of users who cause the event within the days after they match the delivery conditions.
+{{if .Locked}}They cannot change after the delivery of a popup with a control group starts, because choosing them after seeing the results makes the verdict wrong more often.{{end}}
 <p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 </form>
 <p><a href="/popups">Back to the list</a></p>
@@ -137,7 +139,9 @@ type formData struct {
 	// Platforms are the checked platforms: "web", "ios" and "android".
 	Platforms []string
 	// Message is the reason why the values that the marketer entered were rejected.
-	Message  string
+	Message string
+	// Locked is whether the conversion event and the conversion window can no longer change.
+	Locked   bool
 	Location *time.Location
 }
 
@@ -203,7 +207,7 @@ func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 	if popup.AndroidScreen != "" {
 		platforms = append(platforms, "android")
 	}
-	render(w, http.StatusOK, formTemplate, formData{Popup: popup, Platforms: platforms, Location: p.location})
+	render(w, http.StatusOK, formTemplate, formData{Popup: popup, Platforms: platforms, Locked: p.conversionLocked(popup), Location: p.location})
 }
 
 // Update changes the popup whose ID is id in the path to the values in the form and moves to the list.
@@ -215,6 +219,14 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	popup, img, err := p.readForm(w, r)
 	if err != nil {
 		p.renderInvalid(w, r, current, err)
+		return
+	}
+	if p.conversionLocked(current) &&
+		(popup.ConversionEventName != current.ConversionEventName || popup.ConversionWindowDays != current.ConversionWindowDays) {
+		p.renderInvalid(w, r, current, &formError{
+			field:   "conversion_event_name",
+			message: "The conversion event and the conversion window cannot change after the delivery of a popup with a control group starts.",
+		})
 		return
 	}
 	popup.ID = current.ID
@@ -233,6 +245,12 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/popups", http.StatusSeeOther)
+}
+
+// conversionLocked reports whether the conversion event and the conversion window of current can no longer change.
+// After the delivery of a popup with a control group starts, a marketer who sees the results could choose them to find a difference.
+func (p *Pages) conversionLocked(current Popup) bool {
+	return current.HoldoutPercent > 0 && !p.now().Before(current.StartsAt)
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -328,10 +346,17 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.HoldoutPercent, _ = strconv.Atoi(form.Get("holdout_percent"))
 	popup.ConversionEventName = form.Get("conversion_event_name")
 	popup.ConversionWindowDays, _ = strconv.Atoi(form.Get("conversion_window_days"))
+	locked := p.conversionLocked(current)
+	// The read-only fields show the registered values, which the marketer cannot edit back.
+	if locked {
+		popup.ConversionEventName, popup.ConversionWindowDays = current.ConversionEventName, current.ConversionWindowDays
+	}
 	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
-	render(w, http.StatusBadRequest, formTemplate, formData{Popup: popup, Platforms: form["platform"], Message: message, Location: p.location})
+	render(w, http.StatusBadRequest, formTemplate, formData{
+		Popup: popup, Platforms: form["platform"], Message: message, Locked: locked, Location: p.location,
+	})
 }
 
 func render(w http.ResponseWriter, status int, t *template.Template, data any) {

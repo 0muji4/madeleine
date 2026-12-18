@@ -47,7 +47,11 @@ object Madeleine {
             executor.execute { this.client?.recordScreenView(screenName, now) }
         }
         val dialog = PopupDialog(serverUrl) { screens.front }
-        val popups = PopupScheduler(executor) { popup, track -> dialog.show(popup, track) }
+        val popups = PopupScheduler(
+            executor,
+            load = { popup, loaded -> dialog.load(popup) { image -> executor.execute { loaded(image) } } },
+            show = { popup, image, track -> dialog.show(popup, image, track) },
+        )
         val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         this.client = client
         application.registerActivityLifecycleCallbacks(screens)

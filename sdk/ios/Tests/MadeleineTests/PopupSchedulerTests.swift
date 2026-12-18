@@ -20,9 +20,9 @@ final class PopupSchedulerTests: XCTestCase {
   func testShowsAPopupWhenItsDelayHasPassedSinceTheEvent() {
     let queue = DispatchQueue(label: #function)
     var shown: [Madeleine_V1_Popup] = []
-    let scheduler = PopupScheduler(queue: queue, now: { self.viewedAt.addingTimeInterval(5) }) { popup, _ in
-      shown.append(popup)
-    }
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
     let response = Madeleine_V1_CollectResponse.with {
       $0.decisions = [Madeleine_V1_PopupDecision.with {
         $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
@@ -43,9 +43,9 @@ final class PopupSchedulerTests: XCTestCase {
   func testDiscardsThePopupsOfThePreviousScreen() {
     let queue = DispatchQueue(label: #function)
     var shown: [Madeleine_V1_Popup] = []
-    let scheduler = PopupScheduler(queue: queue, now: { self.viewedAt.addingTimeInterval(5) }) { popup, _ in
-      shown.append(popup)
-    }
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
     let response = Madeleine_V1_CollectResponse.with {
       $0.decisions = [Madeleine_V1_PopupDecision.with {
         $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
@@ -68,9 +68,9 @@ final class PopupSchedulerTests: XCTestCase {
   func testShowsOnePopupOnAScreen() {
     let queue = DispatchQueue(label: #function)
     var shown: [Madeleine_V1_Popup] = []
-    let scheduler = PopupScheduler(queue: queue, now: { self.viewedAt.addingTimeInterval(5) }) { popup, _ in
-      shown.append(popup)
-    }
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
     let response = Madeleine_V1_CollectResponse.with {
       $0.decisions = [
         Madeleine_V1_PopupDecision.with {
@@ -98,9 +98,9 @@ final class PopupSchedulerTests: XCTestCase {
   func testDoesNotShowAShownPopupAgain() {
     let queue = DispatchQueue(label: #function)
     var shown: [Madeleine_V1_Popup] = []
-    let scheduler = PopupScheduler(queue: queue, now: { self.viewedAt.addingTimeInterval(15) }) { popup, _ in
-      shown.append(popup)
-    }
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(15) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
     let first = Madeleine_V1_CollectResponse.with {
       $0.decisions = [Madeleine_V1_PopupDecision.with {
         $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
@@ -133,9 +133,9 @@ final class PopupSchedulerTests: XCTestCase {
     let queue = DispatchQueue(label: #function)
     var shown: [Madeleine_V1_Popup] = []
     var tracked: [[String]] = []
-    let scheduler = PopupScheduler(queue: queue, now: { self.viewedAt.addingTimeInterval(5) }) { popup, _ in
-      shown.append(popup)
-    }
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
     scheduler.track = { name, popupID in tracked.append([name, popupID]) }
     let response = Madeleine_V1_CollectResponse.with {
       $0.decisions = [Madeleine_V1_PopupDecision.with {
@@ -154,5 +154,158 @@ final class PopupSchedulerTests: XCTestCase {
 
     XCTAssertEqual(shown, [])
     XCTAssertEqual(tracked, [["popup_holdout", "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"]])
+  }
+
+  func testShowsAPopupWithItsImageWhenTheImageHasLoaded() {
+    let queue = DispatchQueue(label: #function)
+    let banner = Madeleine_V1_Popup.with {
+      $0.popupID = "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"
+      $0.headline = "Year-end sale now on"
+      $0.imageURL = "/madeleine/images/9f2c4e7a1b3d5f8e0a6c2b4d7e9f1a3c5b7d9e2f4a6c8b0d1e3f5a7c9b2d4e6f"
+      $0.buttonLabel = "Shop the sale"
+      $0.buttonURL = "/sale"
+    }
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    var loading: ((Data?) -> Void)?
+    var shown: [Madeleine_V1_Popup] = []
+    var shownImages: [Data?] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loading = loaded },
+      show: { popup, image, _ in
+        shown.append(popup)
+        shownImages.append(image)
+      })
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = banner
+        $0.delayMs = 5000
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.receive(response)
+      loading?(png)
+    }
+
+    XCTAssertEqual(shown, [banner])
+    XCTAssertEqual(shownImages, [png])
+  }
+
+  func testDiscardsAPopupWhoseScreenChangedWhileItsImageLoads() {
+    let queue = DispatchQueue(label: #function)
+    var loading: ((Data?) -> Void)?
+    var shown: [Madeleine_V1_Popup] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loading = loaded },
+      show: { popup, _, _ in shown.append(popup) })
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.receive(response)
+      scheduler.screenChanged()
+      loading?(nil)
+    }
+
+    XCTAssertEqual(shown, [])
+  }
+
+  func testLoadsTheImageOfAHeldOutPopupAndMeasuresItOnlyOnItsScreen() {
+    let queue = DispatchQueue(label: #function)
+    var requested: [String] = []
+    var loading: ((Data?) -> Void)?
+    var tracked: [[String]] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) },
+      load: { popup, loaded in
+        requested.append(popup.popupID)
+        loading = loaded
+      },
+      show: { _, _, _ in })
+    scheduler.track = { name, popupID in tracked.append([name, popupID]) }
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+        $0.holdout = true
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.receive(response)
+      scheduler.screenChanged()
+      loading?(nil)
+    }
+
+    XCTAssertEqual(requested, ["0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"])
+    XCTAssertEqual(tracked, [])
+  }
+
+  func testDoesNotShowAPopupBeforeItsDelayHasPassed() {
+    let queue = DispatchQueue(label: #function)
+    var shown: [Madeleine_V1_Popup] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(2) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.receive(response)
+    }
+
+    XCTAssertEqual(shown, [])
+  }
+
+  func testWaitsForTheImageAfterTheDelayHasPassed() {
+    let queue = DispatchQueue(label: #function)
+    var loading: ((Data?) -> Void)?
+    var shown: [Madeleine_V1_Popup] = []
+    var shownBeforeTheImage: [Madeleine_V1_Popup] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(4.95) }, load: { _, loaded in loading = loaded },
+      show: { popup, _, _ in shown.append(popup) })
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.receive(response)
+    }
+    // Let the remaining 50 ms of the delay pass.
+    Thread.sleep(forTimeInterval: 0.2)
+    queue.sync {
+      shownBeforeTheImage = shown
+      loading?(nil)
+    }
+
+    XCTAssertEqual(shownBeforeTheImage, [])
+    XCTAssertEqual(shown, [sale])
   }
 }

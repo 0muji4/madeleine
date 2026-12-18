@@ -78,7 +78,7 @@ Popups triggered by a screen view are shown 5 seconds after the screen appears, 
 
 ### The screen to show a popup on
 
-The SDK keeps the instance of the screen where each event occurred in memory, linked to the event ID. When the SDK receives a decision in a response, it shows the popup after the wait time only if the screen where the triggering event occurred is still in front. If the user has moved to another screen, the SDK discards the popup. When an event resent after the app was offline is the trigger, the screen where that event occurred is no longer in front either, so the SDK does not show the popup.
+The SDK keeps the instance of the screen where each event occurred in memory, linked to the event ID. When the SDK receives a decision in a response, it starts loading the image at once. When the wait time has passed and the image has loaded, the SDK checks whether the screen where the triggering event occurred is still in front. If it is, the SDK draws the popup. If the user has moved to another screen, the SDK discards the popup. Loading the image takes up to a few seconds, and the user can move to another screen in the meantime, so the SDK checks right before drawing. When an event resent after the app was offline is the trigger, the screen where that event occurred is no longer in front either, so the SDK does not show the popup.
 
 On a screen where the SDK has shown a popup, the SDK discards the popups that arrive later (R2). If a popup with behavior conditions arrives while the SDK is waiting 5 seconds after a screen view, the SDK shows the latter immediately and cancels the display after 5 seconds, as on the website.
 
@@ -91,6 +91,8 @@ On iOS, the SDK sets accessibilityViewIsModal on the outer view of the modal so 
 ### Interaction events
 
 The SDK sends display, click, and close actions as popup\_impression, popup\_click, and popup\_close, the same as the website, and puts the popup ID in the event parameter popup\_id (R3). The SDK sends popup\_impression when it actually draws the popup. The SDK does not accept custom events whose names start with popup\_. This is because if the app sent events with the same names, the delivery server would determine wrongly whether a popup was already shown.
+
+The SDK follows the same steps for users in the control group. The SDK loads the image, checks whether the screen where the triggering event occurred is still in front, and sends popup\_holdout instead of drawing the popup (DD: Control groups). This way, users of the two groups are counted under the same conditions, up to whether the popup could be drawn. If the SDK sent popup\_holdout when it received the decision, users who left the screen while the image loaded would drop out of the shown group only. Users who leave a screen right away are less likely to convert, so the conversion rate of the shown group would come out higher. In exchange, the devices of users in the control group also download images that are never shown.
 
 ### Display within 1 second
 

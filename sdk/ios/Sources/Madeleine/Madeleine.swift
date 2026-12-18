@@ -24,6 +24,8 @@ public enum Madeleine {
 
   private static var client: Client?
   private static var pathMonitor: NWPathMonitor?
+  // Load images without the app's cookies.
+  private static let imageSession = URLSession(configuration: .ephemeral)
 
   /// Prepares the SDK. Call it once on the main thread when the app launches, before its first screen appears.
   ///
@@ -47,13 +49,19 @@ public enum Madeleine {
       transport: URLSessionTransport(serverURL: serverURL),
       visitorID: VisitorID.load(from: directory)
     )
-    let popups = PopupScheduler(queue: queue) { popup, track in
-      #if canImport(UIKit)
-        DispatchQueue.main.async {
-          PopupViewController.present(popup, serverURL: serverURL, track: track)
-        }
-      #endif
-    }
+    let popups = PopupScheduler(
+      queue: queue,
+      load: { popup, loaded in
+        loadImage(of: popup, serverURL: serverURL) { image in queue.async { loaded(image) } }
+      },
+      show: { popup, image, track in
+        #if canImport(UIKit)
+          DispatchQueue.main.async {
+            PopupViewController.present(popup, image: image, serverURL: serverURL, track: track)
+          }
+        #endif
+      }
+    )
     let client = Client(queue: queue, store: store, sender: sender, popups: popups, defaults: .standard)
     self.client = client
 
@@ -122,6 +130,16 @@ public enum Madeleine {
     }
     let now = Date()
     client.queue.async { client.recordScreenView(screenName, at: now) }
+  }
+
+  /// Requests the image of `popup` from the delivery server, and calls `loaded` with the received data,
+  /// or with nil if the popup has no image or the request fails.
+  private static func loadImage(of popup: Madeleine_V1_Popup, serverURL: URL, loaded: @escaping (Data?) -> Void) {
+    guard !popup.imageURL.isEmpty, let imageURL = URL(string: popup.imageURL, relativeTo: serverURL) else {
+      loaded(nil)
+      return
+    }
+    imageSession.dataTask(with: imageURL) { data, _, _ in loaded(data) }.resume()
   }
 
   /// Returns the directory where the SDK stores the visitor ID and the events, excluded from the device's backups.

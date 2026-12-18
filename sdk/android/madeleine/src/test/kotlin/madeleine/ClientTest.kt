@@ -24,7 +24,7 @@ class ClientTest {
         val store = EventStore(File(directory, "events"))
         // Give the clock of the launch, so that the sender does not drop the events as older than 72 hours.
         val sender = Sender(executor, store, FakeTransport(), "QH4X7KD2MZB6JW3RNT5YPVLC2E") { launchedAt }
-        val popups = PopupScheduler(executor) { _, _ -> }
+        val popups = PopupScheduler(executor, load = { _, loaded -> loaded(null) }) { _, _, _ -> }
         val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         val want = listOf(listOf("screen_view", "u-1001"), listOf("add_to_cart", "u-1001"))
 
@@ -48,7 +48,7 @@ class ClientTest {
         val directory = folder.newFolder()
         val store = EventStore(File(directory, "events"))
         val sender = Sender(executor, store, FakeTransport(), "QH4X7KD2MZB6JW3RNT5YPVLC2E") { launchedAt }
-        val popups = PopupScheduler(executor) { _, _ -> }
+        val popups = PopupScheduler(executor, load = { _, loaded -> loaded(null) }) { _, _, _ -> }
         val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         val want = listOf(
             listOf("screen_view", "HomeActivity"),
@@ -76,7 +76,9 @@ class ClientTest {
         val transport = FakeTransport()
         val sender = Sender(executor, store, transport, "QH4X7KD2MZB6JW3RNT5YPVLC2E") { launchedAt }
         var trackShown: ((String) -> Unit)? = null
-        val popups = PopupScheduler(executor, { launchedAt }) { _, track -> trackShown = track }
+        val popups = PopupScheduler(executor, { launchedAt }, { _, loaded -> loaded(null) }) { _, _, track ->
+            trackShown = track
+        }
         val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         val want = listOf(listOf("popup_impression", "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"))
 

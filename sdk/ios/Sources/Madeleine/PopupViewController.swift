@@ -5,37 +5,22 @@
   final class PopupViewController: UIViewController {
     private static let text = UIColor(red: 0x1f / 255, green: 0x1f / 255, blue: 0x1d / 255, alpha: 1)
     private static let accent = UIColor(red: 0xc8 / 255, green: 0x35 / 255, blue: 0x2b / 255, alpha: 1)
-    // Load images without the app's cookies.
-    private static let imageSession = URLSession(configuration: .ephemeral)
 
     private let popup: Madeleine_V1_Popup
     private let image: UIImage?
     private let serverURL: URL
     private let track: (String) -> Void
 
-    /// Loads the image of `popup` and presents the popup over the screen in front.
+    /// Presents `popup` with the image data `image` over the screen in front. Call it on the main thread.
     /// `track` receives popup_impression, popup_click and popup_close.
-    static func present(_ popup: Madeleine_V1_Popup, serverURL: URL, track: @escaping (String) -> Void) {
-      guard !popup.imageURL.isEmpty, let imageURL = URL(string: popup.imageURL, relativeTo: serverURL) else {
-        present(popup, image: nil, serverURL: serverURL, track: track)
-        return
-      }
-      imageSession.dataTask(with: imageURL) { data, _, _ in
-        // If the image cannot be loaded, draw the popup without it, as when it has no image.
-        let image = data.flatMap(UIImage.init(data:))
-        DispatchQueue.main.async {
-          present(popup, image: image, serverURL: serverURL, track: track)
-        }
-      }.resume()
-    }
-
-    private static func present(
-      _ popup: Madeleine_V1_Popup, image: UIImage?, serverURL: URL, track: @escaping (String) -> Void
-    ) {
+    static func present(_ popup: Madeleine_V1_Popup, image: Data?, serverURL: URL, track: @escaping (String) -> Void) {
       guard let screen = ScreenTracker.frontViewController() else {
         return
       }
-      let controller = PopupViewController(popup: popup, image: image, serverURL: serverURL, track: track)
+      // If the image cannot be decoded, draw the popup without it, as when it has no image.
+      let controller = PopupViewController(
+        popup: popup, image: image.flatMap(UIImage.init(data:)), serverURL: serverURL, track: track
+      )
       screen.present(controller, animated: true) {
         track("popup_impression")
       }

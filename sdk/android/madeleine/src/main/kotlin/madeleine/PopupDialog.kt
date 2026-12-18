@@ -32,28 +32,36 @@ import java.net.URISyntaxException
 import java.util.concurrent.Executors
 import madeleine.v1.Collect.Popup
 
-/** Draws the modal template of a popup in a Dialog: the headline, the body, the image, the button and the close button. */
+/**
+ * Loads the image of a popup, and draws the modal template of the popup in a Dialog:
+ * the headline, the body, the image, the button and the close button.
+ */
 internal class PopupDialog(private val serverUrl: String, private val frontActivity: () -> Activity?) {
     private val main = Handler(Looper.getMainLooper())
     private val loader = Executors.newSingleThreadExecutor()
 
     /**
-     * Loads the image of [popup] and shows the popup over the Activity in front.
-     * [track] receives popup_impression, popup_click and popup_close.
+     * Requests the image of [popup] from the delivery server, and calls [loaded] with the received bytes,
+     * or with null if the popup has no image or the request fails.
      */
-    fun show(popup: Popup, track: (String) -> Unit) {
+    fun load(popup: Popup, loaded: (ByteArray?) -> Unit) {
         if (popup.imageUrl.isEmpty()) {
-            main.post { present(popup, null, track) }
+            loaded(null)
             return
         }
-        loader.execute {
-            // If the image cannot be loaded, draw the popup without it, as when it has no image.
-            val image = loadImage(popup.imageUrl)
-            main.post { present(popup, image, track) }
-        }
+        loader.execute { loaded(request(popup.imageUrl)) }
     }
 
-    private fun loadImage(imageUrl: String): Bitmap? {
+    /**
+     * Shows [popup] with the image bytes [image] over the Activity in front.
+     * [track] receives popup_impression, popup_click and popup_close.
+     */
+    fun show(popup: Popup, image: ByteArray?, track: (String) -> Unit) {
+        // If the image cannot be decoded, draw the popup without it, as when it has no image.
+        main.post { present(popup, image?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }, track) }
+    }
+
+    private fun request(imageUrl: String): ByteArray? {
         val url = resolve(imageUrl) ?: return null
         val connection = try {
             url.toURL().openConnection() as HttpURLConnection
@@ -66,7 +74,7 @@ internal class PopupDialog(private val serverUrl: String, private val frontActiv
         return try {
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
-            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+            connection.inputStream.use { it.readBytes() }
         } catch (e: IOException) {
             null
         } finally {

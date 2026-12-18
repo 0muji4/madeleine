@@ -26,7 +26,9 @@ class PopupSchedulerTest {
     fun showsAPopupWhenItsDelayHasPassedSinceTheEvent() {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val shown = mutableListOf<Popup>()
-        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }) { popup, _ -> shown.add(popup) }
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
         val response = CollectResponse.newBuilder()
             .addDecisions(
                 PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
@@ -48,7 +50,9 @@ class PopupSchedulerTest {
     fun discardsThePopupsOfThePreviousScreen() {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val shown = mutableListOf<Popup>()
-        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }) { popup, _ -> shown.add(popup) }
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
         val response = CollectResponse.newBuilder()
             .addDecisions(
                 PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
@@ -72,7 +76,9 @@ class PopupSchedulerTest {
     fun showsOnePopupOnAScreen() {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val shown = mutableListOf<Popup>()
-        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }) { popup, _ -> shown.add(popup) }
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
         val response = CollectResponse.newBuilder()
             .addDecisions(
                 PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
@@ -96,7 +102,9 @@ class PopupSchedulerTest {
     fun doesNotShowAShownPopupAgain() {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val shown = mutableListOf<Popup>()
-        val scheduler = PopupScheduler(executor, { viewedAt + 15_000 }) { popup, _ -> shown.add(popup) }
+        val scheduler = PopupScheduler(executor, { viewedAt + 15_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
         val first = CollectResponse.newBuilder()
             .addDecisions(
                 PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
@@ -128,7 +136,9 @@ class PopupSchedulerTest {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val shown = mutableListOf<Popup>()
         val tracked = mutableListOf<List<String>>()
-        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }) { popup, _ -> shown.add(popup) }
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
         scheduler.track = { name, popupId -> tracked.add(listOf(name, popupId)) }
         val response = CollectResponse.newBuilder()
             .addDecisions(
@@ -150,5 +160,167 @@ class PopupSchedulerTest {
 
         assertEquals(emptyList<Popup>(), shown)
         assertEquals(listOf(listOf("popup_holdout", "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21")), tracked)
+    }
+
+    @Test
+    fun showsAPopupWithItsImageWhenTheImageHasLoaded() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val banner = Popup.newBuilder()
+            .setPopupId("0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21")
+            .setHeadline("Year-end sale now on")
+            .setImageUrl("/madeleine/images/9f2c4e7a1b3d5f8e0a6c2b4d7e9f1a3c5b7d9e2f4a6c8b0d1e3f5a7c9b2d4e6f")
+            .setButtonLabel("Shop the sale")
+            .setButtonUrl("/sale")
+            .build()
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        var loading: ((ByteArray?) -> Unit)? = null
+        val shown = mutableListOf<Popup>()
+        val shownImages = mutableListOf<ByteArray?>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loading = loaded }) { popup, image, _ ->
+            shown.add(popup)
+            shownImages.add(image)
+        }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(banner).setDelayMs(5_000),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.receive(response)
+                loading?.invoke(png)
+            },
+        ).get()
+
+        assertEquals(listOf(banner), shown)
+        assertEquals(listOf(png), shownImages)
+    }
+
+    @Test
+    fun discardsAPopupWhoseScreenChangedWhileItsImageLoads() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        var loading: ((ByteArray?) -> Unit)? = null
+        val shown = mutableListOf<Popup>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loading = loaded }) { popup, _, _ ->
+            shown.add(popup)
+        }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.receive(response)
+                scheduler.screenChanged()
+                loading?.invoke(null)
+            },
+        ).get()
+
+        assertEquals(emptyList<Popup>(), shown)
+    }
+
+    @Test
+    fun loadsTheImageOfAHeldOutPopupAndMeasuresItOnlyOnItsScreen() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val requested = mutableListOf<String>()
+        var loading: ((ByteArray?) -> Unit)? = null
+        val tracked = mutableListOf<List<String>>()
+        val scheduler = PopupScheduler(
+            executor,
+            { viewedAt + 5_000 },
+            { popup, loaded ->
+                requested.add(popup.popupId)
+                loading = loaded
+            },
+        ) { _, _, _ -> }
+        scheduler.track = { name, popupId -> tracked.add(listOf(name, popupId)) }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder()
+                    .setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c")
+                    .setPopup(sale)
+                    .setDelayMs(5_000)
+                    .setHoldout(true),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.receive(response)
+                scheduler.screenChanged()
+                loading?.invoke(null)
+            },
+        ).get()
+
+        assertEquals(listOf("0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"), requested)
+        assertEquals(emptyList<List<String>>(), tracked)
+    }
+
+    @Test
+    fun doesNotShowAPopupBeforeItsDelayHasPassed() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val shown = mutableListOf<Popup>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 2_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.receive(response)
+            },
+        ).get()
+
+        assertEquals(emptyList<Popup>(), shown)
+    }
+
+    @Test
+    fun waitsForTheImageAfterTheDelayHasPassed() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        var loading: ((ByteArray?) -> Unit)? = null
+        val shown = mutableListOf<Popup>()
+        var shownBeforeTheImage = listOf<Popup>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 4_950 }, { _, loaded -> loading = loaded }) { popup, _, _ ->
+            shown.add(popup)
+        }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.receive(response)
+            },
+        ).get()
+        // Let the remaining 50 ms of the delay pass.
+        Thread.sleep(200)
+        executor.submit(
+            Runnable {
+                shownBeforeTheImage = shown.toList()
+                loading?.invoke(null)
+            },
+        ).get()
+
+        assertEquals(emptyList<Popup>(), shownBeforeTheImage)
+        assertEquals(listOf(sale), shown)
     }
 }

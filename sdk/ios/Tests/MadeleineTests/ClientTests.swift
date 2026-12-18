@@ -12,7 +12,7 @@ final class ClientTests: XCTestCase {
     // Give the clock of the launch, so that the sender does not drop the events as older than 72 hours.
     let sender = Sender(
       queue: queue, store: store, transport: transport, visitorID: "QH4X7KD2MZB6JW3RNT5YPVLC2E", now: { self.launchedAt })
-    let popups = PopupScheduler(queue: queue) { _, _ in }
+    let popups = PopupScheduler(queue: queue, load: { _, loaded in loaded(nil) }, show: { _, _, _ in })
     let client = Client(
       queue: queue, store: store, sender: sender, popups: popups, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
     let want = [["screen_view", "u-1001"], ["add_to_cart", "u-1001"]]
@@ -36,7 +36,7 @@ final class ClientTests: XCTestCase {
     // Give the clock of the launch, so that the sender does not drop the events as older than 72 hours.
     let sender = Sender(
       queue: queue, store: store, transport: transport, visitorID: "QH4X7KD2MZB6JW3RNT5YPVLC2E", now: { self.launchedAt })
-    let popups = PopupScheduler(queue: queue) { _, _ in }
+    let popups = PopupScheduler(queue: queue, load: { _, loaded in loaded(nil) }, show: { _, _, _ in })
     let client = Client(
       queue: queue, store: store, sender: sender, popups: popups, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
     let want = [
@@ -62,9 +62,9 @@ final class ClientTests: XCTestCase {
     let sender = Sender(
       queue: queue, store: store, transport: transport, visitorID: "QH4X7KD2MZB6JW3RNT5YPVLC2E", now: { self.launchedAt })
     var trackShown: ((String) -> Void)?
-    let popups = PopupScheduler(queue: queue, now: { self.launchedAt }) { _, track in
-      trackShown = track
-    }
+    let popups = PopupScheduler(
+      queue: queue, now: { self.launchedAt }, load: { _, loaded in loaded(nil) },
+      show: { _, _, track in trackShown = track })
     let client = Client(
       queue: queue, store: store, sender: sender, popups: popups, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
     let want = [["popup_impression", "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"]]

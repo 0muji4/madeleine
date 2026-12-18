@@ -1,15 +1,34 @@
 import Foundation
 
-/// Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred,
-/// if no screen view has occurred since the event. A screen shows at most one popup.
+/// Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred
+/// and its image has loaded, if no screen view has occurred since the event. A screen shows at most one popup.
 ///
 /// Call its methods only on `queue`.
 final class PopupScheduler {
-  /// Draws a popup. It calls the given function with popup_impression, popup_click and popup_close as the user sees and handles the popup.
-  typealias Show = (Madeleine_V1_Popup, @escaping (String) -> Void) -> Void
+  /// Requests the image of a popup, and calls the given function on `queue` with the received data,
+  /// or with nil if the popup has no image or the request fails.
+  typealias Load = (Madeleine_V1_Popup, @escaping (Data?) -> Void) -> Void
+  /// Draws a popup with its image. It calls the given function with popup_impression, popup_click and popup_close
+  /// as the user sees and handles the popup.
+  typealias Show = (Madeleine_V1_Popup, Data?, @escaping (String) -> Void) -> Void
+
+  /// A popup that waits for its delay and its image.
+  private final class Waiting {
+    let popup: Madeleine_V1_Popup
+    let holdout: Bool
+    var due = false
+    var loaded = false
+    var image: Data?
+
+    init(popup: Madeleine_V1_Popup, holdout: Bool) {
+      self.popup = popup
+      self.holdout = holdout
+    }
+  }
 
   private let queue: DispatchQueue
   private let now: () -> Date
+  private let load: Load
   private let show: Show
   /// Measures an interaction with a popup: the event name and the popup ID.
   var track: (String, String) -> Void = { _, _ in }
@@ -17,14 +36,16 @@ final class PopupScheduler {
   // Remember the occurrence time of each event on the screen in front, by event ID.
   private var screenEvents: [String: Date] = [:]
   private var shownOnScreen = false
+  private var waiting: Waiting?
   private var timer: DispatchWorkItem?
   // The same popup can arrive on the next screen before the delivery server records the popup_impression or popup_holdout,
   // so remember the shown IDs while the app runs.
   private var shown: Set<String> = []
 
-  init(queue: DispatchQueue, now: @escaping () -> Date = { Date() }, show: @escaping Show) {
+  init(queue: DispatchQueue, now: @escaping () -> Date = { Date() }, load: @escaping Load, show: @escaping Show) {
     self.queue = queue
     self.now = now
+    self.load = load
     self.show = show
   }
 
@@ -32,6 +53,7 @@ final class PopupScheduler {
   func screenChanged() {
     timer?.cancel()
     timer = nil
+    waiting = nil
     screenEvents = [:]
     shownOnScreen = false
   }
@@ -41,8 +63,9 @@ final class PopupScheduler {
     screenEvents[id] = occurredAt
   }
 
-  /// Shows each popup in `response` triggered by an event on the screen in front when its delay has passed since the event occurred.
-  /// If it arrives after that time, it shows the popup at once. If a popup is waiting to be shown, a later one replaces it.
+  /// Loads the image of each popup in `response` triggered by an event on the screen in front at once,
+  /// and shows the popup when its delay has passed since the event occurred and the image has loaded.
+  /// If a popup is waiting to be shown, a later one replaces it.
   func receive(_ response: Madeleine_V1_CollectResponse) {
     for decision in response.decisions {
       guard !shownOnScreen,
@@ -54,29 +77,43 @@ final class PopupScheduler {
       }
       timer?.cancel()
       timer = nil
+      let next = Waiting(popup: decision.popup, holdout: decision.holdout)
+      waiting = next
       let wait = occurredAt.addingTimeInterval(TimeInterval(decision.delayMs) / 1000).timeIntervalSince(now())
       if wait <= 0 {
-        display(decision.popup, holdout: decision.holdout)
-        continue
+        next.due = true
+      } else {
+        let item = DispatchWorkItem { [weak self] in
+          next.due = true
+          self?.displayIfReady(next)
+        }
+        timer = item
+        queue.asyncAfter(deadline: .now() + wait, execute: item)
       }
-      let item = DispatchWorkItem { [weak self] in
-        self?.display(decision.popup, holdout: decision.holdout)
+      load(decision.popup) { [weak self] image in
+        next.image = image
+        next.loaded = true
+        self?.displayIfReady(next)
       }
-      timer = item
-      queue.asyncAfter(deadline: .now() + wait, execute: item)
     }
   }
 
-  private func display(_ popup: Madeleine_V1_Popup, holdout: Bool) {
+  /// Displays `candidate` if it still waits on the screen in front, its delay has passed and its image has loaded.
+  private func displayIfReady(_ candidate: Waiting) {
+    guard waiting === candidate, candidate.due, candidate.loaded else {
+      return
+    }
+    waiting = nil
     timer = nil
     shownOnScreen = true
+    let popup = candidate.popup
     shown.insert(popup.popupID)
     // Treat a held-out popup like a shown one up to this point, so that the control group differs only in not seeing it.
-    if holdout {
+    if candidate.holdout {
       track("popup_holdout", popup.popupID)
       return
     }
-    show(popup) { [weak self] name in
+    show(popup, candidate.image) { [weak self] name in
       self?.queue.async { self?.track(name, popup.popupID) }
     }
   }

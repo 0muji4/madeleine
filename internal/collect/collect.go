@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"mime"
 	"net/http"
 	"time"
 
@@ -81,6 +82,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // AppHandler receives a CollectRequest that the app's SDK POSTs with the visitor ID in the body, and returns a CollectResponse.
 // Apps send no Origin header and keep no cookies, and a page on another site cannot read other users' visitor IDs, so it checks neither.
+// Instead, it accepts only the Content-Type application/protobuf, which a page on another site cannot make the browser send.
 type AppHandler struct {
 	Recorder Recorder
 	Decider  Decider
@@ -90,6 +92,11 @@ type AppHandler struct {
 
 func (h *AppHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	receivedAt := time.Now()
+	// Browsers send this Content-Type to another origin only after a preflight, which the delivery server does not allow.
+	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/protobuf" {
+		http.Error(w, "the content type is not application/protobuf", http.StatusUnsupportedMediaType)
+		return
+	}
 	req, ok := readRequest(w, r)
 	if !ok {
 		return

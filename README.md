@@ -8,7 +8,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-Active-brightgreen)
 
-Madeleine is an open source web engagement tool. Its SDK records what users do on your website, and its delivery server, which you run yourself, shows popups to users based on that behavior.
+Madeleine is an open source web engagement tool. Its SDKs record what users do on your website and in your iOS and Android apps, and its delivery server, which you run yourself, shows popups to users based on that behavior.
 
 ![A user clicks "Add to cart" on the demo site, and a coupon popup appears](docs/images/demo.gif)
 
@@ -16,10 +16,10 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 
 ## Features
 
-- **Event measurement.** The SDK measures page views and custom events and sends them to the delivery server. The delivery server records each event in PostgreSQL once, even when the SDK sends it again.
-- **Popups without a website release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the target page and the delivery period.
+- **Event measurement.** The SDKs measure page views on the website, screen views in the apps, and custom events, and send them to the delivery server. The delivery server records each event in PostgreSQL once, even when an SDK sends it again.
+- **Popups without a release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the delivery period and the places to show them on: pages of the website and screens of the iOS and Android apps.
 - **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days.
-- **Linking user IDs.** When the website passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers and devices.
+- **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
 - **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
 - **Control groups and goal rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the goal rates of the two groups and shows how likely the difference is to be real.
 
@@ -55,11 +55,18 @@ Then show a popup:
 
 The recorded events are at http://127.0.0.1:8081/visitors, and the live view is at http://127.0.0.1:8081/live.
 
-## Adding the SDK to your website
+## Adding the SDK
+
+Each SDK sends events to the delivery server under the origin of your website. Configure the website's load balancer to forward requests under `/madeleine/` to port 8080 of the delivery server.
+
+In every SDK:
+
+- Event names that start with `popup_` are reserved for the popups that the SDK shows.
+- The delivery server uses the user ID without verifying it. Use an ID that is hard to guess, not an email address or a sequential number.
+
+### Website
 
 The SDK is the npm package `@madeleine/web`. It is not published to the npm registry yet. Run `npm pack` in `sdk/web` to build `madeleine-web-0.0.0.tgz`, and `npm install` that file in your website's project.
-
-The SDK sends events to `/madeleine/v1/events` on the website's own origin, and loads uploaded popup images from `/madeleine/images/`. Configure the website's load balancer to forward requests under `/madeleine/` to port 8080 of the delivery server.
 
 ```ts
 import {init, setUserId, track} from '@madeleine/web';
@@ -74,24 +81,28 @@ track('add_to_cart', {item_id: 'A-1001', price: 2980});
 setUserId();
 ```
 
+- The SDK sends events to `/madeleine/v1/events` and loads uploaded popup images from `/madeleine/images/`, both on the website's own origin.
 - The SDK removes the query from URLs before it sends them, except for the parameters listed in `queryParams`.
-- Event names that start with `popup_` are reserved for the popups that the SDK shows.
-- The delivery server uses the user ID without verifying it. Use an ID that is hard to guess, not an email address or a sequential number.
 - A popup image can also be a URL starting with `https` on your media host. If your website restricts images with a Content Security Policy, add that host to `img-src`. Uploaded images come from the website's own origin, so `'self'` covers them.
 
-## Adding the SDK to your iOS app
+### iOS and Android apps
+
+Pass the origin of your website to `configure`. The app's SDK sends events to `/madeleine/app/v1/events` under it. Call `start` at every launch, after the app knows whether a user is logged in, because the SDK holds the events until then.
+
+- The SDK measures a screen view each time another screen comes to the front, with the class name of the screen as the screen name.
+- The SDK generates a visitor ID at the first launch and stores it in a directory excluded from backups. Reinstalling the app gives it a new visitor ID.
+- The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to a network, when the app launches and when the app moves to the background.
+- To show a popup in an app, check the app on the operator pages and enter the screen name. The SDK draws the popup over the screen where the triggering event occurred, if that screen is still in front. A button URL that is a path opens that page of the website, and a custom URL scheme opens a screen of the app.
+
+#### iOS
 
 The iOS SDK is the Swift package `Madeleine` at the root of this repository, for iOS 15 or later. In Xcode, add the package by the URL of this repository.
-
-The SDK sends events to `/madeleine/app/v1/events` under the URL that you pass to `configure`. Use the same origin as the website, whose load balancer already forwards `/madeleine/` to the delivery server.
 
 ```swift
 import Madeleine
 
 // In application(_:didFinishLaunchingWithOptions:), before the first screen appears.
 Madeleine.configure(serverURL: URL(string: "https://www.example.com")!)
-
-// At every launch, after the app knows whether a user is logged in. The SDK holds the events until then.
 Madeleine.start(userID: currentUser?.id)
 
 // Measure a custom event. The SDK attaches the name of the screen in front.
@@ -101,24 +112,30 @@ Madeleine.track("add_to_cart", params: ["item_id": "A-1001", "price": 2980])
 Madeleine.setUserID(nil)
 ```
 
-- The SDK measures a screen view each time the UIViewController in front changes, with its class name as the screen name. It does so by replacing `viewDidAppear(_:)` of UIViewController. In SwiftUI apps, or if another library also replaces that method, pass `measuresScreenViews: false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
-- The SDK generates a visitor ID at the first launch and stores it in Application Support, excluded from backups. Reinstalling the app gives it a new visitor ID.
-- The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to the network, when the app launches and when the app moves to the background.
-- On the operator pages, check "iOS app" and enter the screen name to show a popup in the app. The SDK draws it with UIKit over the screen where the triggering event occurred, if that screen is still in front. A button URL that is a path opens that page of the website, and a custom URL scheme opens a screen of the app.
+The screens are UIViewControllers, and the SDK learns that one has come to the front by replacing `viewDidAppear(_:)` of UIViewController. In SwiftUI apps, or if another library also replaces that method, pass `measuresScreenViews: false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
 
-## Adding the SDK to your Android app
+#### Android
 
-The Android SDK is the library module `sdk/android/madeleine`, for Android 7.0 (API level 24) or later. It is not published to Maven Central yet. Include the module in your app's Gradle build.
+The Android SDK is the library module `sdk/android/madeleine`, for Android 7.0 (API level 24) or later. It is not published to Maven Central yet, so include the module in your app's Gradle build:
 
-The SDK sends events to `/madeleine/app/v1/events` under the URL that you pass to `configure`. Use the same origin as the website, whose load balancer already forwards `/madeleine/` to the delivery server.
+```kotlin
+// settings.gradle.kts
+include(":madeleine")
+project(":madeleine").projectDir = file("../madeleine/sdk/android/madeleine")
+
+// build.gradle.kts of your app module
+dependencies {
+    implementation(project(":madeleine"))
+}
+```
+
+The module applies the `com.android.library` plugin without a version, so declare it in the root `build.gradle.kts` with the version of the Android Gradle plugin that your app uses, for example `id("com.android.library") version "9.5.3" apply false`.
 
 ```kotlin
 import madeleine.Madeleine
 
 // In Application.onCreate, before the first Activity appears.
 Madeleine.configure(this, "https://www.example.com")
-
-// At every launch, after the app knows whether a user is logged in. The SDK holds the events until then.
 Madeleine.start(currentUser?.id)
 
 // Measure a custom event. The SDK attaches the name of the screen in front.
@@ -128,10 +145,7 @@ Madeleine.track("add_to_cart", mapOf("item_id" to "A-1001", "price" to 2980))
 Madeleine.setUserId(null)
 ```
 
-- The SDK measures a screen view each time another Activity comes to the front, with its class name as the screen name. In apps that switch screens within one Activity, pass `measuresScreenViews = false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
-- The SDK generates a visitor ID at the first launch and stores it in the no-backup directory. Reinstalling the app gives it a new visitor ID.
-- The SDK keeps the events that it could not send for up to 72 hours, and sends them when the device connects to a network, when the app launches and when the app moves to the background.
-- On the operator pages, check "Android app" and enter the screen name to show a popup in the app. The SDK draws it in a Dialog over the Activity where the triggering event occurred, if that screen is still in front. The back operation closes it. A button URL that is a path opens that page of the website, and a custom URL scheme opens a screen of the app.
+The screens are Activities. In apps that switch screens within one Activity, pass `measuresScreenViews = false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears. The back operation closes a popup.
 
 ## Configuration
 
@@ -140,7 +154,7 @@ The delivery server reads its configuration from environment variables. It recei
 | Variable | Description | Default |
 | --- | --- | --- |
 | `DATABASE_URL` | The PostgreSQL connection URL. Its `pool_max_conns` parameter (for example `?pool_max_conns=10`) sets the maximum number of connections. | |
-| `WEBSITE_ORIGIN` | The origin of the website, for example `https://www.example.com`. The delivery server accepts events only from requests whose Origin header matches it. Required. | |
+| `WEBSITE_ORIGIN` | The origin of the website, for example `https://www.example.com`. The delivery server accepts events from the website's SDK only from requests whose Origin header matches it. The apps' SDKs send to another path without this check. Required. | |
 | `OPERATOR_ADDR` | The address of the operator pages. | `127.0.0.1:8081` |
 | `TZ` | The time zone of the dates and times on the operator pages, for example `Asia/Tokyo`. | The system time zone |
 | `READ_TIMEOUT`, `WRITE_TIMEOUT` | The timeouts for reading a request and writing a response. | `10s` |

@@ -43,6 +43,10 @@ Table 1 shows an example of four users who matched the delivery conditions of a 
 
 Even if v-2c9d matches the delivery conditions again the next day, v-2c9d stays in the control group, so the popup is not shown.
 
+#### R4 The delivery server does not accept changes to the control group ratio after the delivery starts.
+
+If the ratio changed during delivery, the probability that a user who matches the delivery conditions enters the control group would differ before and after the change. For example, with 10% in the first half and 40% in the second half, the control group would contain more users from the second half. When user behavior changes with the time of year, as at the end of the year, the difference between the two groups would then include the difference in timing and would no longer represent the effect of the popup. Lowering the ratio after the delivery period ends and extending the period causes the same problem, because the users of the extended period join only the shown group. Optimizely also recommends duplicating the experiment instead of changing the traffic allocation of a running experiment ([Optimizely](https://support.optimizely.com/hc/en-us/articles/4410283964301)). A marketer who wants to show the popup to every user registers a new popup whose control group ratio is 0%.
+
 ## Out of scope
 
 - Comparing several popups with different content

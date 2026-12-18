@@ -227,6 +227,8 @@ func TestPagesChangeTheControlGroupAndTheConversionEvent(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
+	// The delivery period starts at 2026-12-20 00:00.
+	pages.now = func() time.Time { return time.Date(2026, 12, 19, 10, 0, 0, 0, jst) }
 	popup, err := parseForm(validForm(), jst)
 	if err != nil {
 		t.Fatalf("parsing a valid form: %v", err)
@@ -280,23 +282,27 @@ func TestPagesLockTheConversionEventAfterADeliveryWithAControlGroupStarts(t *tes
 	changed.Set("holdout_percent", "20")
 	changed.Set("conversion_event_name", "add_to_cart")
 	changed.Set("conversion_window_days", "7")
+	changedWithoutControlGroup := validForm()
+	changedWithoutControlGroup.Set("conversion_event_name", "add_to_cart")
+	changedWithoutControlGroup.Set("conversion_window_days", "7")
 	const wantMessage = "The conversion event and the conversion window cannot change after the delivery of a popup with a control group starts."
 	// The delivery period starts at 2026-12-20 00:00.
 	tests := []struct {
 		name       string
 		id         string
+		form       url.Values
 		now        time.Time
 		wantStatus int
 		wantEvent  string
 	}{
-		{name: "a_minute_before_the_start", id: registerPopup(t, pool, popup), now: time.Date(2026, 12, 19, 23, 59, 0, 0, jst), wantStatus: http.StatusSeeOther, wantEvent: "add_to_cart"},
-		{name: "at_the_start", id: registerPopup(t, pool, popup), now: time.Date(2026, 12, 20, 0, 0, 0, 0, jst), wantStatus: http.StatusBadRequest, wantEvent: "purchase"},
-		{name: "without_a_control_group_at_the_start", id: registerPopup(t, pool, withoutControlGroup), now: time.Date(2026, 12, 20, 0, 0, 0, 0, jst), wantStatus: http.StatusSeeOther, wantEvent: "add_to_cart"},
+		{name: "a_minute_before_the_start", id: registerPopup(t, pool, popup), form: changed, now: time.Date(2026, 12, 19, 23, 59, 0, 0, jst), wantStatus: http.StatusSeeOther, wantEvent: "add_to_cart"},
+		{name: "at_the_start", id: registerPopup(t, pool, popup), form: changed, now: time.Date(2026, 12, 20, 0, 0, 0, 0, jst), wantStatus: http.StatusBadRequest, wantEvent: "purchase"},
+		{name: "without_a_control_group_at_the_start", id: registerPopup(t, pool, withoutControlGroup), form: changedWithoutControlGroup, now: time.Date(2026, 12, 20, 0, 0, 0, 0, jst), wantStatus: http.StatusSeeOther, wantEvent: "add_to_cart"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pages.now = func() time.Time { return tt.now }
-			update := formRequest("/popups/"+tt.id, changed)
+			update := formRequest("/popups/"+tt.id, tt.form)
 			update.SetPathValue("id", tt.id)
 			rec := httptest.NewRecorder()
 
@@ -320,6 +326,61 @@ func TestPagesLockTheConversionEventAfterADeliveryWithAControlGroupStarts(t *tes
 			}
 			if stored.ConversionEventName != tt.wantEvent {
 				t.Errorf("POST /popups/%s at %v: conversion event = %q, want %q", tt.id, tt.now, stored.ConversionEventName, tt.wantEvent)
+			}
+		})
+	}
+}
+
+func TestPagesLockTheControlGroupPercentageAfterTheDeliveryStarts(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	registered := validForm()
+	registered.Set("holdout_percent", "20")
+	popup, err := parseForm(registered, jst)
+	if err != nil {
+		t.Fatalf("parsing a valid form: %v", err)
+	}
+	changed := validForm()
+	const wantMessage = "The control group percentage cannot change after the delivery starts."
+	// The delivery period starts at 2026-12-20 00:00.
+	tests := []struct {
+		name        string
+		id          string
+		now         time.Time
+		wantStatus  int
+		wantPercent int
+	}{
+		{name: "a_minute_before_the_start", id: registerPopup(t, pool, popup), now: time.Date(2026, 12, 19, 23, 59, 0, 0, jst), wantStatus: http.StatusSeeOther, wantPercent: 0},
+		{name: "at_the_start", id: registerPopup(t, pool, popup), now: time.Date(2026, 12, 20, 0, 0, 0, 0, jst), wantStatus: http.StatusBadRequest, wantPercent: 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pages.now = func() time.Time { return tt.now }
+			update := formRequest("/popups/"+tt.id, changed)
+			update.SetPathValue("id", tt.id)
+			rec := httptest.NewRecorder()
+
+			pages.Update(rec, update)
+			stored, err := getPopup(t.Context(), pool, tt.id)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("POST /popups/%s at %v: status = %d, want %d", tt.id, tt.now, rec.Code, tt.wantStatus)
+			}
+			if tt.wantStatus == http.StatusBadRequest {
+				body := rec.Body.String()
+				if !strings.Contains(body, wantMessage) {
+					t.Errorf("POST /popups/%s at %v: body does not contain %q:\n%s", tt.id, tt.now, wantMessage, body)
+				}
+				if got := submittedValues(t, strings.NewReader(body)).Get("holdout_percent"); got != "20" {
+					t.Errorf("POST /popups/%s at %v: the form shows the percentage %q, want the registered %q", tt.id, tt.now, got, "20")
+				}
+			}
+			if err != nil {
+				t.Fatalf("getting the popup: %v", err)
+			}
+			if stored.HoldoutPercent != tt.wantPercent {
+				t.Errorf("POST /popups/%s at %v: percentage = %d, want %d", tt.id, tt.now, stored.HoldoutPercent, tt.wantPercent)
 			}
 		})
 	}

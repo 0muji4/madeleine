@@ -394,43 +394,62 @@ func TestAppHandler(t *testing.T) {
 	}}
 
 	tests := []struct {
-		name       string
-		visitorID  string
-		platform   madeleinev1.Platform
-		cookie     []string
-		wantStatus int
-		wantEvents []Event
+		name        string
+		contentType string
+		visitorID   string
+		platform    madeleinev1.Platform
+		cookie      []string
+		wantStatus  int
+		wantEvents  []Event
 	}{
 		{
-			name:       "visitor ID in the body",
+			name:        "visitor ID in the body",
+			contentType: "application/protobuf",
+			visitorID:   visitor,
+			platform:    madeleinev1.Platform_PLATFORM_IOS,
+			wantStatus:  http.StatusOK,
+			wantEvents:  converted,
+		},
+		{
+			name:        "cookie of another visitor",
+			contentType: "application/protobuf",
+			visitorID:   visitor,
+			platform:    madeleinev1.Platform_PLATFORM_IOS,
+			cookie:      []string{visitorCookie + "=N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"},
+			wantStatus:  http.StatusOK,
+			wantEvents:  converted,
+		},
+		{
+			name:        "content type that a page on another site makes the browser send",
+			contentType: "text/plain;charset=UTF-8",
+			visitorID:   visitor,
+			platform:    madeleinev1.Platform_PLATFORM_IOS,
+			wantStatus:  http.StatusUnsupportedMediaType,
+		},
+		{
+			name:       "content type is missing",
 			visitorID:  visitor,
 			platform:   madeleinev1.Platform_PLATFORM_IOS,
-			wantStatus: http.StatusOK,
-			wantEvents: converted,
+			wantStatus: http.StatusUnsupportedMediaType,
 		},
 		{
-			name:       "cookie of another visitor",
-			visitorID:  visitor,
-			platform:   madeleinev1.Platform_PLATFORM_IOS,
-			cookie:     []string{visitorCookie + "=N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"},
-			wantStatus: http.StatusOK,
-			wantEvents: converted,
+			name:        "visitor ID is missing",
+			contentType: "application/protobuf",
+			platform:    madeleinev1.Platform_PLATFORM_IOS,
+			wantStatus:  http.StatusBadRequest,
 		},
 		{
-			name:       "visitor ID is missing",
-			platform:   madeleinev1.Platform_PLATFORM_IOS,
-			wantStatus: http.StatusBadRequest,
+			name:        "visitor ID is lowercase",
+			contentType: "application/protobuf",
+			visitorID:   "qh4x7kd2mzb6jw3rnt5ypvlc2e",
+			platform:    madeleinev1.Platform_PLATFORM_IOS,
+			wantStatus:  http.StatusBadRequest,
 		},
 		{
-			name:       "visitor ID is lowercase",
-			visitorID:  "qh4x7kd2mzb6jw3rnt5ypvlc2e",
-			platform:   madeleinev1.Platform_PLATFORM_IOS,
-			wantStatus: http.StatusBadRequest,
-		},
-		{
-			name:       "platform is missing",
-			visitorID:  visitor,
-			wantStatus: http.StatusBadRequest,
+			name:        "platform is missing",
+			contentType: "application/protobuf",
+			visitorID:   visitor,
+			wantStatus:  http.StatusBadRequest,
 		},
 	}
 	for _, tt := range tests {
@@ -451,6 +470,7 @@ func TestAppHandler(t *testing.T) {
 				t.Fatal(err)
 			}
 			req := httptest.NewRequest(http.MethodPost, "/madeleine/app/v1/events", bytes.NewReader(body))
+			req.Header.Set("Content-Type", tt.contentType)
 			req.Header["Cookie"] = tt.cookie
 			recorder := &fakeRecorder{}
 			rec := httptest.NewRecorder()
@@ -483,8 +503,10 @@ func TestAppHandlerRejectsRequestsOver300PerMinute(t *testing.T) {
 		}
 		handler := &AppHandler{Recorder: &fakeRecorder{}, Decider: &fakeDecider{}}
 		serve := func() *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodPost, "/madeleine/app/v1/events", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/protobuf")
 			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/madeleine/app/v1/events", bytes.NewReader(body)))
+			handler.ServeHTTP(rec, req)
 			return rec
 		}
 		// The clock in synctest.Test starts at 00:00:00 and advances with time.Sleep.

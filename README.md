@@ -176,7 +176,10 @@ madeleine/
 ├── sdk/web/               The SDK for websites (TypeScript)
 │   └── demo/              A Vite demo site that runs the SDK against a local delivery server
 ├── sdk/ios/               The SDK for iOS apps (Swift)
+│   └── demo/              An Xcode app that uses the local Swift package
 ├── sdk/android/           The SDK for Android apps (Kotlin)
+│   ├── madeleine/         The SDK library module
+│   └── demo/              An app that uses the local SDK module
 ├── Package.swift          The Swift package of the iOS SDK
 ├── docs/                  Design documents
 └── compose.yaml           PostgreSQL for development

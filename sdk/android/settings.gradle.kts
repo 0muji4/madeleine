@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "madeleine-android"
 include(":madeleine")
+include(":demo")

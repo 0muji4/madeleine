@@ -77,6 +77,8 @@
       if let image {
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
+        // Shrink a wide image to the card, instead of letting its width push the card past the screen.
+        imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         imageView.layer.cornerRadius = 8
         imageView.clipsToBounds = true
         imageView.heightAnchor.constraint(

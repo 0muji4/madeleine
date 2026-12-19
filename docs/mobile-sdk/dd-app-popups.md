@@ -96,7 +96,20 @@ The SDK follows the same steps for users in the control group. The SDK loads the
 
 ### Display within 1 second
 
-The time from the occurrence of the event that meets the conditions to the display consists of the round trip to the delivery server, the recording and evaluation by the delivery server, loading the image, and drawing. The recording and evaluation by the delivery server are the same processing as for the website (DD: In-session delivery conditions). The times of the round trip from the app, loading the image, and drawing are to be measured on a real device during implementation and written in this DD.
+The time from the occurrence of the event that meets the conditions to the display consists of the round trip to the delivery server, loading the image, and drawing. The round trip includes the recording and evaluation by the delivery server, which are the same processing as for the website (DD: In-session delivery conditions).
+
+Table 1 shows the time from meeting the behavior conditions to the display, measured 20 times each with and without an image on a Pixel 8a (Android 17) connected over Wi-Fi 5 to a delivery server on the same LAN. The popup with an image used a 194,306-byte image.
+
+| Part | Without an image (median / maximum) | With an image (median / maximum) |
+| --- | --- | --- |
+| Round trip to the delivery server | 77 ms / 99 ms | 81 ms / 95 ms |
+| Loading the image | None | 70 ms / 100 ms |
+| Drawing | 31 ms / 42 ms | 43 ms / 66 ms |
+| Total | 109 ms / 137 ms | 193 ms / 226 ms |
+
+Table 1: Time from meeting the behavior conditions to the display, measured 20 times each with and without an image on a Pixel 8a (Android 17) over Wi-Fi 5 with a delivery server on the same LAN. Drawing is the time from the end of both the round trip and the image loading to the first frame of the popup.
+
+Even with an image, the maximum total is 226 ms, which leaves about 770 ms before 1 second. With a delivery server on the internet, the round trip and the image loading each add the latency of the path from the device to the delivery server, and the remaining 770 ms is available for that latency. The round trip and the image loading depend on the network and the delivery server rather than on the OS, so the same values apply to iOS. Drawing depends on the OS, and Table 1 includes only drawing on Android. Even if drawing on iOS took 660 ms, 10 times the maximum of 66 ms on Android, the total would be 226 − 66 + 660 = 820 ms, within 1 second.
 
 ## Out of scope
 

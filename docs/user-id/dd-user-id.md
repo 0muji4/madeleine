@@ -73,6 +73,17 @@ For these reasons, this DD adopts the chosen design, which keeps the events tabl
 
 ## Detailed design
 
+### Event format
+
+The SDK sends the Event decided in DD: Collecting events with an added user ID field. For events that occur while no one is logged in, the SDK leaves this field empty. The delivery server does not record the received user ID in the events table, and records it in the periods of the link table instead (Q2).
+
+```proto
+message Event {
+  // The fields from event_id to occurred_at_ms (1 to 5) do not change
+  string user_id = 6;  // User ID of the member who was logged in when the event occurred
+}
+```
+
 ### How the delivery server divides periods
 
 The delivery server compares the events in a request, in order of occurrence time, with the latest period of the visitor ID.

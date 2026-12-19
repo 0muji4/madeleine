@@ -73,6 +73,7 @@ jobs:
       # swift test runs on macOS, so it skips the code that uses UIKit.
       - run: swift test
       - run: xcodebuild build -scheme Madeleine -destination 'generic/platform=iOS Simulator'
+      - run: xcodebuild build -project sdk/ios/demo/MadeleineDemo.xcodeproj -scheme MadeleineDemo -destination 'generic/platform=iOS Simulator'
 
   sdk-android:
     runs-on: ubuntu-latest

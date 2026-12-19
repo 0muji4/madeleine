@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The local delivery server is on the local network, which Android 17 opens only with this permission. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <application android:name=".DemoApplication" android:networkSecurityConfig="@xml/network_security_config" android:label="Madeleine Demo" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".DetailActivity" android:exported="false" />
+        <activity android:name=".HomeActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

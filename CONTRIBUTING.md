@@ -53,6 +53,8 @@ npm ci
 npm run dev
 ```
 
+The mobile demos in `sdk/ios/demo` and `sdk/android/demo` also run the SDK against the local delivery server, at `localhost:8080` from the iOS Simulator and at `10.0.2.2:8080` from the Android Emulator. Open `sdk/ios/demo/MadeleineDemo.xcodeproj` in Xcode and run the MadeleineDemo scheme on an iOS Simulator. For Android, open `sdk/android` in Android Studio, run the demo module on an emulator, and allow the access to devices on the local network that the demo asks for at launch.
+
 ## Changing the messages
 
 The messages between the SDK and the delivery server are defined with Protocol Buffers in `proto/`. After changing a definition, run this command in `sdk/web` to regenerate the Go code (`internal/gen/`) and the TypeScript code (`sdk/web/src/gen/`), and commit the generated code too:

@@ -1024,8 +1024,8 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 		HoldoutPercent: 20,
 	}
 	sale.ID = registerPopup(t, pool, sale)
-	// A user is u: and the user ID while logged in, and v: and the visitor ID otherwise.
-	buckets := map[string]int{"u:u-1001": 10, "v:v-7f3a": 30}
+	// A user is u: and the user ID of the latest period while logged in, and v: and the visitor ID otherwise.
+	buckets := map[string]int{"u:u-1001": 10, "v:v-7f3a": 30, "v:v-8b41": 30}
 	decider := &Decider{pool: pool, bucket: func(popupID, userKey string) int {
 		bucket, ok := buckets[userKey]
 		if popupID != sale.ID || !ok {
@@ -1033,22 +1033,30 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 		}
 		return bucket
 	}}
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	view := collect.Event{Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}
+	// A search without a login in the same request ends the period of u-1001 after the page view.
+	search := collect.Event{Name: "search", Params: map[string]any{"query": "coat"}, URL: "/search", OccurredAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}
 	tests := []struct {
 		name        string
 		visitorID   string
-		userID      string
-		at          time.Time
+		userIDs     []string
 		wantHoldout bool
 	}{
-		{name: "visitor_without_a_login", visitorID: "v-7f3a", at: time.Date(2026, 12, 21, 10, 0, 0, 0, jst), wantHoldout: false},
-		{name: "user_id_in_a_browser", visitorID: "v-2c9d", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 1, 0, 0, jst), wantHoldout: true},
-		{name: "same_user_id_in_another_browser", visitorID: "v-5e21", userID: "u-1001", at: time.Date(2026, 12, 21, 10, 2, 0, 0, jst), wantHoldout: true},
+		{name: "visitor_without_a_login", visitorID: "v-7f3a", userIDs: []string{""}, wantHoldout: false},
+		{name: "user_id_in_a_browser", visitorID: "v-2c9d", userIDs: []string{"u-1001"}, wantHoldout: true},
+		{name: "same_user_id_in_another_browser", visitorID: "v-5e21", userIDs: []string{"u-1001"}, wantHoldout: true},
+		{name: "logout_after_the_trigger", visitorID: "v-8b41", userIDs: []string{"u-1001", ""}, wantHoldout: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			events := []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: tt.at, ReceivedAt: tt.at, UserID: tt.userID}}
+			events := []collect.Event{view, search}[:len(tt.userIDs)]
+			for i := range events {
+				events[i].VisitorID, events[i].UserID = tt.visitorID, tt.userIDs[i]
+			}
+			recordEvents(t, pool, events)
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, tt.at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)

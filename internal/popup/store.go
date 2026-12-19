@@ -167,7 +167,8 @@ const userRanges = `
 	)`
 
 // popupsNotShown returns, newest first, the popups whose delivery period includes at and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID.
-func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, error) {
+// It also returns the user ID of that period, which is empty without a login.
+func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, string, error) {
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	// With LATERAL, PostgreSQL looks up, for each popup, only the partial indexes of the months since the start of its delivery period.
 	rows, err := pool.Query(ctx, `
@@ -183,7 +184,8 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
 				WHERE c.popup_id = popups.popup_id
-			) AS behavior_conditions
+			) AS behavior_conditions,
+			coalesce((SELECT user_id FROM latest), '') AS user_id
 		FROM popups
 		LEFT JOIN LATERAL (
 			SELECT true AS shown
@@ -201,9 +203,23 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 		WHERE starts_at <= $2 AND $2 < ends_at + interval '1 minute' AND impression.shown IS NULL
 		ORDER BY registered_at DESC, popup_id`, visitorID, at)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
+	// Every row has the user ID of the same latest period.
+	type popupForUser struct {
+		Popup
+		UserID string `db:"user_id"`
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[popupForUser])
+	if err != nil {
+		return nil, "", err
+	}
+	popups := make([]Popup, len(found))
+	var userID string
+	for i, f := range found {
+		popups[i], userID = f.Popup, f.UserID
+	}
+	return popups, userID, nil
 }
 
 // sessionStart returns the occurrence time of the first event of the session that includes the event that the user of the latest period of the visitor visitorID caused at at.

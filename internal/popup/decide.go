@@ -46,9 +46,14 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 // and the event names of the conditions of the popups not yet shown to that user.
 func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
 	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
-	popups, err := popupsNotShown(ctx, d.pool, visitorID, at)
+	popups, userID, err := popupsNotShown(ctx, d.pool, visitorID, at)
 	if err != nil {
 		return nil, nil, err
+	}
+	// The key of a user is the user ID while logged in, and the visitor ID otherwise.
+	userKey := "v:" + visitorID
+	if userID != "" {
+		userKey = "u:" + userID
 	}
 	names := conditionEventNames(popups)
 	var decisions []*madeleinev1.PopupDecision
@@ -56,7 +61,7 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect
 		if e.Name != pageView && e.Name != screenView && !slices.Contains(names, e.Name) {
 			continue
 		}
-		decision, err := d.decide(ctx, visitorID, popups, e)
+		decision, err := d.decide(ctx, visitorID, userKey, popups, e)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -68,8 +73,8 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect
 }
 
 // decide returns the first popup in popups that is shown on the page or screen of trigger and meets its delivery conditions at the time of trigger.
-// It returns nil if there is none.
-func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
+// It holds the popup out if the user whose key is userKey is in its control group. It returns nil if there is none.
+func (d *Decider) decide(ctx context.Context, visitorID, userKey string, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
 	u, err := url.Parse(trigger.URL)
 	if err != nil {
 		return nil, nil
@@ -99,7 +104,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 		// decide evaluates a popup without behavior conditions only by a view of its page or screen.
 		if len(p.BehaviorConditions) == 0 {
 			if trigger.Name == view {
-				return d.decision(trigger, p, displayDelay), nil
+				return d.decision(trigger, p, displayDelay, userKey), nil
 			}
 			continue
 		}
@@ -108,7 +113,7 @@ func (d *Decider) decide(ctx context.Context, visitorID string, popups []Popup, 
 			return nil, err
 		}
 		if ok {
-			return d.decision(trigger, p, 0), nil
+			return d.decision(trigger, p, 0, userKey), nil
 		}
 	}
 	return nil, nil
@@ -237,14 +242,9 @@ func (k *counter) readPageViews(ctx context.Context) error {
 }
 
 // decision returns the decision for p triggered by trigger, with the delay delay.
-// If the user is in the control group of p, the decision holds p out.
-func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration) *madeleinev1.PopupDecision {
+// If the user whose key is userKey is in the control group of p, the decision holds p out.
+func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration, userKey string) *madeleinev1.PopupDecision {
 	decision := popupDecision(trigger, p, delay)
-	// A user is the user ID while logged in, and the visitor ID otherwise.
-	userKey := "v:" + trigger.VisitorID
-	if trigger.UserID != "" {
-		userKey = "u:" + trigger.UserID
-	}
 	if d.bucket(p.ID, userKey) < p.HoldoutPercent {
 		// The SDK draws nothing for a held-out popup, so it needs only the ID.
 		decision.Popup = &madeleinev1.Popup{PopupId: p.ID}

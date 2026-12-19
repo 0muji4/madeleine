@@ -50,9 +50,9 @@ When Feature 4 is complete, marketers can use the behavior that a user performed
 
 This feature solves the part of Problem 1 in which engineers need to write code for each campaign to use multiple recent actions as delivery conditions. In Feature 4, marketers specify in-session behavior conditions when they register an engagement on the delivery server. Feature 4 combines the behavior that Feature 1 stores with the delivery of Feature 3, so it comes after Feature 3.
 
-### Feature 5: Linking user IDs and segments
+### Feature 5: Linking user IDs and cross-session delivery conditions
 
-When Feature 5 is complete, engineers can link the user ID of a logged-in user to the visitor ID, and marketers can use cumulative behavior across sessions as delivery conditions. Marketers define groups of users who match conditions (segments) and use them as delivery conditions. This feature covers storing behavior data per user and delivery based on behavior data.
+When Feature 5 is complete, engineers can link the user ID of a logged-in user to the visitor ID, and marketers can use cumulative behavior across sessions as delivery conditions. This feature covers storing behavior data per user and delivery based on behavior data.
 
 This feature solves the part of Problem 1 in which marketers need to wait for GA4 aggregation to use cumulative behavior as delivery conditions. In Feature 5, cumulative behavior is also reflected in delivery conditions within a few seconds of its occurrence. To combine behavior across sessions, this product needs to identify the same user across multiple sessions and browsers. Therefore, Feature 5 comes after Feature 4, which handles only in-session behavior.
 
@@ -76,7 +76,7 @@ Figure 4 shows the overall picture of this product after all seven features are 
 
 ![Figure 4: Overall picture of the product after all seven features are built](images/product-4.svg)
 
-Figure 4: Overall picture of the product after all seven features are built. The left side shows the user's device, the center shows the website's load balancer and existing systems, and the right side shows the delivery server. The number at the top right of each component is the feature that adds that component. Colored frames are components that Feature 1, which is already implemented, built. Dashed frames are existing components of the website. The delivery server runs separately from the website's API server and DB. The website exchanges events and engagements with the delivery server through the load balancer. The dashed line between the app and the delivery server shows an exchange whose route is not yet decided.
+Figure 4: Overall picture of the product after all seven features are built. The left side shows the user's device, the center shows the website's load balancer and existing systems, and the right side shows the delivery server. The number at the top right of each component is the feature that adds that component. Solid frames are components of this product, and dashed frames are existing components of the website. The delivery server runs separately from the website's API server and DB. The website and the apps exchange events and engagements with the delivery server through the website's load balancer.
 
 ## References
 

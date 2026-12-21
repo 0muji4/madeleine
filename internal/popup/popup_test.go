@@ -40,6 +40,7 @@ func validForm() url.Values {
 		"first_used_from":        {""},
 		"first_used_before":      {""},
 		"languages":              {""},
+		"countries":              {""},
 		"app_version_from":       {""},
 		"app_version_before":     {""},
 		"property_name":          {"", "", ""},
@@ -75,6 +76,7 @@ func TestParseForm(t *testing.T) {
 		"first_used_from":        {"2027-01-01T00:00"},
 		"first_used_before":      {""},
 		"languages":              {" ja, EN-us ,"},
+		"countries":              {" jp, US "},
 		"app_version_from":       {" 3.2.0 "},
 		"app_version_before":     {""},
 		"property_name":          {"plan", "", "points"},
@@ -102,6 +104,7 @@ func TestParseForm(t *testing.T) {
 		ConversionWindowDays: 1,
 		FirstUsedFrom:        &firstUsedFrom,
 		Languages:            []string{"ja", "en-us"},
+		Countries:            []string{"JP", "US"},
 		AppVersionFrom:       []int32{3, 2},
 		UserPropertyConditions: []UserPropertyCondition{
 			{Name: "plan", Comparison: "in", StringValues: []string{"free", "trial"}},
@@ -367,10 +370,11 @@ func TestParseFormChecksFirstUseRanges(t *testing.T) {
 	}
 }
 
-func TestParseFormChecksLanguagesAndVersions(t *testing.T) {
+func TestParseFormChecksLanguagesCountriesAndVersions(t *testing.T) {
 	tests := []struct {
 		name      string
 		languages string
+		countries string
 		from      string
 		before    string
 		wantErr   bool
@@ -379,6 +383,8 @@ func TestParseFormChecksLanguagesAndVersions(t *testing.T) {
 		{name: "language_with_a_script_and_a_region", languages: "zh-Hant-TW", wantErr: false},
 		{name: "language_with_an_underscore", languages: "en_US", wantErr: true},
 		{name: "languages_separated_by_spaces", languages: "ja en", wantErr: true},
+		{name: "country_of_three_letters", countries: "JPN", wantErr: true},
+		{name: "country_with_a_digit", countries: "J1", wantErr: true},
 		{name: "range_of_versions", from: "3.9", before: "3.10", wantErr: false},
 		{name: "versions_that_are_the_same", from: "3.2", before: "3.2.0", wantErr: true},
 		{name: "upper_version_below_the_lower", from: "3.2.1", before: "3.2", wantErr: true},
@@ -389,13 +395,14 @@ func TestParseFormChecksLanguagesAndVersions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			form := validForm()
 			form.Set("languages", tt.languages)
+			form.Set("countries", tt.countries)
 			form.Set("app_version_from", tt.from)
 			form.Set("app_version_before", tt.before)
 
 			_, err := parseForm(form, jst)
 
 			if (err != nil) != tt.wantErr {
-				t.Errorf("parseForm(form with languages %q and versions %q to %q) error = %v, wantErr %v", tt.languages, tt.from, tt.before, err, tt.wantErr)
+				t.Errorf("parseForm(form with languages %q, countries %q and versions %q to %q) error = %v, wantErr %v", tt.languages, tt.countries, tt.from, tt.before, err, tt.wantErr)
 			}
 		})
 	}

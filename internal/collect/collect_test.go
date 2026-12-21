@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"reflect"
 	"strings"
 	"testing"
@@ -238,13 +239,14 @@ func TestHandlerReturnsTheDecisionsForTheEvents(t *testing.T) {
 		Decisions:           []*madeleinev1.PopupDecision{decision},
 		ConditionEventNames: []string{"add_to_cart"},
 	}
-	wantClient := Client{Language: "ja-JP"}
+	// httptest.NewRequest connects from 192.0.2.1, which addressCountries returns as the country.
+	wantClient := Client{Language: "ja-JP", Country: "192.0.2.1"}
 	wantEventIDs := []string{"4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a", "7c9e6679-7425-40de-944b-e07fc1f90ae7"}
 	const wantContentType = "application/protobuf"
 	rec := httptest.NewRecorder()
 
 	before := time.Now()
-	(&Handler{Recorder: &fakeRecorder{}, Decider: decider, Origin: website}).ServeHTTP(rec, req)
+	(&Handler{Recorder: &fakeRecorder{}, Decider: decider, Locator: Locator{Countries: addressCountries{}}, Origin: website}).ServeHTTP(rec, req)
 	after := time.Now()
 
 	if rec.Code != http.StatusOK {
@@ -608,4 +610,48 @@ func TestAppHandlerRejectsRequestsOver300PerMinute(t *testing.T) {
 			t.Errorf("request 301: Retry-After = %q, want %q", got, "30")
 		}
 	})
+}
+
+// addressCountries returns the IP address as its country, so that a test can see which address the Locator chose.
+type addressCountries struct{}
+
+func (addressCountries) Country(addr netip.Addr) string {
+	return addr.String()
+}
+
+func TestLocatorTakesTheAddressThatTheFirstTrustedProxyAdded(t *testing.T) {
+	tests := []struct {
+		name      string
+		proxies   int
+		forwarded []string
+		want      string
+	}{
+		{name: "no_proxy", proxies: 0, forwarded: []string{"198.51.100.9"}, want: "203.0.113.7"},
+		{name: "load_balancer", proxies: 1, forwarded: []string{"198.51.100.9, 192.0.2.10"}, want: "192.0.2.10"},
+		{name: "cdn_and_load_balancer", proxies: 2, forwarded: []string{"198.51.100.9, 192.0.2.10, 192.0.2.20"}, want: "192.0.2.10"},
+		{name: "two_headers", proxies: 1, forwarded: []string{"198.51.100.9", "192.0.2.10"}, want: "192.0.2.10"},
+		{name: "fewer_addresses_than_proxies", proxies: 2, forwarded: []string{"192.0.2.10"}, want: ""},
+		{name: "not_an_address", proxies: 1, forwarded: []string{"unknown"}, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
+			req.RemoteAddr = "203.0.113.7:51234"
+			req.Header["X-Forwarded-For"] = tt.forwarded
+
+			got := Locator{Countries: addressCountries{}, TrustedProxies: tt.proxies}.country(req)
+
+			if got != tt.want {
+				t.Errorf("country() with %d proxies and X-Forwarded-For %q = %q, want %q", tt.proxies, tt.forwarded, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLocatorFindsNoCountryWithoutADatabase(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", nil)
+
+	if got := (Locator{}).country(req); got != "" {
+		t.Errorf("country() without a database = %q, want none", got)
+	}
 }

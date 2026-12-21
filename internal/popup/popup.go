@@ -49,6 +49,8 @@ type Popup struct {
 	// AppVersionFrom and AppVersionBefore are the range of the app versions in which the popup is shown, as returned by parseVersion. nil means no limit.
 	AppVersionFrom   []int32 `db:"app_version_from"`
 	AppVersionBefore []int32 `db:"app_version_before"`
+	// Countries are the uppercase country codes of the users to whom the popup is shown. nil means every country.
+	Countries []string `db:"countries"`
 	// UserPropertyConditions are the conditions on user properties, all of which a user must meet.
 	UserPropertyConditions []UserPropertyCondition `db:"user_property_conditions"`
 }
@@ -171,6 +173,16 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		}
 		p.Languages = append(p.Languages, tag)
 	}
+	for code := range strings.SplitSeq(form.Get("countries"), ",") {
+		code = strings.ToUpper(strings.TrimSpace(code))
+		if code == "" {
+			continue
+		}
+		if !countryCodePattern.MatchString(code) {
+			return Popup{}, &formError{field: "countries", message: "Enter two-letter country codes such as JP, separated by commas."}
+		}
+		p.Countries = append(p.Countries, code)
+	}
 	if p.AppVersionFrom, err = parseOptionalVersion(form.Get("app_version_from")); err != nil {
 		return Popup{}, err
 	}
@@ -230,6 +242,9 @@ func parseOptionalTime(value string, location *time.Location) (*time.Time, error
 	}
 	return &t, nil
 }
+
+// countryCodePattern matches an uppercase two-letter country code of ISO 3166-1.
+var countryCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
 
 // languageTagPattern matches a language tag in which letters and digits are joined by hyphens.
 var languageTagPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

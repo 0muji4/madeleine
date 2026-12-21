@@ -20,6 +20,9 @@ import (
 
 // Pages serves the pages on which marketers register popups.
 type Pages struct {
+	// CountryDatabase finds the countries of users. When it is nil or has no loaded file, the form warns that popups with countries are shown to no user.
+	CountryDatabase interface{ Loaded() bool }
+
 	pool     *pgxpool.Pool
 	location *time.Location
 	now      func() time.Time
@@ -128,9 +131,12 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 <label>Before <input type="datetime-local" name="first_used_before" value="{{with .Popup.FirstUsedBefore}}{{inputDatetime . $.Location}}{{end}}"></label>
 </fieldset>
 <fieldset>
-<legend>Language and app version</legend>
+<legend>Language, country and app version</legend>
 <p><label>Languages <input name="languages" value="{{join .Popup.Languages ", "}}" placeholder="ja, en-US"></label>
 The popup is shown only to users whose most preferred language matches one of these language tags. A tag without a region, such as en, matches every region of that language. Leave it empty for every language.
+<p><label>Countries <input name="countries" value="{{join .Popup.Countries ", "}}" placeholder="JP, US"></label>
+The popup is shown only to users whose IP address is in one of these countries, as two-letter country codes. Leave it empty for every country.
+{{if .CountriesUnavailable}}<strong>The delivery server has no database of countries, so a popup with countries is shown to no user.</strong>{{end}}
 <p><label>App version from <input name="app_version_from" value="{{version .Popup.AppVersionFrom}}" placeholder="3.2.0"></label>
 <label>before <input name="app_version_before" value="{{version .Popup.AppVersionBefore}}" placeholder="4.0.0"></label>
 In the app, the popup is shown only in versions at or above the first and below the second. Leave either empty for no limit on that side. The website has no app version, so these do not apply to it.
@@ -203,6 +209,8 @@ type formData struct {
 	Location         *time.Location
 	// PropertyNames are the names of the user properties that the delivery server accepted.
 	PropertyNames []string
+	// CountriesUnavailable is whether the delivery server cannot find the countries of users.
+	CountriesUnavailable bool
 }
 
 // Checked reports whether the checkbox of platform is checked.
@@ -243,6 +251,7 @@ func (p *Pages) renderForm(w http.ResponseWriter, r *http.Request, status int, d
 		return
 	}
 	data.PropertyNames = names
+	data.CountriesUnavailable = p.CountryDatabase == nil || !p.CountryDatabase.Loaded()
 	render(w, status, formTemplate, data)
 }
 
@@ -462,8 +471,9 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
 	popup.FirstUsedFrom, _ = parseOptionalTime(form.Get("first_used_from"), p.location)
 	popup.FirstUsedBefore, _ = parseOptionalTime(form.Get("first_used_before"), p.location)
-	// Show the languages as the marketer entered them.
+	// Show the languages and the countries as the marketer entered them.
 	popup.Languages = []string{form.Get("languages")}
+	popup.Countries = []string{form.Get("countries")}
 	popup.AppVersionFrom, _ = parseOptionalVersion(form.Get("app_version_from"))
 	popup.AppVersionBefore, _ = parseOptionalVersion(form.Get("app_version_before"))
 	p.renderForm(w, r, http.StatusBadRequest, formData{

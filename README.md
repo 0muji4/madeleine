@@ -160,6 +160,8 @@ The delivery server reads its configuration from environment variables. It recei
 | `WEBSITE_ORIGIN` | The origin of the website, for example `https://www.example.com`. The delivery server accepts events from the website's SDK only from requests whose Origin header matches it. The apps' SDKs send to another path without this check. Required. | |
 | `OPERATOR_ADDR` | The address of the operator pages. | `127.0.0.1:8081` |
 | `TZ` | The time zone of the dates and times on the operator pages, for example `Asia/Tokyo`. | The system time zone |
+| `COUNTRY_DATABASE` | The path of an MMDB file that maps IP addresses to countries, such as MaxMind GeoLite2 Country, IPinfo Lite or DB-IP Lite. Obtain it under the terms of its distributor. The delivery server checks every hour whether the file changed and loads it again, so update it by replacing the file. Without it, popups with countries are shown to no user. | |
+| `TRUSTED_PROXIES` | The number of proxies in front of the delivery server, such as 1 for an Application Load Balancer and 2 for CloudFront and an Application Load Balancer. The delivery server takes the user's IP address at this position from the right of X-Forwarded-For. With 0, it uses the address that connected to it. | `0` |
 | `READ_TIMEOUT`, `WRITE_TIMEOUT` | The timeouts for reading a request and writing a response. | `10s` |
 | `IDLE_TIMEOUT` | The time before an idle connection is closed. Make it longer than the idle timeout of the load balancer in front of the delivery server. | `75s` |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARN` or `ERROR`. With `DEBUG`, the delivery server logs the time it took to handle each event request. | `INFO` |

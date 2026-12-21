@@ -1505,6 +1505,50 @@ func TestDecideComparesNumberUserProperties(t *testing.T) {
 	}
 }
 
+func TestDecideFollowsTheCountryExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// This is the popup of Table 1 in PRD: Delivery conditions on country.
+	coupon := registerPopup(t, pool, Popup{
+		Headline:      "Free shipping within Japan",
+		ButtonLabel:   "Get the coupon",
+		ButtonURL:     "/coupons/shipping",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		Countries:     []string{"JP"},
+	})
+	decider := NewDecider(pool)
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	tests := []struct {
+		visitorID string
+		client    collect.Client
+		want      []string
+	}{
+		{visitorID: "v-7f3a", client: collect.Client{Language: "ja-JP", Country: "JP"}, want: []string{coupon}},
+		{visitorID: "v-2c9d", client: collect.Client{Language: "en-US", Country: "JP"}, want: []string{coupon}},
+		{visitorID: "v-91be", client: collect.Client{Language: "ja-JP", Country: "US"}, want: nil},
+		{visitorID: "v-4d6e", client: collect.Client{Language: "ja-JP"}, want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.visitorID, func(t *testing.T) {
+			events := []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, tt.client, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q, %+v) failed: %v", tt.visitorID, tt.client, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q, %+v) popup IDs mismatch (-want +got):\n%s", tt.visitorID, tt.client, diff)
+			}
+		})
+	}
+}
+
 // pageViewID is the event ID of the page view passed to Decide.
 const pageViewID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
 

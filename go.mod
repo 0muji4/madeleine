@@ -13,6 +13,7 @@ tool google.golang.org/protobuf/cmd/protoc-gen-go
 require (
 	github.com/google/go-cmp v0.7.0
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
@@ -26,5 +27,6 @@ require (
 	github.com/mfridman/interpolate v0.2.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )

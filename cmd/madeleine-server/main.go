@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 	// Let the server use the time zone set in TZ even when the runtime has no time zone data.
 	_ "time/tzdata"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/country"
 	"github.com/0muji4/madeleine/internal/live"
 	"github.com/0muji4/madeleine/internal/migration"
 	"github.com/0muji4/madeleine/internal/operator"
@@ -73,13 +75,29 @@ func main() {
 		}
 	}()
 
+	// The operator updates the database of countries by replacing its file.
+	countries := country.Open(os.Getenv("COUNTRY_DATABASE"))
+	go func() {
+		for range time.Tick(time.Hour) {
+			countries.Reload()
+		}
+	}()
+	locator := collect.Locator{Countries: countries}
+	if v := os.Getenv("TRUSTED_PROXIES"); v != "" {
+		if locator.TrustedProxies, err = strconv.Atoi(v); err != nil || locator.TrustedProxies < 0 {
+			log.Fatalf("TRUSTED_PROXIES must be the number of proxies in front of the delivery server: %q", v)
+		}
+	}
+
 	operatorAddr := os.Getenv("OPERATOR_ADDR")
 	if operatorAddr == "" {
 		operatorAddr = operator.DefaultAddr
 	}
 	images := popup.NewImageHandler(pool)
 	operatorMux := http.NewServeMux()
-	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popup.NewPages(pool, time.Local), images, live.NewPages(aggregation, time.Local))
+	popups := popup.NewPages(pool, time.Local)
+	popups.CountryDatabase = countries
+	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popups, images, live.NewPages(aggregation, time.Local))
 	go func() {
 		log.Fatal(http.ListenAndServe(operatorAddr, operator.Protect(operatorMux)))
 	}()
@@ -88,8 +106,8 @@ func main() {
 	// Allow up to 4 times the connection limit, so that at most 3 requests wait for each connection to PostgreSQL.
 	concurrency := 4 * int(pool.Config().MaxConns)
 	decider := popup.NewDecider(pool)
-	events := &collect.Handler{Recorder: recorder, Decider: decider, Origin: origin}
-	appEvents := &collect.AppHandler{Recorder: recorder, Decider: decider}
+	events := &collect.Handler{Recorder: recorder, Decider: decider, Locator: locator, Origin: origin}
+	appEvents := &collect.AppHandler{Recorder: recorder, Decider: decider, Locator: locator}
 	addRoutes(mux, concurrency, events, appEvents, images)
 	server, err := newServer(mux, os.Getenv)
 	if err != nil {

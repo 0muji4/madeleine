@@ -98,6 +98,7 @@ func TestPagesShowRegisteredAttributeConditions(t *testing.T) {
 	want.Set("first_used_from", "2026-01-01T00:00")
 	want.Set("first_used_before", "2026-10-01T00:00")
 	want.Set("languages", "ja, en-us")
+	want.Set("countries", "JP, US")
 	want.Set("app_version_from", "3.2")
 	want.Set("app_version_before", "4")
 	want["property_name"] = []string{"plan", "points", ""}
@@ -125,6 +126,38 @@ func TestPagesShowRegisteredAttributeConditions(t *testing.T) {
 
 	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
 		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
+	}
+}
+
+// loadedDatabase is a database of countries with a loaded file.
+type loadedDatabase struct{}
+
+func (loadedDatabase) Loaded() bool { return true }
+
+func TestPagesWarnWithoutADatabaseOfCountries(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	const warning = "a popup with countries is shown to no user"
+	tests := []struct {
+		name     string
+		database interface{ Loaded() bool }
+		want     bool
+	}{
+		{name: "no_database", database: nil, want: true},
+		{name: "loaded_database", database: loadedDatabase{}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pages := NewPages(pool, jst)
+			pages.CountryDatabase = tt.database
+			rec := httptest.NewRecorder()
+
+			pages.NewForm(rec, httptest.NewRequest(http.MethodGet, "/popups/new", nil))
+
+			if got := strings.Contains(rec.Body.String(), warning); got != tt.want {
+				t.Errorf("GET /popups/new: body contains %q = %t, want %t", warning, got, tt.want)
+			}
+		})
 	}
 }
 

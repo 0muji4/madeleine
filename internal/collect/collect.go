@@ -10,7 +10,9 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"net/netip"
 	"regexp"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -54,6 +56,53 @@ type Client struct {
 	Language string
 	// AppVersion is the version of the app. It is empty for the website.
 	AppVersion string
+	// Country is the uppercase two-letter country code of the IP address of the request. It is empty if it was not found.
+	Country string
+}
+
+// Countries finds the country of an IP address.
+type Countries interface {
+	// Country returns the uppercase two-letter country code of addr, or an empty string if it is not found.
+	Country(addr netip.Addr) string
+}
+
+// Locator finds the country of the user who sent a request.
+type Locator struct {
+	// Countries is nil when the delivery server has no database of countries, and then no country is found.
+	Countries Countries
+	// TrustedProxies is the number of proxies in front of the delivery server, such as 1 for an Application Load Balancer.
+	TrustedProxies int
+}
+
+// country returns the country of the IP address of the user who sent r, or an empty string if it is not found.
+// The proxies append the address that connected to them to X-Forwarded-For, so the address that the first proxy added is
+// the TrustedProxies-th from the right. The addresses on its left are the values that the user sent.
+func (l Locator) country(r *http.Request) string {
+	if l.Countries == nil {
+		return ""
+	}
+	var addr netip.Addr
+	if l.TrustedProxies == 0 {
+		addrPort, err := netip.ParseAddrPort(r.RemoteAddr)
+		if err != nil {
+			return ""
+		}
+		addr = addrPort.Addr()
+	} else {
+		var forwarded []string
+		for _, header := range r.Header.Values("X-Forwarded-For") {
+			forwarded = append(forwarded, strings.Split(header, ",")...)
+		}
+		if len(forwarded) < l.TrustedProxies {
+			return ""
+		}
+		var err error
+		addr, err = netip.ParseAddr(strings.TrimSpace(forwarded[len(forwarded)-l.TrustedProxies]))
+		if err != nil {
+			return ""
+		}
+	}
+	return l.Countries.Country(addr)
 }
 
 // UserProperty is a value that the website or the app set as an attribute of the user, with its corrected time of setting.
@@ -83,6 +132,7 @@ type Decider interface {
 type Handler struct {
 	Recorder Recorder
 	Decider  Decider
+	Locator  Locator
 	// Origin is the origin of the website (for example, https://www.example.com).
 	// Browsers add an Origin header to same-origin POSTs as well, so a request that a page on another site makes the browser send has a different value.
 	Origin string
@@ -99,7 +149,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	recordAndRespond(w, r, h.Recorder, h.Decider, req, setVisitorID(w, r), receivedAt)
+	recordAndRespond(w, r, h.Recorder, h.Decider, h.Locator, req, setVisitorID(w, r), receivedAt)
 }
 
 // AppHandler receives a CollectRequest that the app's SDK POSTs with the visitor ID in the body, and returns a CollectResponse.
@@ -108,6 +158,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 type AppHandler struct {
 	Recorder Recorder
 	Decider  Decider
+	Locator  Locator
 
 	limiter visitorLimiter
 }
@@ -136,7 +187,7 @@ func (h *AppHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		tooManyRequests(w, wait)
 		return
 	}
-	recordAndRespond(w, r, h.Recorder, h.Decider, req, visitor, receivedAt)
+	recordAndRespond(w, r, h.Recorder, h.Decider, h.Locator, req, visitor, receivedAt)
 }
 
 // readRequest reads a CollectRequest from the body of r. If it cannot, it writes an error response and returns false.
@@ -159,7 +210,7 @@ func readRequest(w http.ResponseWriter, r *http.Request) (*madeleinev1.CollectRe
 }
 
 // recordAndRespond records the events of req as the events of the visitor visitor, and writes the popups to show as a CollectResponse.
-func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder, decider Decider, req *madeleinev1.CollectRequest, visitor string, receivedAt time.Time) {
+func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder, decider Decider, locator Locator, req *madeleinev1.CollectRequest, visitor string, receivedAt time.Time) {
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {
 		occurredAt := correct(e.GetOccurredAtMs(), req.GetSentAtMs(), receivedAt)
@@ -192,7 +243,7 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 		return
 	}
 	// Decide after recording, so that a popup_impression in the same request counts as already shown.
-	client := Client{Platform: req.GetPlatform(), Language: req.GetLanguage(), AppVersion: req.GetAppVersion()}
+	client := Client{Platform: req.GetPlatform(), Language: req.GetLanguage(), AppVersion: req.GetAppVersion(), Country: locator.country(r)}
 	decisions, names, err := decider.Decide(r.Context(), visitor, client, events, receivedAt)
 	if err != nil {
 		log.Printf("collect: deciding popups: %v", err)

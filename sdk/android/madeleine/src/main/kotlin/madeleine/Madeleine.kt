@@ -16,6 +16,7 @@ import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import madeleine.v1.Collect.UserProperty
 import madeleine.v1.Collect.Value
 
 /** The SDK that an Android app embeds to send users' actions to the delivery server as events, and to show the popups that the delivery server decides. */
@@ -98,6 +99,31 @@ object Madeleine {
     fun setUserId(userId: String?) {
         val client = client ?: return
         executor.execute { client.setUserId(userId.orEmpty()) }
+    }
+
+    /**
+     * Sets a user property, an attribute of the user such as the plan, which popups can use in their delivery conditions.
+     * Call it when the app learns or changes the attribute, such as when the user logs in or changes the plan.
+     *
+     * @param name A name that starts with a letter and has up to 40 letters, digits and underscores.
+     * @param value A String of up to 100 characters or a number, or null to clear the value.
+     *   The delivery server ignores other names and values.
+     */
+    @JvmStatic
+    fun setUserProperty(name: String, value: Any?) {
+        val client = client ?: return
+        val property = UserProperty.newBuilder().setName(name).setSetAtMs(System.currentTimeMillis())
+        when (value) {
+            is String -> property.setStringValue(value)
+            is Number -> property.setNumberValue(value.toDouble())
+            null -> {}
+            else -> {
+                Log.w(TAG, "the user property $name is not a string or a number")
+                return
+            }
+        }
+        val built = property.build()
+        executor.execute { client.setUserProperty(built) }
     }
 
     /**

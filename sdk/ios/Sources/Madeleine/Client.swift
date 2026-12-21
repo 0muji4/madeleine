@@ -16,6 +16,8 @@ final class Client {
   // Until the app calls start, the SDK does not know whether a user is logged in, so it holds the events in memory.
   private var started = false
   private var held: [Madeleine_V1_Event] = []
+  // The user properties set before start, which the delivery server would otherwise store for the visitor ID instead of the logged-in user.
+  private var heldProperties: [Madeleine_V1_UserProperty] = []
   // Keep the user ID only in memory, because the app passes it at every launch.
   private var userID = ""
   private var screenName = ""
@@ -66,7 +68,7 @@ final class Client {
     record(Self.screenView, params: [:], at: occurredAt)
   }
 
-  /// Attaches `userID` to the events held so far and to later events, and sends the stored events.
+  /// Attaches `userID` to the events held so far and to later events, and sends the stored events and user properties.
   func start(userID: String) {
     self.userID = userID
     started = true
@@ -75,7 +77,19 @@ final class Client {
       store.append(event)
     }
     held = []
+    heldProperties.forEach(store.setUserProperty)
+    heldProperties = []
     sender.send()
+  }
+
+  /// Stores `property` and sends it as soon as 0.5 seconds have passed since the previous request.
+  func setUserProperty(_ property: Madeleine_V1_UserProperty) {
+    guard started else {
+      heldProperties.append(property)
+      return
+    }
+    store.setUserProperty(property)
+    sender.sendWithoutWaiting()
   }
 
   func setUserID(_ userID: String) {

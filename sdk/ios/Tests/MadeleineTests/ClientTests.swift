@@ -105,4 +105,30 @@ final class ClientTests: XCTestCase {
 
     XCTAssertEqual(got, want)
   }
+
+  func testHoldsTheUserPropertiesUntilStart() throws {
+    let queue = DispatchQueue(label: #function)
+    let store = EventStore(file: try temporaryDirectory().appendingPathComponent("events"))
+    let transport = FakeTransport()
+    let sender = Sender(
+      queue: queue, store: store, transport: transport, visitorID: "QH4X7KD2MZB6JW3RNT5YPVLC2E", now: { self.launchedAt })
+    let popups = PopupScheduler(queue: queue, load: { _, loaded in loaded(nil) }, show: { _, _, _ in })
+    let client = Client(
+      queue: queue, store: store, sender: sender, popups: popups, defaults: try XCTUnwrap(UserDefaults(suiteName: #function)))
+    let plan = Madeleine_V1_UserProperty.with {
+      $0.name = "plan"
+      $0.stringValue = "free"
+      $0.setAtMs = launchedAt.milliseconds
+    }
+
+    var storedBeforeStart: [Madeleine_V1_UserProperty] = []
+    queue.sync {
+      client.setUserProperty(plan)
+      storedBeforeStart = store.userProperties
+      client.start(userID: "u-1001")
+    }
+
+    XCTAssertEqual(storedBeforeStart, [])
+    XCTAssertEqual(transport.requests.map(\.userProperties), [[plan]])
+  }
 }

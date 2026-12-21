@@ -2,6 +2,7 @@ package madeleine
 
 import com.google.protobuf.CodedOutputStream
 import com.google.protobuf.InvalidProtocolBufferException
+import com.google.protobuf.MessageLite
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -10,6 +11,7 @@ import madeleine.v1.Collect.CollectRequest
 import madeleine.v1.Collect.CollectResponse
 import madeleine.v1.Collect.Event
 import madeleine.v1.Collect.Platform
+import madeleine.v1.Collect.UserProperty
 
 /** The response of the delivery server to a request. */
 internal class HttpResponse(
@@ -26,7 +28,7 @@ internal interface Transport {
 }
 
 /**
- * Sends the events in an [EventStore] to the delivery server, the oldest first and one request at a time.
+ * Sends the events and the user properties in an [EventStore] to the delivery server, the oldest events first and one request at a time.
  *
  * Call its methods only on the thread of [executor].
  */
@@ -73,7 +75,7 @@ internal class Sender(
     }
 
     /**
-     * Sends at once the oldest stored events that fit in one request, unless a request is in flight.
+     * Sends at once the stored user properties and the oldest stored events that fit in one request, unless a request is in flight.
      * It deletes without sending the events older than 72 hours and the events that exceed the body limit by themselves.
      */
     fun send() {
@@ -85,7 +87,9 @@ internal class Sender(
         }
 
         val language = this.language()
-        val requestBytes = FIXED_REQUEST_BYTES + stringFieldBytes(language) + stringFieldBytes(appVersion)
+        val properties = store.userProperties.toList()
+        val requestBytes = FIXED_REQUEST_BYTES + stringFieldBytes(language) + stringFieldBytes(appVersion) +
+            properties.sumOf { fieldBytes(it) }
         val oldest = now() - MAX_EVENT_AGE_MILLIS
         val dropped = mutableSetOf<String>()
         val batch = mutableListOf<Event>()
@@ -107,14 +111,14 @@ internal class Sender(
             bodyBytes += bytes
         }
         store.remove(dropped)
-        if (batch.isEmpty()) {
+        if (batch.isEmpty() && properties.isEmpty()) {
             finish()
             return
         }
-        post(batch, language)
+        post(batch, properties, language)
     }
 
-    private fun post(batch: List<Event>, language: String) {
+    private fun post(batch: List<Event>, properties: List<UserProperty>, language: String) {
         val body = CollectRequest.newBuilder()
             .setSentAtMs(now())
             .addAllEvents(batch)
@@ -123,14 +127,15 @@ internal class Sender(
             // The delivery server matches them with the languages and the app versions of popups.
             .setLanguage(language)
             .setAppVersion(appVersion)
+            .addAllUserProperties(properties)
             .build()
             .toByteArray()
         sending = true
         lastSentAt = now()
-        transport.post(body) { response -> executor.execute { received(response, batch) } }
+        transport.post(body) { response -> executor.execute { received(response, batch, properties) } }
     }
 
-    private fun received(response: HttpResponse?, batch: List<Event>) {
+    private fun received(response: HttpResponse?, batch: List<Event>, properties: List<UserProperty>) {
         sending = false
         // If no response returned, it is unknown whether the request reached the delivery server, so retry.
         if (response == null || isRetryable(response.status)) {
@@ -141,7 +146,8 @@ internal class Sender(
         // Events that got a 2xx response were recorded. Events that got any other status would not be accepted on retry either.
         failures = 0
         store.remove(batch.map { it.eventId }.toSet())
-        if (store.events.isEmpty()) {
+        store.removeUserProperties(properties)
+        if (store.events.isEmpty() && store.userProperties.isEmpty()) {
             finish()
         } else {
             sendAfterInterval()
@@ -210,9 +216,9 @@ internal class Sender(
     }
 }
 
-/** The number of bytes that adding one event to a [CollectRequest] adds. */
-private fun fieldBytes(event: Event): Int {
-    val length = event.serializedSize
+/** The number of bytes that adding one event or user property to a [CollectRequest] adds. */
+private fun fieldBytes(message: MessageLite): Int {
+    val length = message.serializedSize
     return 1 + CodedOutputStream.computeUInt32SizeNoTag(length) + length
 }
 

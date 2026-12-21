@@ -22,6 +22,18 @@ public enum Madeleine {
     public init(booleanLiteral value: Bool) { self = .bool(value) }
   }
 
+  /// The value of a user property.
+  public enum UserPropertyValue: Equatable, ExpressibleByStringLiteral, ExpressibleByIntegerLiteral,
+    ExpressibleByFloatLiteral
+  {
+    case string(String)
+    case number(Double)
+
+    public init(stringLiteral value: String) { self = .string(value) }
+    public init(integerLiteral value: Int) { self = .number(Double(value)) }
+    public init(floatLiteral value: Double) { self = .number(value) }
+  }
+
   private static var client: Client?
   private static var pathMonitor: NWPathMonitor?
   // Load images without the app's cookies.
@@ -107,6 +119,30 @@ public enum Madeleine {
       return
     }
     client.queue.async { client.setUserID(userID ?? "") }
+  }
+
+  /// Sets a user property, an attribute of the user such as the plan, which popups can use in their delivery conditions.
+  /// Call it when the app learns or changes the attribute, such as when the user logs in or changes the plan.
+  ///
+  /// - Parameters:
+  ///   - name: A name that starts with a letter and has up to 40 letters, digits and underscores.
+  ///   - value: A string of up to 100 characters or a number, or nil to clear the value. The delivery server ignores other names and values.
+  public static func setUserProperty(_ name: String, _ value: UserPropertyValue?) {
+    guard let client else {
+      return
+    }
+    var property = Madeleine_V1_UserProperty()
+    property.name = name
+    switch value {
+    case .string(let string):
+      property.stringValue = string
+    case .number(let number):
+      property.numberValue = number
+    case nil:
+      break
+    }
+    property.setAtMs = Date().milliseconds
+    client.queue.async { client.setUserProperty(property) }
   }
 
   /// Measures a custom event. Names starting with popup_ are rejected, because the SDK uses them for popup interactions.

@@ -15,7 +15,7 @@ protocol Transport {
   func post(_ body: Data, completion: @escaping (HTTPResponse?) -> Void)
 }
 
-/// Sends the events in an `EventStore` to the delivery server, the oldest first and one request at a time.
+/// Sends the events and the user properties in an `EventStore` to the delivery server, the oldest events first and one request at a time.
 ///
 /// Call its methods only on `queue`.
 final class Sender {
@@ -91,7 +91,7 @@ final class Sender {
     send()
   }
 
-  /// Sends at once the oldest stored events that fit in one request, unless a request is in flight.
+  /// Sends at once the stored user properties and the oldest stored events that fit in one request, unless a request is in flight.
   /// It deletes without sending the events older than 72 hours and the events that exceed the body limit by themselves.
   func send() {
     timer?.cancel()
@@ -102,7 +102,10 @@ final class Sender {
     }
 
     let language = self.language()
-    let requestBytes = Self.fixedRequestBytes + stringFieldBytes(language) + stringFieldBytes(appVersion)
+    let properties = store.userProperties
+    let requestBytes =
+      Self.fixedRequestBytes + stringFieldBytes(language) + stringFieldBytes(appVersion)
+      + properties.reduce(0) { $0 + fieldBytes($1) }
     let oldest = now().addingTimeInterval(-Self.maxEventAge)
     var dropped = Set<String>()
     var batch: [Madeleine_V1_Event] = []
@@ -124,14 +127,14 @@ final class Sender {
       bodyBytes += bytes
     }
     store.remove(dropped)
-    if batch.isEmpty {
+    if batch.isEmpty && properties.isEmpty {
       finish()
       return
     }
-    post(batch, language: language)
+    post(batch, properties: properties, language: language)
   }
 
-  private func post(_ batch: [Madeleine_V1_Event], language: String) {
+  private func post(_ batch: [Madeleine_V1_Event], properties: [Madeleine_V1_UserProperty], language: String) {
     var request = Madeleine_V1_CollectRequest()
     request.sentAtMs = now().milliseconds
     request.events = batch
@@ -140,16 +143,17 @@ final class Sender {
     // The delivery server matches them with the languages and the app versions of popups.
     request.language = language
     request.appVersion = appVersion
+    request.userProperties = properties
     // Proto3 messages have no required fields, so serializing them does not fail.
     let body: Data = try! request.serializedBytes()
     sending = true
     lastSentAt = now()
     transport.post(body) { response in
-      self.queue.async { self.received(response, for: batch) }
+      self.queue.async { self.received(response, for: batch, properties: properties) }
     }
   }
 
-  private func received(_ response: HTTPResponse?, for batch: [Madeleine_V1_Event]) {
+  private func received(_ response: HTTPResponse?, for batch: [Madeleine_V1_Event], properties: [Madeleine_V1_UserProperty]) {
     sending = false
     // If no response returned, it is unknown whether the request reached the delivery server, so retry.
     guard let response, !isRetryable(response.status) else {
@@ -160,7 +164,8 @@ final class Sender {
     // Events that got a 2xx response were recorded. Events that got any other status would not be accepted on retry either.
     failures = 0
     store.remove(Set(batch.map(\.eventID)))
-    if store.events.isEmpty {
+    store.removeUserProperties(properties)
+    if store.events.isEmpty && store.userProperties.isEmpty {
       finish()
     } else {
       sendAfterInterval()
@@ -205,9 +210,9 @@ final class Sender {
   }
 }
 
-/// The number of bytes that adding one event to a `CollectRequest` adds.
-private func fieldBytes(_ event: Madeleine_V1_Event) -> Int {
-  let length = (try! event.serializedBytes() as Data).count
+/// The number of bytes that adding one event or user property to a `CollectRequest` adds.
+private func fieldBytes(_ message: some Message) -> Int {
+  let length = (try! message.serializedBytes() as Data).count
   return 1 + varintBytes(length) + length
 }
 

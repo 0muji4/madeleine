@@ -113,6 +113,9 @@ Madeleine.track("add_to_cart", params: ["item_id": "A-1001", "price": 2980])
 
 // When the user logs in or out.
 Madeleine.setUserID(nil)
+
+// When the app learns or changes an attribute of the user, set it as a user property. Pass nil to clear it.
+Madeleine.setUserProperty("plan", "free")
 ```
 
 The screens are UIViewControllers, and the SDK learns that one has come to the front by replacing `viewDidAppear(_:)` of UIViewController. In SwiftUI apps, or if another library also replaces that method, pass `measuresScreenViews: false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
@@ -146,6 +149,9 @@ Madeleine.track("add_to_cart", mapOf("item_id" to "A-1001", "price" to 2980))
 
 // When the user logs in or out.
 Madeleine.setUserId(null)
+
+// When the app learns or changes an attribute of the user, set it as a user property. Pass null to clear it.
+Madeleine.setUserProperty("plan", "free")
 ```
 
 The screens are Activities. In apps that switch screens within one Activity, pass `measuresScreenViews = false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears. The back operation closes a popup.

@@ -5,6 +5,7 @@ import java.util.concurrent.Executors
 import madeleine.v1.Collect.CollectRequest
 import madeleine.v1.Collect.Event
 import madeleine.v1.Collect.Platform
+import madeleine.v1.Collect.UserProperty
 import madeleine.v1.Collect.Value
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -160,6 +161,29 @@ class SenderTest {
         executor.submit(Runnable {}).get()
 
         assertEquals(want, transport.requests.map { it.eventsList })
+    }
+
+    @Test
+    fun sendsTheUserPropertiesUntilTheDeliveryServerAcceptsThem() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val store = EventStore(File(folder.newFolder(), "events"))
+        val transport = FakeTransport()
+        val sender = Sender(executor, store, transport, visitorId, { "" }, "") { sentAt }
+        val plan = UserProperty.newBuilder().setName("plan").setStringValue("free").setSetAtMs(1_797_160_915_000).build()
+        store.setUserProperty(plan)
+
+        executor.submit(Runnable { sender.send() }).get()
+        transport.respond(HttpResponse(503, 0, ByteArray(0)))
+        executor.submit(Runnable {}).get()
+        val kept = store.userProperties.toList()
+        executor.submit(Runnable { sender.send() }).get()
+        transport.respond(HttpResponse(200, 0, ByteArray(0)))
+        executor.submit(Runnable {}).get()
+
+        assertEquals(listOf(listOf(plan), listOf(plan)), transport.requests.map { it.userPropertiesList })
+        assertEquals(listOf(emptyList<Event>(), emptyList<Event>()), transport.requests.map { it.eventsList })
+        assertEquals(listOf(plan), kept)
+        assertEquals(emptyList<UserProperty>(), store.userProperties)
     }
 
     @Test

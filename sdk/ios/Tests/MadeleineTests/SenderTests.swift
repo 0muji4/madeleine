@@ -88,6 +88,32 @@ final class SenderTests: XCTestCase {
     }
   }
 
+  func testSendsTheUserPropertiesUntilTheDeliveryServerAcceptsThem() throws {
+    let queue = DispatchQueue(label: #function)
+    let store = EventStore(file: try temporaryDirectory().appendingPathComponent("events"))
+    let transport = FakeTransport()
+    let sender = Sender(queue: queue, store: store, transport: transport, visitorID: visitorID, now: { self.sentAt })
+    let plan = Madeleine_V1_UserProperty.with {
+      $0.name = "plan"
+      $0.stringValue = "free"
+      $0.setAtMs = 1_797_160_915_000
+    }
+    store.setUserProperty(plan)
+
+    queue.sync { sender.send() }
+    transport.respond(HTTPResponse(status: 503, retryAfter: 0, body: Data()))
+    queue.sync {}
+    let kept = store.userProperties
+    queue.sync { sender.send() }
+    transport.respond(HTTPResponse(status: 200, retryAfter: 0, body: Data()))
+    queue.sync {}
+
+    XCTAssertEqual(transport.requests.map(\.userProperties), [[plan], [plan]])
+    XCTAssertEqual(transport.requests.map(\.events), [[], []])
+    XCTAssertEqual(kept, [plan])
+    XCTAssertEqual(store.userProperties, [])
+  }
+
   func testDropsTheEventsOlderThan72Hours() throws {
     let queue = DispatchQueue(label: #function)
     let store = EventStore(file: try temporaryDirectory().appendingPathComponent("events"))

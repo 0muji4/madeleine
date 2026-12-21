@@ -6,6 +6,7 @@ import madeleine.v1.Collect.CollectResponse
 import madeleine.v1.Collect.Event
 import madeleine.v1.Collect.Popup
 import madeleine.v1.Collect.PopupDecision
+import madeleine.v1.Collect.UserProperty
 import madeleine.v1.Collect.Value
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -131,5 +132,29 @@ class ClientTest {
         val got = params.mapValues { (_, value) -> toValue(value) }
 
         assertEquals(want, got)
+    }
+
+    @Test
+    fun holdsTheUserPropertiesUntilStart() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val directory = folder.newFolder()
+        val store = EventStore(File(directory, "events"))
+        val transport = FakeTransport()
+        val sender = Sender(executor, store, transport, "QH4X7KD2MZB6JW3RNT5YPVLC2E", { "" }, "") { launchedAt }
+        val popups = PopupScheduler(executor, load = { _, loaded -> loaded(null) }) { _, _, _ -> }
+        val client = Client(store, sender, popups, File(directory, "condition_event_names"))
+        val plan = UserProperty.newBuilder().setName("plan").setStringValue("free").setSetAtMs(launchedAt).build()
+
+        var storedBeforeStart = listOf<UserProperty>()
+        executor.submit(
+            Runnable {
+                client.setUserProperty(plan)
+                storedBeforeStart = store.userProperties.toList()
+                client.start("u-1001")
+            },
+        ).get()
+
+        assertEquals(emptyList<UserProperty>(), storedBeforeStart)
+        assertEquals(listOf(listOf(plan)), transport.requests.map { it.userPropertiesList })
     }
 }

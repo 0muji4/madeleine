@@ -3,6 +3,7 @@ package madeleine
 import java.io.File
 import java.io.FileOutputStream
 import madeleine.v1.Collect.Event
+import madeleine.v1.Collect.UserProperty
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,6 +33,22 @@ class VisitorIdTest {
 
 class EventStoreTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test
+    fun userPropertiesRemainAfterTheAppStops() {
+        val file = File(folder.newFolder(), "events")
+        val free = UserProperty.newBuilder().setName("plan").setStringValue("free").setSetAtMs(1_797_160_915_000).build()
+        val premium = UserProperty.newBuilder().setName("plan").setStringValue("premium").setSetAtMs(1_797_160_916_000).build()
+        val points = UserProperty.newBuilder().setName("points").setNumberValue(120.0).setSetAtMs(1_797_160_917_000).build()
+        val store = EventStore(file)
+
+        store.setUserProperty(free)
+        store.setUserProperty(points)
+        store.setUserProperty(premium)
+        store.removeUserProperties(listOf(free, points))
+
+        assertEquals(listOf(premium), EventStore(file).userProperties)
+    }
 
     @Test
     fun eventsRemainAfterTheAppStops() {

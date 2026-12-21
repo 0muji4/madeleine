@@ -5,6 +5,7 @@ import java.io.IOException
 import java.util.UUID
 import madeleine.v1.Collect.CollectResponse
 import madeleine.v1.Collect.Event
+import madeleine.v1.Collect.UserProperty
 import madeleine.v1.Collect.Value
 
 /**
@@ -22,6 +23,9 @@ internal class Client(
     // Until the app calls start, the SDK does not know whether a user is logged in, so it holds the events in memory.
     private var started = false
     private val held = mutableListOf<Event>()
+
+    // The user properties set before start, which the delivery server would otherwise store for the visitor ID instead of the logged-in user.
+    private val heldProperties = mutableListOf<UserProperty>()
 
     // Keep the user ID only in memory, because the app passes it at every launch.
     private var userId = ""
@@ -66,13 +70,25 @@ internal class Client(
         record(SCREEN_VIEW, emptyMap(), occurredAtMs)
     }
 
-    /** Attaches [userId] to the events held so far and to later events, and sends the stored events. */
+    /** Attaches [userId] to the events held so far and to later events, and sends the stored events and user properties. */
     fun start(userId: String) {
         this.userId = userId
         started = true
         held.forEach { store.append(it.toBuilder().setUserId(userId).build()) }
         held.clear()
+        heldProperties.forEach(store::setUserProperty)
+        heldProperties.clear()
         sender.send()
+    }
+
+    /** Stores [property] and sends it as soon as 0.5 seconds have passed since the previous request. */
+    fun setUserProperty(property: UserProperty) {
+        if (!started) {
+            heldProperties.add(property)
+            return
+        }
+        store.setUserProperty(property)
+        sender.sendWithoutWaiting()
     }
 
     fun setUserId(userId: String) {

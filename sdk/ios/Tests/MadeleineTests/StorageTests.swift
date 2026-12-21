@@ -49,6 +49,33 @@ final class EventStoreTests: XCTestCase {
     XCTAssertEqual(EventStore(file: file).events, [screenView, purchase])
   }
 
+  func testUserPropertiesRemainAfterTheAppStops() throws {
+    let file = try temporaryDirectory().appendingPathComponent("events")
+    let free = Madeleine_V1_UserProperty.with {
+      $0.name = "plan"
+      $0.stringValue = "free"
+      $0.setAtMs = 1_797_160_915_000
+    }
+    let premium = Madeleine_V1_UserProperty.with {
+      $0.name = "plan"
+      $0.stringValue = "premium"
+      $0.setAtMs = 1_797_160_916_000
+    }
+    let points = Madeleine_V1_UserProperty.with {
+      $0.name = "points"
+      $0.numberValue = 120
+      $0.setAtMs = 1_797_160_917_000
+    }
+    let store = EventStore(file: file)
+
+    store.setUserProperty(free)
+    store.setUserProperty(points)
+    store.setUserProperty(premium)
+    store.removeUserProperties([free, points])
+
+    XCTAssertEqual(EventStore(file: file).userProperties, [premium])
+  }
+
   func testKeepsTheEventsBeforeAnEventCutOff() throws {
     let file = try temporaryDirectory().appendingPathComponent("events")
     let screenView = Madeleine_V1_Event.with {

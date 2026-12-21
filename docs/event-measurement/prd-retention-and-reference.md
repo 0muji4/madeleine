@@ -24,12 +24,18 @@ Each event shown includes the occurrence time, the event name, the event paramet
 
 #### N1 The delivery server retains recorded events with no time limit.
 
-Assume 1 million users a day across the website and the app, each generating 30 events a day. Then the delivery server records 30 million events a day. Assuming 300 bytes per event, the recorded events amount to about 9 GB a day (30 million events × 300 bytes) and about 3.3 TB a year (9 GB × 365 days).
+Assume 1 million users a day across the website and the app, each generating 30 events a day. Then the delivery server records 30 million events a day. One record takes about 355 bytes including indexes, so the recorded events amount to about 10.7 GB a day (30 million events × 355 bytes) and about 3.9 TB a year (10.7 GB × 365 days).
 
-#### N2 The delivery server shows the list of visitor IDs for a one-week period within 10 seconds.
+#### N2 In R1 and R2, the delivery server shows events within 2 months of their occurrence.
+
+What the marketer checks in R2 is the user's behavior from the start of their consideration to their decision. The time between adding an item to the cart and buying it is a day or a week ([TOKYO GATE](https://www.commercepick.com/archives/85642)), so 2 months are enough to follow the course of a consideration. Google Analytics 4 also lets a property choose 2 months or 14 months as the retention period of the event-level data used in explorations, the reports that show events per user ([Google Analytics Help](https://support.google.com/analytics/answer/7667196)). Without a limit on the range shown, the delivery server would have to keep all events, which grow by about 3.9 TB a year under N1, in a state where it can show them quickly.
+
+#### N3 The delivery server shows the list of visitor IDs for a one-week period within 10 seconds.
 
 The list in R1 provides the candidates for choosing the user to view in R2. We expect the period specified when choosing a user to be about one week. 10 seconds is a guideline for the upper limit of how long a person waiting for a screen to respond can keep their attention on that screen ([Nielsen Norman Group](https://www.nngroup.com/articles/response-times-3-important-limits/)).
 
 ## Out of scope
 
 - Checking in real time the events of users who are using the website right now
+- Viewing events older than 2 months on the delivery server
+- Letting the operator change the period shown in R1 and R2

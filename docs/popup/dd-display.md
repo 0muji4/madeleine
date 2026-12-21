@@ -13,10 +13,10 @@ The question that this DD answers is who decides which popup to show and with wh
 The SDK and the delivery server show a popup in the following order (Figure 1).
 
 1. The SDK sends page views to the delivery server, batched with the events of up to 1 second, as before.
-2. After the delivery server records the events in the request, it decides which popup to show for each page view in the request. From the popups that match the delivery conditions, the delivery server excludes those that the visitor has already been shown, using the recorded events (Q1), and selects the one with the newest registration time.
+2. After the delivery server records the events in the request, it decides which popup to show for each page view in the request. From the popups that match the delivery conditions, the delivery server excludes those that the visitor has already been shown, using the table of shown popups (Q1), and selects the one with the newest registration time.
 3. The delivery server returns the popup that it decided for each page view in the response to that request (Q2).
 4. When 5 seconds have passed since the page view occurred and the user is still on the same page, the SDK shows the popup inside Shadow DOM (Q3).
-5. The SDK sends display, click, and close actions as events with the popup ID. The delivery server records them like any other events.
+5. The SDK sends display, click, and close actions as events with the popup ID. The delivery server records them like any other events. When it records an impression event, the delivery server also writes the pair of visitor and popup to the table of shown popups (Q1).
 
 ![Figure 1: Configuration for displaying popups](images/dd-display-1.svg)
 
@@ -24,29 +24,29 @@ Figure 1: Configuration for displaying popups. The top row shows the processing 
 
 Of this configuration, the following three parts involve trade-offs between options and require a decision.
 
-- Checking whether a popup was already shown (Q1, R2): The delivery server needs no new table for the check; in exchange, it adds a partial index that searches only impression events.
+- Checking whether a popup was already shown (Q1, R2): The delivery server keeps the fact of display even after it drops events after 2 months; in exchange, the process that records events also writes to the table of shown popups, only for impression events.
 - How the SDK receives the popup to show (Q2, R4, N2): Requests to the delivery server do not increase; in exchange, the response to the request that accepts events also carries popups.
 - How the SDK shows the popup in the page (Q3, R1, N2): The website's CSS and the popup's CSS do not affect each other; in exchange, the SDK must reset inherited properties.
 
 ## Q1 Checking whether a popup was already shown
 
-To satisfy R2, the delivery server must know, when it decides which popup to show, whether the visitor has been shown that popup before. R2 requires that users not see the same popup even on later visits. Therefore, the delivery server must retain the fact of display for the same period as the visitor ID. The visitor ID cookie expires in about 400 days. The fact of display is already recorded as the impression event of R5.
+To satisfy R2, the delivery server must know, when it decides which popup to show, whether the visitor has been shown that popup before. R2 requires that users not see the same popup even on later visits, so the delivery server must keep the fact of display for the whole delivery period of that popup. The delivery period has no upper limit, so it can be longer than 2 months. The fact of display is recorded as the impression event of R5. However, the delivery server deletes recorded events from PostgreSQL when they are more than 2 months old.
 
-### Chosen design: Search recorded impression events with a partial index
+### Chosen design: Store already-shown pairs in a dedicated table
 
-The delivery server creates a partial index that contains only the impression events among the recorded events ([PostgreSQL](https://www.postgresql.org/docs/current/indexes-partial.html)). The index columns are the visitor ID, the popup ID, and the occurrence time. When the delivery server decides which popup to show, it uses this index to search for an impression event for that pair of visitor and popup that occurred at or after the start of the delivery period. The records are split into tables by month of occurrence time, so the delivery server searches only the indexes of the tables for the months from the start of the delivery period onward.
+When the delivery server records an impression event, it writes one row to the table of shown popups in the same transaction. The row holds the visitor ID, the popup ID, and the time of display, and the delivery server puts an index on the pair of visitor ID and popup ID. When the delivery server decides which popup to show, it uses this index to search for a row for that pair of visitor and popup. The delivery server keeps the table of shown popups separate from the events table and does not delete its rows. Therefore, the fact of display remains even after the delivery server drops a monthly table.
 
-The check on each page view happens frequently. In contrast, because of R2, impression events occur at most once per user per popup. With a partial index, the frequent check takes a single index lookup, and the cost of updating the index falls only on recording impression events, which happen rarely.
+The check on each page view happens frequently. In contrast, because of R2, writes to the table of shown popups happen at most once per user per popup. Therefore, the frequent check takes a single index lookup, and the cost of writing falls only on recording impression events, which happen rarely. The table of shown popups has as many rows as there are impression events, far fewer than all events.
 
-The delivery server decides which popup to show after it records the events in the request. Therefore, when the same request contains an impression event and a page view, the delivery server treats that popup as already shown in the decision for that page view.
+The delivery server records the events in the request and writes to the table of shown popups before it decides which popup to show. Therefore, when the same request contains an impression event and a page view, the delivery server treats that popup as already shown in the decision for that page view.
 
 With this method, if the same user opens the next page before the impression event is recorded, the delivery server cannot determine that the popup was already shown. Therefore, the SDK also stores the ID of the shown popup in sessionStorage, and does not show the popup with that ID in the same tab. The records on the delivery server handle the check on later visits.
 
-### Rejected alternative: Store already-shown pairs in a dedicated table
+### Rejected alternative: Search recorded impression events with a partial index
 
-Another option is for the delivery server, when it records an impression event, to also write the pair of visitor ID and popup ID to a dedicated table, and to use that table for the check. The check takes one index lookup, the same as in the chosen design.
+Another option is for the delivery server to create a partial index that contains only the impression events among the recorded events ([PostgreSQL](https://www.postgresql.org/docs/current/indexes-partial.html)), and to search it for an impression event for that pair of visitor and popup that occurred at or after the start of the delivery period. The check takes one index lookup, the same as in the chosen design. With this method, the process that records events has no branch that looks at the event name and writes to another table, and the fact of display is kept in only one place, the recorded events.
 
-However, with this method, the process that records events has a branch that looks at the event name and writes to the dedicated table. Also, the fact of display is kept in two places: the recorded events and the dedicated table. The partial index in the chosen design achieves the same lookup speed with only an index that PostgreSQL manages. Therefore, the delivery server does not keep a dedicated table.
+However, the delivery server drops events more than 2 months old together with their monthly table. For a popup whose delivery period is longer than 2 months, the impression events of the month in which delivery started are deleted in the middle of the delivery period. After that, the delivery server cannot determine that the user was already shown the popup and shows the same popup again, which violates R2.
 
 ### Rejected alternative: The SDK stores the history in localStorage
 
@@ -56,7 +56,7 @@ However, Safari deletes the storage that scripts can write to when the user has 
 
 ## Q2 How the SDK receives the popup to show
 
-Because of Q1, the delivery server, which can search the recorded events, decides which popup to show. The SDK must receive the delivery server's decision every time a page opens. Because of R4, the SDK shows the popup 5 seconds after the page opens, so the decision only needs to arrive by then. Also, because of N2, the SDK must not block page display or interaction while it waits for the decision.
+Because of Q1, the delivery server, which can search the table of shown popups, decides which popup to show. The SDK must receive the delivery server's decision every time a page opens. Because of R4, the SDK shows the popup 5 seconds after the page opens, so the decision only needs to arrive by then. Also, because of N2, the SDK must not block page display or interaction while it waits for the decision.
 
 ### Chosen design: Receive the decision in the response to the request that sends page views
 

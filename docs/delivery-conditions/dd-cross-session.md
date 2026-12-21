@@ -66,4 +66,4 @@ The delivery server adds an input for the number of days to the behavior conditi
 
 ### Identifying users who visit after 30 days
 
-The delivery server writes the visitor ID with an expiration of about 400 days through Set-Cookie in the response, and extends the expiration each time it accepts events. The 7-day limit that Safari places on cookies written by scripts does not apply to this cookie, which the delivery server writes on the same origin as the website. In addition, the delivery server retains recorded events without an expiration. Therefore, the product meets N1 without adding a new mechanism.
+The delivery server writes the visitor ID with an expiration of about 400 days through Set-Cookie in the response, and extends the expiration each time it accepts events. The 7-day limit that Safari places on cookies written by scripts does not apply to this cookie, which the delivery server writes on the same origin as the website. In addition, the delivery server keeps events within 2 months of their occurrence in PostgreSQL, so it can count events from 30 days ago. Therefore, the product meets N1 without adding a new mechanism.

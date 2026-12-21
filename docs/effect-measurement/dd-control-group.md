@@ -4,7 +4,7 @@
 
 PRD: Control groups requires the delivery server to accept, for each popup, the registration of the ratio of users assigned to the control group (R1). The delivery server randomly assigns the users who match the delivery conditions to the control group at that ratio, and keeps a user once assigned in the same group for that popup (R2). The website and the app do not show the popup to users in the control group (R3). The delivery server does not accept changes to the ratio after the delivery starts (R4). The approach of the PRD makes the only difference between the two groups whether they saw the popup. Then the difference in purchase rates between the two groups is the effect of the popup.
 
-Currently, whether a user saw a popup affects two processes. First, for each triggering event, the delivery server decides the newest popup among those whose delivery conditions match, and the SDK shows at most one popup on a page. Second, the SDK sends popup_impression when it shows a popup, and the delivery server removes from the user's candidates the popups for which a popup_impression is recorded. If, when users in the control group are not shown a popup, these processes differ from those of the shown group, the difference between the two groups is no longer only whether they saw the popup.
+Currently, whether a user saw a popup affects two processes. First, for each triggering event, the delivery server decides the newest popup among those whose delivery conditions match, and the SDK shows at most one popup on a page. Second, the SDK sends popup_impression when it shows a popup. When the delivery server records popup_impression, it writes the pair of user and popup to the table of shown popups, and removes from the user's candidates the popups in that table. If, when users in the control group are not shown a popup, these processes differ from those of the shown group, the difference between the two groups is no longer only whether they saw the popup.
 
 The question this DD answers is how the delivery server decides and keeps a user's group, and where it stops showing the popup to users in the control group, so that the only difference between the two groups is whether they saw the popup.
 
@@ -16,7 +16,7 @@ The delivery server and the SDK handle control groups in this order:
 2. After the delivery server decides, for a triggering event, the popup to return to a user, it computes the user's group from a hash of the popup ID and the user's key (Q1).
 3. The delivery server returns the decision for that popup to users in the control group too, as it does for users in the shown group. It marks the decision for a user in the control group to say that the popup is not shown (Q2).
 4. The SDK waits with a marked decision until the same time as any other decision. At that time, the SDK sends popup_holdout instead of rendering the popup.
-5. The delivery server removes from the user's candidates the popups for which popup_impression or popup_holdout is recorded.
+5. When the delivery server records either popup_impression or popup_holdout, it writes to the table of shown popups and removes that popup from the user's candidates.
 
 Table 1 shows an example of four users who matched the delivery conditions of a coupon popup whose control group ratio is 20%. The users and groups are the same as in Table 1 of the PRD.
 
@@ -56,7 +56,7 @@ By the approach of the PRD, everything other than not showing the popup to users
 
 ### Chosen design: Return the decision with a mark, and the SDK sends popup_holdout at the time of display
 
-The delivery server decides the popup for users in the control group by the same process as for the shown group, and returns that decision with a mark. The SDK waits with a marked decision until the time of display, like any other decision, and uses the one slot per page. At the time of display, the SDK sends popup_holdout with the popup ID instead of rendering the popup. The delivery server treats popup_holdout like popup_impression and removes that popup from the user's candidates.
+The delivery server decides the popup for users in the control group by the same process as for the shown group, and returns that decision with a mark. The SDK waits with a marked decision until the time of display, like any other decision, and uses the one slot per page. At the time of display, the SDK sends popup_holdout with the popup ID instead of rendering the popup. The delivery server treats popup_holdout like popup_impression, writes it to the table of shown popups, and removes that popup from the user's candidates.
 
 In this design, the process that selects the popup, the waiting time and the time when the popup leaves the candidates are the same for both groups. For example, a popup without behavior conditions is shown 5 seconds after a page view. For users who leave the page within 5 seconds, no event is sent in either group, and the popup stays in the candidates at the next page view.
 
@@ -84,7 +84,7 @@ When a user whose group was computed while not logged in logs in, the key change
 
 ### popup_holdout
 
-popup_holdout has the popup ID in its event parameters, as popup_impression does. When the delivery server finds whether a popup was already shown, it searches for both popup_impression and popup_holdout. The SDK remembers, per tab, the popups for which it sent popup_holdout as it does for shown popups, and does not send it twice in the same tab.
+popup_holdout has the popup ID in its event parameters, as popup_impression does. When the delivery server records popup_holdout, it writes to the table of shown popups as it does for popup_impression. Therefore, the process that finds whether a popup was already shown is the same for both groups. The SDK remembers, per tab, the popups for which it sent popup_holdout as it does for shown popups, and does not send it twice in the same tab.
 
 ## Out of scope
 

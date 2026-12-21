@@ -4,7 +4,7 @@
 
 PRD: Linking user IDs requires the delivery server to accept links between visitor IDs and user IDs (R1), and to record the events of all visitor IDs linked to the same user ID, including the events before the link, as the events of one user (R2). In addition, the delivery server records events that arrive after a logout, or after a login with a different user ID, as the events of a different user from before (R3).
 
-The current delivery server computes the occurrences in behavior conditions, the session start, and whether a popup has already been shown, all from the events of a single visitor ID. To meet R2, the delivery server needs to count the events of multiple visitor IDs together. On the other hand, to meet R3, the delivery server needs to split the events of a single visitor ID at the time of a logout or of a login with a different user ID and count them separately. That is, the unit that the delivery server counts changes from a visitor ID to a set of periods that divide the events of visitor IDs by time.
+The current delivery server computes the occurrences in behavior conditions and the session start from the events of a single visitor ID, and whether a popup has already been shown from the rows of a single visitor ID in the table of shown popups. To meet R2, the delivery server needs to count the records of multiple visitor IDs together. On the other hand, to meet R3, the delivery server needs to split the records of a single visitor ID at the time of a logout or of a login with a different user ID and count them separately. That is, the unit that the delivery server counts changes from a visitor ID to a set of periods that divide the records of visitor IDs by time.
 
 The question that this DD answers is how the delivery server learns when the login state of each visitor ID changed, and how it stores that information so that it can count events from each user's set of periods.
 
@@ -14,7 +14,7 @@ The delivery server counts the events of each user in the following order.
 
 1. Each time a page loads, the website passes the user ID of the logged-in member to the SDK. The SDK sends each event with the user ID at the time the event occurred (Q1).
 2. When the delivery server records events, it divides the events of a visitor ID into periods at the time of a logout and at the time of a login with a different user ID. The delivery server stores each period and its user ID as a link (Q2). A logged-in period also includes the events in that period that occurred before the login.
-3. When the delivery server decides on a popup, it finds the user ID of the latest period of the visitor ID. The delivery server computes the occurrences in behavior conditions, the session start, and whether the popup has already been shown from the events of all periods of that user ID. If the latest period is a period without a login, the delivery server computes them only from the events of that period.
+3. When the delivery server decides on a popup, it finds the user ID of the latest period of the visitor ID. The delivery server computes the occurrences in behavior conditions and the session start from the events of all periods of that user ID, and whether the popup has already been shown from the rows of all periods in the table of shown popups. If the latest period is a period without a login, the delivery server computes them only from the records of that period.
 
 Table 1 shows the links when, after the example in Table 2 of the PRD, the member logs out on the PC at 12-22 09:00.
 
@@ -103,6 +103,8 @@ Requests from multiple tabs with the same visitor ID can arrive at the same time
 After the delivery server divides the periods again with the events in the request, it finds the latest period of the visitor ID. The popup is shown to the person who uses that browser at the time the delivery server accepts the request, so the delivery server determines the counting scope by the latest period, not by the occurrence time of the triggering event. If the latest period has a user ID, the delivery server uses all periods of that user ID as the counting scope. If the latest period has no user ID, the delivery server uses only that period as the counting scope. The delivery server also counts a period without a login as a different user from the period before the logout, so the delivery server meets R3.
 
 The delivery server computes the occurrences in behavior conditions, page view conditions, and whether the popup has already been shown, all from this scope. The upper limit of 10,000 page views read in one evaluation, which DD: In-session delivery conditions decided, applies to the whole scope.
+
+The delivery server finds whether the popup has already been shown by checking, for each period in the scope, whether the rows of that period's visitor ID in the table of shown popups include one whose time of display falls in that period. Therefore, the delivery server widens the index of the table of shown popups to the combination of visitor ID, popup ID, and time of display. For example, suppose u-1001 in Table 1 saw the coupon popup on v-7f3a, and a family member opens the same page on the same computer after 12-22 09:00. The time of display does not fall in the period without a login, so the delivery server also shows that popup to the family member.
 
 ### Session boundaries
 

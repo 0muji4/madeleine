@@ -37,9 +37,12 @@ The conversion rate of the shown group also includes conversions that would have
 
 In this example, the delivery server shows the two conversion rates and their difference (2.0 points).
 
+The delivery server computes the two conversion rates only from the users who matched the delivery conditions within the last 2 months. As with the list of events for a specified period and the events of one user, the delivery server does not include events more than 2 months old in the range it shows. The conversion window is at most 30 days, so the delivery server can count all conversions of these users. In addition, the delivery server splits both groups by the same period, so as long as users are assigned to the groups at random, the difference between the two conversion rates is not biased.
+
 ## Out of scope
 
 - Conversions measured by amount rather than by number of users, such as revenue
 - Registering several conversion events for one popup
 - Conversion rates computed only from the users who clicked the popup
 - Judging whether the difference in conversion rates arose from random variation
+- Counting users who matched the delivery conditions more than 2 months ago

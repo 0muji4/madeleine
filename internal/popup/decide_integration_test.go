@@ -4,9 +4,11 @@ package popup
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -20,6 +22,7 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/export"
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 	"github.com/0muji4/madeleine/internal/pgtest"
 	"github.com/0muji4/madeleine/internal/record"
@@ -1106,6 +1109,14 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	}
 }
 
+// discardStorage reads the files that the exporter stores and keeps none of them.
+type discardStorage struct{}
+
+func (discardStorage) Put(_ context.Context, _ string, body io.Reader) error {
+	_, err := io.Copy(io.Discard, body)
+	return err
+}
+
 func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1121,10 +1132,18 @@ func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	recordEvents(t, pool, []collect.Event{impression(visitorID, sale, time.Date(2026, 9, 15, 12, 0, 0, 0, jst))})
-	if _, err := pool.Exec(t.Context(), "DROP TABLE events_2026_09"); err != nil {
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	exporter := &export.Exporter{Pool: pool, Storage: discardStorage{}}
+	if err := exporter.Run(t.Context(), at); err != nil {
+		t.Fatalf("Run(%v) failed: %v", at, err)
+	}
+	var dropped bool
+	if err := pool.QueryRow(t.Context(), "SELECT to_regclass('events_2026_09') IS NULL").Scan(&dropped); err != nil {
 		t.Fatal(err)
 	}
-	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	if !dropped {
+		t.Fatalf("Run(%v) kept events_2026_09, want it dropped", at)
+	}
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
 	decisions, _, err := NewDecider(pool).Decide(t.Context(), visitorID, collect.Client{}, events, at)

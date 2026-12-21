@@ -1284,6 +1284,7 @@ func TestDecideFollowsTheLanguageAndVersionExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 1 in PRD: Delivery conditions on language and app version.
+	from, _ := ParseVersion("3.2.0")
 	saving := registerPopup(t, pool, Popup{
 		Headline:       "Save recipes to cook later",
 		ButtonLabel:    "Try it",
@@ -1294,7 +1295,7 @@ func TestDecideFollowsTheLanguageAndVersionExampleInThePRD(t *testing.T) {
 		EndsAt:         time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
 		BehaviorMatch:  "all",
 		Languages:      []string{"ja"},
-		AppVersionFrom: []int32{3, 2},
+		AppVersionFrom: &from,
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
@@ -1332,6 +1333,7 @@ func TestDecideFollowsTheLanguageAndVersionExampleInThePRD(t *testing.T) {
 func TestDecideChecksAppVersionsOnlyInApps(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
+	before, _ := ParseVersion("4")
 	update := registerPopup(t, pool, Popup{
 		Headline:         "A new version is available",
 		ButtonLabel:      "Update",
@@ -1342,7 +1344,7 @@ func TestDecideChecksAppVersionsOnlyInApps(t *testing.T) {
 		StartsAt:         time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
 		EndsAt:           time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
 		BehaviorMatch:    "all",
-		AppVersionBefore: []int32{4},
+		AppVersionBefore: &before,
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)

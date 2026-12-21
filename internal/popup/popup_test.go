@@ -2,7 +2,6 @@ package popup
 
 import (
 	"net/url"
-	"slices"
 	"testing"
 	"time"
 
@@ -84,6 +83,7 @@ func TestParseForm(t *testing.T) {
 		"property_value":         {" free, trial ", "", " 100 "},
 	}
 	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
+	appVersionFrom, _ := ParseVersion("3.2")
 	want := Popup{
 		Headline:      "Year-end sale now on",
 		Body:          "10% off everything. Until December 31.",
@@ -105,7 +105,7 @@ func TestParseForm(t *testing.T) {
 		FirstUsedFrom:        &firstUsedFrom,
 		Languages:            []string{"ja", "en-us"},
 		Countries:            []string{"JP", "US"},
-		AppVersionFrom:       []int32{3, 2},
+		AppVersionFrom:       &appVersionFrom,
 		UserPropertyConditions: []UserPropertyCondition{
 			{Name: "plan", Comparison: "in", StringValues: []string{"free", "trial"}},
 			{Name: "points", Comparison: "at_least", Number: 100},
@@ -117,7 +117,7 @@ func TestParseForm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseForm(%v) error = %v", form, err)
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
+	if diff := cmp.Diff(want, got, cmp.Comparer(func(v, w Version) bool { return v.Compare(w) == 0 })); diff != "" {
 		t.Errorf("parseForm(%v) returned unexpected difference (-want +got):\n%s", form, diff)
 	}
 }
@@ -438,28 +438,6 @@ func TestParseFormChecksUserPropertyConditions(t *testing.T) {
 				t.Errorf("parseForm(form with the condition %q %s %q) error = %v, wantErr %v", tt.property, tt.comparison, tt.value, err, tt.wantErr)
 			}
 		})
-	}
-}
-
-func TestParseVersion(t *testing.T) {
-	tests := []struct {
-		version string
-		want    []int32
-		wantOK  bool
-	}{
-		{version: "3.10.0", want: []int32{3, 10}, wantOK: true},
-		{version: "3", want: []int32{3}, wantOK: true},
-		{version: "0.0", want: []int32{0}, wantOK: true},
-		{version: "3.2.0-beta", want: nil, wantOK: false},
-		{version: "", want: nil, wantOK: false},
-		{version: "2147483648", want: nil, wantOK: false},
-	}
-	for _, tt := range tests {
-		got, ok := parseVersion(tt.version)
-
-		if !slices.Equal(got, tt.want) || ok != tt.wantOK {
-			t.Errorf("parseVersion(%q) = %v, %t, want %v, %t", tt.version, got, ok, tt.want, tt.wantOK)
-		}
 	}
 }
 

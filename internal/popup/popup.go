@@ -46,9 +46,9 @@ type Popup struct {
 	FirstUsedBefore *time.Time `db:"first_used_before"`
 	// Languages are the lowercase language tags of the users to whom the popup is shown. nil means every language.
 	Languages []string `db:"languages"`
-	// AppVersionFrom and AppVersionBefore are the range of the app versions in which the popup is shown, as returned by parseVersion. nil means no limit.
-	AppVersionFrom   []int32 `db:"app_version_from"`
-	AppVersionBefore []int32 `db:"app_version_before"`
+	// AppVersionFrom and AppVersionBefore are the range of the app versions in which the popup is shown. nil means no limit.
+	AppVersionFrom   *Version `db:"app_version_from"`
+	AppVersionBefore *Version `db:"app_version_before"`
 	// Countries are the uppercase country codes of the users to whom the popup is shown. nil means every country.
 	Countries []string `db:"countries"`
 	// UserPropertyConditions are the conditions on user properties, all of which a user must meet.
@@ -189,7 +189,7 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if p.AppVersionBefore, err = parseOptionalVersion(form.Get("app_version_before")); err != nil {
 		return Popup{}, err
 	}
-	if p.AppVersionFrom != nil && p.AppVersionBefore != nil && slices.Compare(p.AppVersionBefore, p.AppVersionFrom) <= 0 {
+	if p.AppVersionFrom != nil && p.AppVersionBefore != nil && p.AppVersionBefore.Compare(*p.AppVersionFrom) <= 0 {
 		return Popup{}, &formError{field: "app_version_before", message: "The upper app version must be greater than the lower one."}
 	}
 	p.UserPropertyConditions = userPropertyConditionsInForm(form)
@@ -249,34 +249,17 @@ var countryCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
 // languageTagPattern matches a language tag in which letters and digits are joined by hyphens.
 var languageTagPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// parseVersion returns the numbers of a version such as 3.10.0, without trailing zeros after the first number, so that 3.2 and 3.2.0 are the same version.
-// It returns false if s has other characters than numbers separated by dots.
-func parseVersion(s string) ([]int32, bool) {
-	var numbers []int32
-	for part := range strings.SplitSeq(s, ".") {
-		n, err := strconv.ParseUint(part, 10, 31)
-		if err != nil {
-			return nil, false
-		}
-		numbers = append(numbers, int32(n))
-	}
-	for len(numbers) > 1 && numbers[len(numbers)-1] == 0 {
-		numbers = numbers[:len(numbers)-1]
-	}
-	return numbers, true
-}
-
-// parseOptionalVersion returns the numbers of the version value that a marketer entered, or nil if value is empty.
-func parseOptionalVersion(value string) ([]int32, error) {
+// parseOptionalVersion returns the version value that a marketer entered, or nil if value is empty.
+func parseOptionalVersion(value string) (*Version, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return nil, nil
 	}
-	numbers, ok := parseVersion(value)
+	version, ok := ParseVersion(value)
 	if !ok {
 		return nil, &formError{field: "app_version", message: "Enter app versions as numbers separated by dots, such as 3.2.0."}
 	}
-	return numbers, nil
+	return &version, nil
 }
 
 // userPropertyConditionsInForm returns the non-empty user property condition rows of the form. It does not validate the values.

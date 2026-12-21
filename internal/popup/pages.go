@@ -42,14 +42,6 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.In(location).Format(datetimeLayout)
 	},
-	// version formats the numbers of a version that parseVersion returned.
-	"version": func(numbers []int32) string {
-		parts := make([]string, len(numbers))
-		for i, n := range numbers {
-			parts[i] = strconv.Itoa(int(n))
-		}
-		return strings.Join(parts, ".")
-	},
 	"join": strings.Join,
 	// propertyValue formats the value of a user property condition as the marketer enters it. A number that could not be parsed is empty.
 	"propertyValue": func(c UserPropertyCondition) string {
@@ -137,8 +129,8 @@ The popup is shown only to users whose most preferred language matches one of th
 <p><label>Countries <input name="countries" value="{{join .Popup.Countries ", "}}" placeholder="JP, US"></label>
 The popup is shown only to users whose IP address is in one of these countries, as two-letter country codes. Leave it empty for every country.
 {{if .CountriesUnavailable}}<strong>The delivery server has no database of countries, so a popup with countries is shown to no user.</strong>{{end}}
-<p><label>App version from <input name="app_version_from" value="{{version .Popup.AppVersionFrom}}" placeholder="3.2.0"></label>
-<label>before <input name="app_version_before" value="{{version .Popup.AppVersionBefore}}" placeholder="4.0.0"></label>
+<p><label>App version from <input name="app_version_from" value="{{with .Popup.AppVersionFrom}}{{.}}{{end}}" placeholder="3.2.0"></label>
+<label>before <input name="app_version_before" value="{{with .Popup.AppVersionBefore}}{{.}}{{end}}" placeholder="4.0.0"></label>
 In the app, the popup is shown only in versions at or above the first and below the second. Leave either empty for no limit on that side. The website has no app version, so these do not apply to it.
 </fieldset>
 <fieldset>

@@ -25,7 +25,8 @@ const popupColumns = `
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
 			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
-			first_used_from, first_used_before, languages, app_version_from, app_version_before, countries,
+			first_used_from, first_used_before, languages, countries,
+			array_to_string(app_version_from, '.') AS app_version_from, array_to_string(app_version_before, '.') AS app_version_before,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
@@ -215,8 +216,11 @@ const userRanges = `
 // and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID, and whose other conditions on users that user meets.
 // It also returns the key of that user: u: and the user ID while logged in, and v: and the visitor ID otherwise.
 func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, client collect.Client, at time.Time) ([]Popup, string, error) {
-	// version is nil for a version such as 3.2.0-beta, which meets no range: the app may or may not include the features of a given version.
-	version, _ := parseVersion(client.AppVersion)
+	// A version such as 3.2.0-beta meets no range, because the app may or may not include the features of a given version.
+	var version *Version
+	if v, ok := ParseVersion(client.AppVersion); ok {
+		version = &v
+	}
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	rows, err := pool.Query(ctx, `
 		WITH`+userRanges+`,

@@ -215,6 +215,11 @@ The design documents in `docs/` record the requirements and the design decisions
 10. Mobile SDK
     - [PRD: Measuring app events](docs/mobile-sdk/prd-app-events.md), [DD: Measuring app events](docs/mobile-sdk/dd-app-events.md)
     - [PRD: Showing popups in apps](docs/mobile-sdk/prd-app-popups.md), [DD: Showing popups in apps](docs/mobile-sdk/dd-app-popups.md)
+11. Delivery conditions on user attributes
+    - [PRD: Delivery conditions on first-use time](docs/user-attributes/prd-first-use.md), [DD: Delivery conditions on first-use time](docs/user-attributes/dd-first-use.md)
+    - [PRD: Delivery conditions on language and app version](docs/user-attributes/prd-language-and-version.md), [DD: Delivery conditions on language and app version](docs/user-attributes/dd-language-and-version.md)
+    - [PRD: Delivery conditions on user properties](docs/user-attributes/prd-user-properties.md), [DD: Delivery conditions on user properties](docs/user-attributes/dd-user-properties.md)
+    - [PRD: Delivery conditions on country](docs/user-attributes/prd-country.md), [DD: Delivery conditions on country](docs/user-attributes/dd-country.md)
 
 ## Contributing
 

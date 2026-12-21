@@ -4,7 +4,7 @@
 
 We are building the web engagement tool defined in Document 2 as open source software for organizations that run websites and mobile apps. The goal of this product is to let an organization's marketers deliver engagements whose delivery conditions use behavior stored per user to websites and apps through one mechanism, and check the effectiveness of those engagements. The three parts of this goal correspond one to one to the three problems in Document 1. Using stored behavior as delivery conditions corresponds to Problem 1, delivering to websites and apps through one mechanism corresponds to Problem 2, and checking effectiveness corresponds to Problem 3.
 
-This product consists of two parts: SDKs that engineers embed in sites and apps, and a delivery server that the organization runs on its own server. We divide this product into seven features and build them one at a time, starting with event measurement.
+This product consists of two parts: SDKs that engineers embed in sites and apps, and a delivery server that the organization runs on its own server. We divide this product into eight features and build them one at a time, starting with event measurement.
 
 ## Audience and scope
 
@@ -24,7 +24,7 @@ Figure 3: Components of the proposed product. Engineers embed the three SDKs and
 
 ## Feature list
 
-We build this product as the following seven features. Each feature is a unit that, when complete, lets a marketer or an engineer try one new operation. We ordered the features so that each feature depends only on the features before it.
+We build this product as the following eight features. Each feature is a unit that, when complete, lets a marketer or an engineer try one new operation. We ordered the features so that each feature depends only on the features before it.
 
 ### Feature 1: Measuring events
 
@@ -68,15 +68,21 @@ We build Features 1 to 5 on the website first because the website can be release
 
 When Feature 7 is complete, marketers can set a control group and check the effectiveness of engagements. This feature covers setting a control group.
 
-This feature solves Problem 3 in Document 1. In Feature 7, marketers set a control group when they register an engagement, and compare the behavior of users in the control group with the behavior of users who received the engagement. Feature 7 uses the engagements that Features 3 to 5 deliver as targets of comparison on both the website and the app, so it comes last.
+This feature solves Problem 3 in Document 1. In Feature 7, marketers set a control group when they register an engagement, and compare the behavior of users in the control group with the behavior of users who received the engagement. Feature 7 uses the engagements that Features 3 to 5 deliver as targets of comparison on both the website and the app, so it comes after Feature 6.
+
+### Feature 8: Delivery conditions on user attributes
+
+When Feature 8 is complete, marketers can use the user's country, language, app version, user properties, and first-use time as delivery conditions. User properties are values that the website or the app holds for each user, such as a membership rank. This feature covers delivering engagements.
+
+This feature supplements the solution to Problem 2 in Document 1. In In-App Messaging, marketers can narrow down users by app version, user properties, and country ([Firebase](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging)). In Remote Config, marketers can also use the device language and the time of first open in addition to these ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)). With Features 1 to 7 alone, organizations cannot move engagements that use these conditions to this product. If an organization keeps using In-App Messaging for those engagements, it is left using separate tools for the website and the apps. Feature 8 adds conditions to the delivery that Feature 6 unified across the website and the apps, so it comes after Feature 6.
 
 ### Overall picture
 
-Figure 4 shows the overall picture of this product after all seven features are built. Each feature adds components to the SDK and the delivery server. Feature 1 builds event intake and recording. On top of that, Features 2 to 7 add the live view, engagement registration and delivery, delivery conditions, linking user IDs, the mobile SDKs, and effect comparison.
+Figure 4 shows the overall picture of this product after all eight features are built. Each feature adds components to the SDK and the delivery server. Feature 1 builds event intake and recording. On top of that, Features 2 to 8 add the live view, engagement registration and delivery, delivery conditions, linking user IDs, the mobile SDKs, effect comparison, and delivery conditions on user attributes.
 
-![Figure 4: Overall picture of the product after all seven features are built](images/product-4.svg)
+![Figure 4: Overall picture of the product after all eight features are built](images/product-4.svg)
 
-Figure 4: Overall picture of the product after all seven features are built. The left side shows the user's device, the center shows the website's load balancer and existing systems, and the right side shows the delivery server. The number at the top right of each component is the feature that adds that component. Solid frames are components of this product, and dashed frames are existing components of the website. The delivery server runs separately from the website's API server and DB. The website and the apps exchange events and engagements with the delivery server through the website's load balancer.
+Figure 4: Overall picture of the product after all eight features are built. The left side shows the user's device, the center shows the website's load balancer and existing systems, and the right side shows the delivery server. The number at the top right of each component is the feature that adds that component. Solid frames are components of this product, and dashed frames are existing components of the website. The delivery server runs separately from the website's API server and DB. The website and the apps exchange events and engagements with the delivery server through the website's load balancer.
 
 ## References
 

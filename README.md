@@ -69,13 +69,16 @@ In every SDK:
 The SDK is the npm package `@madeleine/web`. It is not published to the npm registry yet. Run `npm pack` in `sdk/web` to build `madeleine-web-0.0.0.tgz`, and `npm install` that file in your website's project.
 
 ```ts
-import {init, setUserId, track} from '@madeleine/web';
+import {init, setUserId, setUserProperty, track} from '@madeleine/web';
 
 // Call init once each time a page loads. On pages where a member is logged in, pass the member's user ID.
 init({userId: currentMember?.id, queryParams: ['utm_source']});
 
 // Measure a custom event. Use it as a behavior condition by its name.
 track('add_to_cart', {item_id: 'A-1001', price: 2980});
+
+// When the website learns or changes an attribute of the user, set it as a user property. Pass null to clear it.
+setUserProperty('plan', 'free');
 
 // When the member logs out without a page load, remove the user ID.
 setUserId();

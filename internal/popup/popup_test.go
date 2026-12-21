@@ -42,6 +42,9 @@ func validForm() url.Values {
 		"languages":              {""},
 		"app_version_from":       {""},
 		"app_version_before":     {""},
+		"property_name":          {"", "", ""},
+		"property_comparison":    {"in", "in", "in"},
+		"property_value":         {"", "", ""},
 	}
 }
 
@@ -74,6 +77,9 @@ func TestParseForm(t *testing.T) {
 		"languages":              {" ja, EN-us ,"},
 		"app_version_from":       {" 3.2.0 "},
 		"app_version_before":     {""},
+		"property_name":          {"plan", "", "points"},
+		"property_comparison":    {"in", "in", "at_least"},
+		"property_value":         {" free, trial ", "", " 100 "},
 	}
 	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
 	want := Popup{
@@ -97,6 +103,10 @@ func TestParseForm(t *testing.T) {
 		FirstUsedFrom:        &firstUsedFrom,
 		Languages:            []string{"ja", "en-us"},
 		AppVersionFrom:       []int32{3, 2},
+		UserPropertyConditions: []UserPropertyCondition{
+			{Name: "plan", Comparison: "in", StringValues: []string{"free", "trial"}},
+			{Name: "points", Comparison: "at_least", Number: 100},
+		},
 	}
 
 	got, err := parseForm(form, jst)
@@ -386,6 +396,39 @@ func TestParseFormChecksLanguagesAndVersions(t *testing.T) {
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("parseForm(form with languages %q and versions %q to %q) error = %v, wantErr %v", tt.languages, tt.from, tt.before, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestParseFormChecksUserPropertyConditions(t *testing.T) {
+	tests := []struct {
+		name       string
+		property   string
+		comparison string
+		value      string
+		wantErr    bool
+	}{
+		{name: "strings", property: "plan", comparison: "in", value: "free", wantErr: false},
+		{name: "number", property: "points", comparison: "less_than", value: "-1.5", wantErr: false},
+		{name: "no_property", property: "", comparison: "in", value: "free", wantErr: true},
+		{name: "no_strings", property: "plan", comparison: "in", value: " , ", wantErr: true},
+		{name: "no_number", property: "points", comparison: "at_most", value: "", wantErr: true},
+		{name: "not_a_number", property: "points", comparison: "at_most", value: "100 points", wantErr: true},
+		{name: "infinity", property: "points", comparison: "at_most", value: "Inf", wantErr: true},
+		{name: "unknown_comparison", property: "points", comparison: "equal", value: "100", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form["property_name"][0] = tt.property
+			form["property_comparison"][0] = tt.comparison
+			form["property_value"][0] = tt.value
+
+			_, err := parseForm(form, jst)
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("parseForm(form with the condition %q %s %q) error = %v, wantErr %v", tt.property, tt.comparison, tt.value, err, tt.wantErr)
 			}
 		})
 	}

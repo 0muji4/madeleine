@@ -2,6 +2,7 @@
 package popup
 
 import (
+	"math"
 	"net/url"
 	"regexp"
 	"slices"
@@ -48,6 +49,18 @@ type Popup struct {
 	// AppVersionFrom and AppVersionBefore are the range of the app versions in which the popup is shown, as returned by parseVersion. nil means no limit.
 	AppVersionFrom   []int32 `db:"app_version_from"`
 	AppVersionBefore []int32 `db:"app_version_before"`
+	// UserPropertyConditions are the conditions on user properties, all of which a user must meet.
+	UserPropertyConditions []UserPropertyCondition `db:"user_property_conditions"`
+}
+
+// UserPropertyCondition is a condition on the value of a user property.
+type UserPropertyCondition struct {
+	Name string `json:"name"`
+	// Comparison is "in", which matches a string value equal to one of StringValues,
+	// or "at_least", "at_most", "greater_than" or "less_than", which compare a number value with Number.
+	Comparison   string   `json:"comparison"`
+	StringValues []string `json:"string_values"`
+	Number       float64  `json:"number"`
 }
 
 // BehaviorCondition is a condition on the number of events.
@@ -167,6 +180,12 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if p.AppVersionFrom != nil && p.AppVersionBefore != nil && slices.Compare(p.AppVersionBefore, p.AppVersionFrom) <= 0 {
 		return Popup{}, &formError{field: "app_version_before", message: "The upper app version must be greater than the lower one."}
 	}
+	p.UserPropertyConditions = userPropertyConditionsInForm(form)
+	for _, c := range p.UserPropertyConditions {
+		if err := checkUserPropertyCondition(c); err != nil {
+			return Popup{}, err
+		}
+	}
 	p.BehaviorMatch = form.Get("behavior_match")
 	if p.BehaviorMatch != "all" && p.BehaviorMatch != "any" {
 		return Popup{}, &formError{field: "behavior_match", message: "Choose how to combine the behavior conditions."}
@@ -243,6 +262,53 @@ func parseOptionalVersion(value string) ([]int32, error) {
 		return nil, &formError{field: "app_version", message: "Enter app versions as numbers separated by dots, such as 3.2.0."}
 	}
 	return numbers, nil
+}
+
+// userPropertyConditionsInForm returns the non-empty user property condition rows of the form. It does not validate the values.
+// Browsers send each field of the user property conditions once per row, in row order.
+// A number that cannot be parsed becomes NaN, which checkUserPropertyCondition rejects.
+func userPropertyConditionsInForm(form url.Values) []UserPropertyCondition {
+	var conditions []UserPropertyCondition
+	for i, name := range form["property_name"] {
+		value := strings.TrimSpace(form["property_value"][i])
+		if name == "" && value == "" {
+			continue
+		}
+		c := UserPropertyCondition{Name: name, Comparison: form["property_comparison"][i]}
+		if c.Comparison == "in" {
+			for v := range strings.SplitSeq(value, ",") {
+				if v = strings.TrimSpace(v); v != "" {
+					c.StringValues = append(c.StringValues, v)
+				}
+			}
+		} else if n, err := strconv.ParseFloat(value, 64); err == nil {
+			c.Number = n
+		} else {
+			c.Number = math.NaN()
+		}
+		conditions = append(conditions, c)
+	}
+	return conditions
+}
+
+// checkUserPropertyCondition returns a formError if c cannot be registered.
+func checkUserPropertyCondition(c UserPropertyCondition) error {
+	if c.Name == "" {
+		return &formError{field: "property_name", message: "Choose the user property of each user property condition."}
+	}
+	switch c.Comparison {
+	case "in":
+		if c.StringValues == nil {
+			return &formError{field: "property_value", message: "Enter the values of each user property condition, separated by commas."}
+		}
+	case "at_least", "at_most", "greater_than", "less_than":
+		if math.IsNaN(c.Number) || math.IsInf(c.Number, 0) {
+			return &formError{field: "property_value", message: "Enter a number in each user property condition that compares numbers."}
+		}
+	default:
+		return &formError{field: "property_comparison", message: "Choose how to compare in each user property condition."}
+	}
+	return nil
 }
 
 // behaviorConditionsInForm returns the non-empty behavior condition rows of the form. It does not validate the values.

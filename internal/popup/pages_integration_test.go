@@ -20,7 +20,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/net/html"
 
+	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/pgtest"
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 func TestPagesRegisterAPopupAndListIt(t *testing.T) {
@@ -98,6 +100,13 @@ func TestPagesShowRegisteredAttributeConditions(t *testing.T) {
 	want.Set("languages", "ja, en-us")
 	want.Set("app_version_from", "3.2")
 	want.Set("app_version_before", "4")
+	want["property_name"] = []string{"plan", "points", ""}
+	want["property_comparison"] = []string{"in", "at_least", "in"}
+	want["property_value"] = []string{"free, trial", "100", ""}
+	properties := []collect.UserProperty{{Name: "plan", Value: "free", SetAt: time.Now()}, {Name: "points", Value: 120.0, SetAt: time.Now()}}
+	if err := (&record.Recorder{Pool: pool}).SetUserProperties(t.Context(), "v-7f3a", properties); err != nil {
+		t.Fatal(err)
+	}
 	rec := httptest.NewRecorder()
 	pages.Create(rec, formRequest("/popups", want))
 	if rec.Code != http.StatusSeeOther {

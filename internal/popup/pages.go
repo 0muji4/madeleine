@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"regexp"
@@ -47,6 +48,17 @@ var templateFuncs = template.FuncMap{
 		return strings.Join(parts, ".")
 	},
 	"join": strings.Join,
+	// propertyValue formats the value of a user property condition as the marketer enters it. A number that could not be parsed is empty.
+	"propertyValue": func(c UserPropertyCondition) string {
+		switch {
+		case c.Comparison == "in":
+			return strings.Join(c.StringValues, ", ")
+		case math.IsNaN(c.Number):
+			return ""
+		default:
+			return strconv.FormatFloat(c.Number, 'g', -1, 64)
+		}
+	},
 	"datetime": func(t time.Time, location *time.Location) string {
 		return t.In(location).Format("2006-01-02 15:04")
 	},
@@ -124,6 +136,25 @@ The popup is shown only to users whose most preferred language matches one of th
 In the app, the popup is shown only in versions at or above the first and below the second. Leave either empty for no limit on that side. The website has no app version, so these do not apply to it.
 </fieldset>
 <fieldset>
+<legend>User property conditions</legend>
+<p>Conditions on the values that the website and the app set as user properties. The popup is shown only to users who meet all of them. A user without a value of the property does not meet its condition. Empty rows are not registered.
+<table>
+<tr><th>User property</th><th>Comparison</th><th>Value</th></tr>
+{{range .PropertyRows}}<tr>
+<td><select name="property_name"><option value="">None</option>{{$name := .Name}}{{range $.PropertyNames}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}</select></td>
+<td><select name="property_comparison">
+<option value="in"{{if eq .Comparison "in"}} selected{{end}}>Is one of</option>
+<option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>At least</option>
+<option value="at_most"{{if eq .Comparison "at_most"}} selected{{end}}>At most</option>
+<option value="greater_than"{{if eq .Comparison "greater_than"}} selected{{end}}>Greater than</option>
+<option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>Less than</option>
+</select></td>
+<td><input name="property_value" value="{{propertyValue .}}" placeholder="free, trial"></td>
+</tr>
+{{end}}</table>
+<p>For "Is one of", enter the strings separated by commas. The other comparisons compare numbers.
+</fieldset>
+<fieldset>
 <legend>Behavior conditions</legend>
 <p>Conditions on the number of events. In each row, enter either an event name or a page view path. A row without days counts the events in this session, and a row with days counts the events in that many past days. Empty rows are not registered.
 <p><label>Combination <select name="behavior_match">
@@ -170,6 +201,8 @@ type formData struct {
 	// ConversionLocked is whether the conversion event and the conversion window can no longer change.
 	ConversionLocked bool
 	Location         *time.Location
+	// PropertyNames are the names of the user properties that the delivery server accepted.
+	PropertyNames []string
 }
 
 // Checked reports whether the checkbox of platform is checked.
@@ -187,6 +220,32 @@ func (d formData) ConditionRows() []BehaviorCondition {
 	return rows
 }
 
+// propertyRowCount is the number of user property condition rows in the form.
+const propertyRowCount = 3
+
+// PropertyRows returns the user property condition rows of the form: the popup's conditions followed by empty rows.
+// An empty row compares with "in" and shows an empty value.
+func (d formData) PropertyRows() []UserPropertyCondition {
+	rows := make([]UserPropertyCondition, propertyRowCount)
+	for i := range rows {
+		rows[i].Comparison = "in"
+	}
+	copy(rows, d.Popup.UserPropertyConditions)
+	return rows
+}
+
+// renderForm shows the form of data with status, together with the names of the user properties to choose from.
+func (p *Pages) renderForm(w http.ResponseWriter, r *http.Request, status int, data formData) {
+	names, err := listUserPropertyNames(r.Context(), p.pool)
+	if err != nil {
+		log.Printf("popup: listing user property names: %v", err)
+		http.Error(w, "listing the user property names failed", http.StatusInternalServerError)
+		return
+	}
+	data.PropertyNames = names
+	render(w, status, formTemplate, data)
+}
+
 // List shows the registered popups, newest first.
 func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 	popups, err := listPopups(r.Context(), p.pool)
@@ -200,7 +259,7 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 
 // NewForm shows the form for registering a popup.
 func (p *Pages) NewForm(w http.ResponseWriter, r *http.Request) {
-	render(w, http.StatusOK, formTemplate, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all"}, Platforms: []string{"web"}, Location: p.location})
+	p.renderForm(w, r, http.StatusOK, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all"}, Platforms: []string{"web"}, Location: p.location})
 }
 
 // Create registers the popup in the form and moves to the list.
@@ -234,7 +293,7 @@ func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 	if popup.AndroidScreen != "" {
 		platforms = append(platforms, "android")
 	}
-	render(w, http.StatusOK, formTemplate, formData{
+	p.renderForm(w, r, http.StatusOK, formData{
 		Popup: popup, Platforms: platforms, HoldoutLocked: p.started(popup), ConversionLocked: p.conversionLocked(popup), Location: p.location,
 	})
 }
@@ -384,6 +443,8 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 		AndroidScreen:      form.Get("android_screen"),
 		BehaviorMatch:      form.Get("behavior_match"),
 		BehaviorConditions: behaviorConditionsInForm(form),
+		// Show the user property conditions as the marketer entered them, except a number that could not be parsed.
+		UserPropertyConditions: userPropertyConditionsInForm(form),
 	}
 	popup.HoldoutPercent, _ = strconv.Atoi(form.Get("holdout_percent"))
 	popup.ConversionEventName = form.Get("conversion_event_name")
@@ -405,7 +466,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.Languages = []string{form.Get("languages")}
 	popup.AppVersionFrom, _ = parseOptionalVersion(form.Get("app_version_from"))
 	popup.AppVersionBefore, _ = parseOptionalVersion(form.Get("app_version_before"))
-	render(w, http.StatusBadRequest, formTemplate, formData{
+	p.renderForm(w, r, http.StatusBadRequest, formData{
 		Popup: popup, Platforms: form["platform"], Message: message,
 		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, Location: p.location,
 	})

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file madeleine/v1/collect.proto.
  */
 export const file_madeleine_v1_collect: GenFile = /*@__PURE__*/
-  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIq4BCg5Db2xsZWN0UmVxdWVzdBISCgpzZW50X2F0X21zGAEgASgDEiMKBmV2ZW50cxgCIAMoCzITLm1hZGVsZWluZS52MS5FdmVudBISCgp2aXNpdG9yX2lkGAMgASgJEigKCHBsYXRmb3JtGAQgASgOMhYubWFkZWxlaW5lLnYxLlBsYXRmb3JtEhAKCGxhbmd1YWdlGAUgASgJEhMKC2FwcF92ZXJzaW9uGAYgASgJIucBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMSDwoHdXNlcl9pZBgGIAEoCRITCgtzY3JlZW5fbmFtZRgHIAEoCRpCCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSIgoFdmFsdWUYAiABKAsyEy5tYWRlbGVpbmUudjEuVmFsdWU6AjgBImoKBVZhbHVlEhYKDHN0cmluZ192YWx1ZRgBIAEoCUgAEhMKCWludF92YWx1ZRgCIAEoA0gAEhYKDGRvdWJsZV92YWx1ZRgDIAEoAUgAEhQKCmJvb2xfdmFsdWUYBCABKAhIAEIGCgRraW5kImAKD0NvbGxlY3RSZXNwb25zZRIuCglkZWNpc2lvbnMYASADKAsyGy5tYWRlbGVpbmUudjEuUG9wdXBEZWNpc2lvbhIdChVjb25kaXRpb25fZXZlbnRfbmFtZXMYAiADKAkiaAoNUG9wdXBEZWNpc2lvbhIQCghldmVudF9pZBgBIAEoCRIiCgVwb3B1cBgCIAEoCzITLm1hZGVsZWluZS52MS5Qb3B1cBIQCghkZWxheV9tcxgDIAEoDRIPCgdob2xkb3V0GAQgASgIInYKBVBvcHVwEhAKCHBvcHVwX2lkGAEgASgJEhAKCGhlYWRsaW5lGAIgASgJEgwKBGJvZHkYAyABKAkSEQoJaW1hZ2VfdXJsGAQgASgJEhQKDGJ1dHRvbl9sYWJlbBgFIAEoCRISCgpidXR0b25fdXJsGAYgASgJKkwKCFBsYXRmb3JtEhgKFFBMQVRGT1JNX1VOU1BFQ0lGSUVEEAASEAoMUExBVEZPUk1fSU9TEAESFAoQUExBVEZPUk1fQU5EUk9JRBACQkNaQWdpdGh1Yi5jb20vMG11amk0L21hZGVsZWluZS9pbnRlcm5hbC9nZW4vbWFkZWxlaW5lL3YxO21hZGVsZWluZXYxYgZwcm90bzM");
+  fileDesc("ChptYWRlbGVpbmUvdjEvY29sbGVjdC5wcm90bxIMbWFkZWxlaW5lLnYxIuMBCg5Db2xsZWN0UmVxdWVzdBISCgpzZW50X2F0X21zGAEgASgDEiMKBmV2ZW50cxgCIAMoCzITLm1hZGVsZWluZS52MS5FdmVudBISCgp2aXNpdG9yX2lkGAMgASgJEigKCHBsYXRmb3JtGAQgASgOMhYubWFkZWxlaW5lLnYxLlBsYXRmb3JtEhAKCGxhbmd1YWdlGAUgASgJEhMKC2FwcF92ZXJzaW9uGAYgASgJEjMKD3VzZXJfcHJvcGVydGllcxgHIAMoCzIaLm1hZGVsZWluZS52MS5Vc2VyUHJvcGVydHkiaAoMVXNlclByb3BlcnR5EgwKBG5hbWUYASABKAkSFgoMc3RyaW5nX3ZhbHVlGAIgASgJSAASFgoMbnVtYmVyX3ZhbHVlGAMgASgBSAASEQoJc2V0X2F0X21zGAQgASgDQgcKBXZhbHVlIucBCgVFdmVudBIQCghldmVudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi8KBnBhcmFtcxgDIAMoCzIfLm1hZGVsZWluZS52MS5FdmVudC5QYXJhbXNFbnRyeRILCgN1cmwYBCABKAkSFgoOb2NjdXJyZWRfYXRfbXMYBSABKAMSDwoHdXNlcl9pZBgGIAEoCRITCgtzY3JlZW5fbmFtZRgHIAEoCRpCCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSIgoFdmFsdWUYAiABKAsyEy5tYWRlbGVpbmUudjEuVmFsdWU6AjgBImoKBVZhbHVlEhYKDHN0cmluZ192YWx1ZRgBIAEoCUgAEhMKCWludF92YWx1ZRgCIAEoA0gAEhYKDGRvdWJsZV92YWx1ZRgDIAEoAUgAEhQKCmJvb2xfdmFsdWUYBCABKAhIAEIGCgRraW5kImAKD0NvbGxlY3RSZXNwb25zZRIuCglkZWNpc2lvbnMYASADKAsyGy5tYWRlbGVpbmUudjEuUG9wdXBEZWNpc2lvbhIdChVjb25kaXRpb25fZXZlbnRfbmFtZXMYAiADKAkiaAoNUG9wdXBEZWNpc2lvbhIQCghldmVudF9pZBgBIAEoCRIiCgVwb3B1cBgCIAEoCzITLm1hZGVsZWluZS52MS5Qb3B1cBIQCghkZWxheV9tcxgDIAEoDRIPCgdob2xkb3V0GAQgASgIInYKBVBvcHVwEhAKCHBvcHVwX2lkGAEgASgJEhAKCGhlYWRsaW5lGAIgASgJEgwKBGJvZHkYAyABKAkSEQoJaW1hZ2VfdXJsGAQgASgJEhQKDGJ1dHRvbl9sYWJlbBgFIAEoCRISCgpidXR0b25fdXJsGAYgASgJKkwKCFBsYXRmb3JtEhgKFFBMQVRGT1JNX1VOU1BFQ0lGSUVEEAASEAoMUExBVEZPUk1fSU9TEAESFAoQUExBVEZPUk1fQU5EUk9JRBACQkNaQWdpdGh1Yi5jb20vMG11amk0L21hZGVsZWluZS9pbnRlcm5hbC9nZW4vbWFkZWxlaW5lL3YxO21hZGVsZWluZXYxYgZwcm90bzM");
 
 /**
  * The batch of events that the SDK sends in one request.
@@ -55,6 +55,13 @@ export type CollectRequest = Message<"madeleine.v1.CollectRequest"> & {
    * @generated from field: string app_version = 6;
    */
   appVersion: string;
+
+  /**
+   * The user properties that the website or the app set since the previous request.
+   *
+   * @generated from field: repeated madeleine.v1.UserProperty user_properties = 7;
+   */
+  userProperties: UserProperty[];
 };
 
 /**
@@ -63,6 +70,55 @@ export type CollectRequest = Message<"madeleine.v1.CollectRequest"> & {
  */
 export const CollectRequestSchema: GenMessage<CollectRequest> = /*@__PURE__*/
   messageDesc(file_madeleine_v1_collect, 0);
+
+/**
+ * A value that the website or the app set as an attribute of the user, such as the plan.
+ *
+ * @generated from message madeleine.v1.UserProperty
+ */
+export type UserProperty = Message<"madeleine.v1.UserProperty"> & {
+  /**
+   * Starts with a letter and has up to 40 letters, digits and underscores.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Neither is set when the website or the app cleared the value.
+   *
+   * @generated from oneof madeleine.v1.UserProperty.value
+   */
+  value: {
+    /**
+     * Up to 100 characters.
+     *
+     * @generated from field: string string_value = 2;
+     */
+    value: string;
+    case: "stringValue";
+  } | {
+    /**
+     * @generated from field: double number_value = 3;
+     */
+    value: number;
+    case: "numberValue";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+   *
+   * @generated from field: int64 set_at_ms = 4;
+   */
+  setAtMs: bigint;
+};
+
+/**
+ * Describes the message madeleine.v1.UserProperty.
+ * Use `create(UserPropertySchema)` to create a new message.
+ */
+export const UserPropertySchema: GenMessage<UserProperty> = /*@__PURE__*/
+  messageDesc(file_madeleine_v1_collect, 1);
 
 /**
  * One event that the SDK measured.
@@ -123,7 +179,7 @@ export type Event = Message<"madeleine.v1.Event"> & {
  * Use `create(EventSchema)` to create a new message.
  */
 export const EventSchema: GenMessage<Event> = /*@__PURE__*/
-  messageDesc(file_madeleine_v1_collect, 1);
+  messageDesc(file_madeleine_v1_collect, 2);
 
 /**
  * The value of an event parameter. It holds one of a string, an integer, a float or a boolean.
@@ -166,7 +222,7 @@ export type Value = Message<"madeleine.v1.Value"> & {
  * Use `create(ValueSchema)` to create a new message.
  */
 export const ValueSchema: GenMessage<Value> = /*@__PURE__*/
-  messageDesc(file_madeleine_v1_collect, 2);
+  messageDesc(file_madeleine_v1_collect, 3);
 
 /**
  * The response that the delivery server returns to a request whose events it accepted.
@@ -194,7 +250,7 @@ export type CollectResponse = Message<"madeleine.v1.CollectResponse"> & {
  * Use `create(CollectResponseSchema)` to create a new message.
  */
 export const CollectResponseSchema: GenMessage<CollectResponse> = /*@__PURE__*/
-  messageDesc(file_madeleine_v1_collect, 3);
+  messageDesc(file_madeleine_v1_collect, 4);
 
 /**
  * A popup to show, triggered by one event.
@@ -234,7 +290,7 @@ export type PopupDecision = Message<"madeleine.v1.PopupDecision"> & {
  * Use `create(PopupDecisionSchema)` to create a new message.
  */
 export const PopupDecisionSchema: GenMessage<PopupDecision> = /*@__PURE__*/
-  messageDesc(file_madeleine_v1_collect, 4);
+  messageDesc(file_madeleine_v1_collect, 5);
 
 /**
  * The values of the fields of the modal template of a popup that the SDK draws.
@@ -282,7 +338,7 @@ export type Popup = Message<"madeleine.v1.Popup"> & {
  * Use `create(PopupSchema)` to create a new message.
  */
 export const PopupSchema: GenMessage<Popup> = /*@__PURE__*/
-  messageDesc(file_madeleine_v1_collect, 5);
+  messageDesc(file_madeleine_v1_collect, 6);
 
 /**
  * The platform of the SDK that sent a request.

@@ -394,3 +394,104 @@ func TestRecorderRecordsALateEventOnce(t *testing.T) {
 		})
 	}
 }
+
+// storedProperty is a row of user_properties. A cleared value has neither a string nor a number.
+type storedProperty struct {
+	UserKey     string
+	Name        string
+	StringValue *string
+	NumberValue *float64
+}
+
+func storedProperties(t *testing.T, recorder *Recorder) []storedProperty {
+	t.Helper()
+	rows, err := recorder.Pool.Query(t.Context(), `SELECT user_key, name, string_value, number_value FROM user_properties ORDER BY user_key, name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[storedProperty])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored
+}
+
+func TestRecorderKeepsTheLatestValueOfEachUserProperty(t *testing.T) {
+	t.Parallel()
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+	const visitorID = "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	// The second request is a resend of an older value, and the third sets two values of points in one request.
+	requests := [][]collect.UserProperty{
+		{{Name: "plan", Value: "premium", SetAt: at.Add(2 * time.Minute)}, {Name: "coupon", Value: "WINTER", SetAt: at}},
+		{{Name: "plan", Value: "free", SetAt: at.Add(time.Minute)}},
+		{{Name: "points", Value: 100.0, SetAt: at.Add(3 * time.Minute)}, {Name: "points", Value: 120.0, SetAt: at.Add(4 * time.Minute)}, {Name: "coupon", Value: nil, SetAt: at.Add(5 * time.Minute)}},
+	}
+	premium, points := "premium", 120.0
+	want := []storedProperty{
+		{UserKey: "v:" + visitorID, Name: "coupon"},
+		{UserKey: "v:" + visitorID, Name: "plan", StringValue: &premium},
+		{UserKey: "v:" + visitorID, Name: "points", NumberValue: &points},
+	}
+
+	for _, properties := range requests {
+		if err := recorder.SetUserProperties(t.Context(), visitorID, properties); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if diff := cmp.Diff(want, storedProperties(t, recorder)); diff != "" {
+		t.Errorf("stored user properties mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestRecorderStoresUserPropertiesUnderTheUserIDOfTheLatestPeriod(t *testing.T) {
+	t.Parallel()
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+	const visitorID = "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	login := collect.Event{ID: "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90", VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/mypage", OccurredAt: at, ReceivedAt: at, UserID: "u-1001"}
+	if err := recorder.Record(t.Context(), []collect.Event{login}); err != nil {
+		t.Fatal(err)
+	}
+	free := "free"
+	want := []storedProperty{{UserKey: "u:u-1001", Name: "plan", StringValue: &free}}
+
+	if err := recorder.SetUserProperties(t.Context(), visitorID, []collect.UserProperty{{Name: "plan", Value: "free", SetAt: at}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if diff := cmp.Diff(want, storedProperties(t, recorder)); diff != "" {
+		t.Errorf("stored user properties mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestRecorderAcceptsUpTo25NamesOfUserProperties(t *testing.T) {
+	t.Parallel()
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	var first, second []collect.UserProperty
+	for i := range 24 {
+		first = append(first, collect.UserProperty{Name: fmt.Sprintf("p%02d", i), Value: "x", SetAt: at})
+	}
+	// Of the two new names, only the first in order of name is accepted. A value of an accepted name is still stored.
+	second = []collect.UserProperty{{Name: "p25", Value: "x", SetAt: at}, {Name: "p24", Value: "x", SetAt: at}, {Name: "p00", Value: "y", SetAt: at.Add(time.Minute)}}
+	if err := recorder.SetUserProperties(t.Context(), "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", first); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := recorder.SetUserProperties(t.Context(), "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", second); err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, p := range storedProperties(t, recorder) {
+		names = append(names, p.Name)
+	}
+	if len(names) != 25 || names[24] != "p24" || slices.Contains(names, "p25") {
+		t.Errorf("stored the names %v, want p00 to p24", names)
+	}
+	if got := *storedProperties(t, recorder)[0].StringValue; got != "y" {
+		t.Errorf("stored p00 = %q, want %q", got, "y")
+	}
+}

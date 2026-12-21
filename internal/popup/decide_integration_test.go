@@ -1388,6 +1388,123 @@ func TestDecideChecksAppVersionsOnlyInApps(t *testing.T) {
 	}
 }
 
+func TestDecideFollowsTheUserPropertyExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	recorder := &record.Recorder{Pool: pool}
+	setAt := time.Date(2026, 12, 20, 10, 0, 0, 0, jst)
+	// u-1001 logged in on v-7f3a, and u-2002 on v-2c9d, which the family uses after u-2002 logs out.
+	logins := []collect.Event{
+		{VisitorID: "v-7f3a", UserID: "u-1001", Name: "page_view", Params: map[string]any{}, URL: "/mypage", OccurredAt: setAt, ReceivedAt: setAt},
+		{VisitorID: "v-2c9d", UserID: "u-2002", Name: "page_view", Params: map[string]any{}, URL: "/mypage", OccurredAt: setAt, ReceivedAt: setAt},
+	}
+	recordEvents(t, pool, logins)
+	if err := recorder.SetUserProperties(t.Context(), "v-7f3a", []collect.UserProperty{{Name: "plan", Value: "premium", SetAt: setAt}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := recorder.SetUserProperties(t.Context(), "v-2c9d", []collect.UserProperty{{Name: "plan", Value: "free", SetAt: setAt}}); err != nil {
+		t.Fatal(err)
+	}
+	// This is the popup of Table 1 in PRD: Delivery conditions on user properties.
+	upgrade := registerPopup(t, pool, Popup{
+		Headline:               "Try the premium plan",
+		ButtonLabel:            "See the plans",
+		ButtonURL:              "/plans",
+		Path:                   "/",
+		PathMatch:              "prefix",
+		StartsAt:               time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:                 time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:          "all",
+		UserPropertyConditions: []UserPropertyCondition{{Name: "plan", Comparison: "in", StringValues: []string{"free"}}},
+	})
+	decider := NewDecider(pool)
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name      string
+		visitorID string
+		userID    string
+		want      []string
+	}{
+		{name: "premium", visitorID: "v-7f3a", userID: "u-1001", want: nil},
+		{name: "free", visitorID: "v-2c9d", userID: "u-2002", want: []string{upgrade}},
+		{name: "not_logged_in", visitorID: "v-91be", want: nil},
+		{name: "family_after_logout", visitorID: "v-2c9d", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := []collect.Event{{VisitorID: tt.visitorID, UserID: tt.userID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideComparesNumberUserProperties(t *testing.T) {
+	tests := []struct {
+		name       string
+		comparison string
+		value      any
+		wantShown  bool
+	}{
+		{name: "at_least_equal", comparison: "at_least", value: 100.0, wantShown: true},
+		{name: "at_least_below", comparison: "at_least", value: 99.5, wantShown: false},
+		{name: "at_most_equal", comparison: "at_most", value: 100.0, wantShown: true},
+		{name: "at_most_above", comparison: "at_most", value: 100.5, wantShown: false},
+		{name: "greater_than_equal", comparison: "greater_than", value: 100.0, wantShown: false},
+		{name: "greater_than_above", comparison: "greater_than", value: 100.5, wantShown: true},
+		{name: "less_than_equal", comparison: "less_than", value: 100.0, wantShown: false},
+		{name: "less_than_below", comparison: "less_than", value: 99.5, wantShown: true},
+		{name: "string_value", comparison: "at_least", value: "100", wantShown: false},
+		{name: "cleared_value", comparison: "at_least", value: nil, wantShown: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := pgtest.NewPool(t)
+			const visitorID = "v-7f3a"
+			at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+			property := collect.UserProperty{Name: "points", Value: tt.value, SetAt: at.Add(-time.Hour)}
+			if err := (&record.Recorder{Pool: pool}).SetUserProperties(t.Context(), visitorID, []collect.UserProperty{property}); err != nil {
+				t.Fatal(err)
+			}
+			reward := registerPopup(t, pool, Popup{
+				Headline:               "Exchange your points",
+				ButtonLabel:            "See the rewards",
+				ButtonURL:              "/rewards",
+				Path:                   "/",
+				PathMatch:              "prefix",
+				StartsAt:               time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+				EndsAt:                 time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+				BehaviorMatch:          "all",
+				UserPropertyConditions: []UserPropertyCondition{{Name: "points", Comparison: tt.comparison, Number: 100}},
+			})
+			var want []string
+			if tt.wantShown {
+				want = []string{reward}
+			}
+			events := []collect.Event{{VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), visitorID, collect.Client{}, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", visitorID, err)
+			}
+			if diff := cmp.Diff(want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) with points %v %s 100: popup IDs mismatch (-want +got):\n%s", visitorID, tt.value, tt.comparison, diff)
+			}
+		})
+	}
+}
+
 // pageViewID is the event ID of the page view passed to Decide.
 const pageViewID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
 

@@ -7,9 +7,12 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
+	"regexp"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 
@@ -53,9 +56,20 @@ type Client struct {
 	AppVersion string
 }
 
+// UserProperty is a value that the website or the app set as an attribute of the user, with its corrected time of setting.
+type UserProperty struct {
+	Name string
+	// Value is a string or a float64, or nil when the website or the app cleared the value.
+	Value any
+	SetAt time.Time
+}
+
 // Recorder records the received events.
 type Recorder interface {
 	Record(ctx context.Context, events []Event) error
+	// SetUserProperties stores properties as the values of the user of the latest period of the visitor visitorID,
+	// except those set before the values stored for the same names.
+	SetUserProperties(ctx context.Context, visitorID string, properties []UserProperty) error
 }
 
 // Decider decides the popups to show a visitor, triggered by events.
@@ -149,7 +163,7 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 	events := make([]Event, 0, len(req.GetEvents()))
 	for _, e := range req.GetEvents() {
 		occurredAt := correct(e.GetOccurredAtMs(), req.GetSentAtMs(), receivedAt)
-		if occurredAt.Before(receivedAt.Add(-MaxAge)) || occurredAt.After(receivedAt.Add(MaxAhead)) {
+		if !accepted(occurredAt, receivedAt) {
 			continue
 		}
 		events = append(events, Event{
@@ -171,6 +185,12 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 		http.Error(w, "recording the events failed", http.StatusServiceUnavailable)
 		return
 	}
+	// Store the user properties after the events, which can start a period of another user, and before deciding, which reads them.
+	if err := recorder.SetUserProperties(r.Context(), visitor, userProperties(req, receivedAt)); err != nil {
+		log.Printf("collect: storing user properties: %v", err)
+		http.Error(w, "storing the user properties failed", http.StatusServiceUnavailable)
+		return
+	}
 	// Decide after recording, so that a popup_impression in the same request counts as already shown.
 	client := Client{Platform: req.GetPlatform(), Language: req.GetLanguage(), AppVersion: req.GetAppVersion()}
 	decisions, names, err := decider.Decide(r.Context(), visitor, client, events, receivedAt)
@@ -190,6 +210,44 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 	w.WriteHeader(http.StatusOK)
 	w.Write(res)
 	slog.DebugContext(r.Context(), "collect: responded", "duration", time.Since(receivedAt), "events", len(events), "decisions", len(decisions))
+}
+
+// accepted reports whether the handler records an event, or stores a user property, whose corrected time is at.
+func accepted(at, receivedAt time.Time) bool {
+	return !at.Before(receivedAt.Add(-MaxAge)) && !at.After(receivedAt.Add(MaxAhead))
+}
+
+// userPropertyNamePattern matches a name that starts with a letter and has up to 40 letters, digits and underscores.
+var userPropertyNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,39}$`)
+
+// maxUserPropertyStringLength is the maximum number of characters of a string value of a user property.
+const maxUserPropertyStringLength = 100
+
+// userProperties returns the user properties of req that have a valid name and value, with corrected times of setting.
+func userProperties(req *madeleinev1.CollectRequest, receivedAt time.Time) []UserProperty {
+	var properties []UserProperty
+	for _, p := range req.GetUserProperties() {
+		setAt := correct(p.GetSetAtMs(), req.GetSentAtMs(), receivedAt)
+		if !userPropertyNamePattern.MatchString(p.GetName()) || !accepted(setAt, receivedAt) {
+			continue
+		}
+		property := UserProperty{Name: p.GetName(), SetAt: setAt}
+		switch value := p.GetValue().(type) {
+		case *madeleinev1.UserProperty_StringValue:
+			if utf8.RuneCountInString(value.StringValue) > maxUserPropertyStringLength {
+				continue
+			}
+			property.Value = value.StringValue
+		case *madeleinev1.UserProperty_NumberValue:
+			// NaN and infinities would compare as greater than every number in conditions.
+			if math.IsNaN(value.NumberValue) || math.IsInf(value.NumberValue, 0) {
+				continue
+			}
+			property.Value = value.NumberValue
+		}
+		properties = append(properties, property)
+	}
+	return properties
 }
 
 // correct regards the difference between the reception time and the sent time as the skew of the browser's clock, and corrects the occurrence time.

@@ -16,6 +16,22 @@ message CollectRequest {
   string language = 5;
   // The version of the app, such as 3.2.1. The website's SDK leaves it empty.
   string app_version = 6;
+  // The user properties that the website or the app set since the previous request.
+  repeated UserProperty user_properties = 7;
+}
+
+// A value that the website or the app set as an attribute of the user, such as the plan.
+message UserProperty {
+  // Starts with a letter and has up to 40 letters, digits and underscores.
+  string name = 1;
+  // Neither is set when the website or the app cleared the value.
+  oneof value {
+    // Up to 100 characters.
+    string string_value = 2;
+    double number_value = 3;
+  }
+  // The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+  int64 set_at_ms = 4;
 }
 
 // The platform of the SDK that sent a request.

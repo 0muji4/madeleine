@@ -83,7 +83,55 @@ nonisolated struct Madeleine_V1_CollectRequest: Sendable {
   /// The version of the app, such as 3.2.1. The website's SDK leaves it empty.
   var appVersion: String = String()
 
+  /// The user properties that the website or the app set since the previous request.
+  var userProperties: [Madeleine_V1_UserProperty] = []
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
+/// A value that the website or the app set as an attribute of the user, such as the plan.
+nonisolated struct Madeleine_V1_UserProperty: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Starts with a letter and has up to 40 letters, digits and underscores.
+  var name: String = String()
+
+  /// Neither is set when the website or the app cleared the value.
+  var value: Madeleine_V1_UserProperty.OneOf_Value? = nil
+
+  /// Up to 100 characters.
+  var stringValue: String {
+    get {
+      if case .stringValue(let v)? = value {return v}
+      return String()
+    }
+    set {value = .stringValue(newValue)}
+  }
+
+  var numberValue: Double {
+    get {
+      if case .numberValue(let v)? = value {return v}
+      return 0
+    }
+    set {value = .numberValue(newValue)}
+  }
+
+  /// The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+  var setAtMs: Int64 = 0
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  /// Neither is set when the website or the app cleared the value.
+  nonisolated enum OneOf_Value: Equatable, Sendable {
+    /// Up to 100 characters.
+    case stringValue(String)
+    case numberValue(Double)
+
+  }
 
   init() {}
 }
@@ -255,7 +303,7 @@ nonisolated extension Madeleine_V1_Platform: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".CollectRequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sent_at_ms\0\u{1}events\0\u{3}visitor_id\0\u{1}platform\0\u{1}language\0\u{3}app_version\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sent_at_ms\0\u{1}events\0\u{3}visitor_id\0\u{1}platform\0\u{1}language\0\u{3}app_version\0\u{3}user_properties\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -269,6 +317,7 @@ nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftP
       case 4: try { try decoder.decodeSingularEnumField(value: &self.platform) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.language) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.appVersion) }()
+      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.userProperties) }()
       default: break
       }
     }
@@ -293,6 +342,9 @@ nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftP
     if !self.appVersion.isEmpty {
       try visitor.visitSingularStringField(value: self.appVersion, fieldNumber: 6)
     }
+    if !self.userProperties.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.userProperties, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -303,6 +355,74 @@ nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftP
     if lhs.platform != rhs.platform {return false}
     if lhs.language != rhs.language {return false}
     if lhs.appVersion != rhs.appVersion {return false}
+    if lhs.userProperties != rhs.userProperties {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Madeleine_V1_UserProperty: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".UserProperty"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{3}string_value\0\u{3}number_value\0\u{3}set_at_ms\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try {
+        var v: String?
+        try decoder.decodeSingularStringField(value: &v)
+        if let v = v {
+          if self.value != nil {try decoder.handleConflictingOneOf()}
+          self.value = .stringValue(v)
+        }
+      }()
+      case 3: try {
+        var v: Double?
+        try decoder.decodeSingularDoubleField(value: &v)
+        if let v = v {
+          if self.value != nil {try decoder.handleConflictingOneOf()}
+          self.value = .numberValue(v)
+        }
+      }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.setAtMs) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    switch self.value {
+    case .stringValue?: try {
+      guard case .stringValue(let v)? = self.value else { preconditionFailure() }
+      try visitor.visitSingularStringField(value: v, fieldNumber: 2)
+    }()
+    case .numberValue?: try {
+      guard case .numberValue(let v)? = self.value else { preconditionFailure() }
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 3)
+    }()
+    case nil: break
+    }
+    if self.setAtMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.setAtMs, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Madeleine_V1_UserProperty, rhs: Madeleine_V1_UserProperty) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.value != rhs.value {return false}
+    if lhs.setAtMs != rhs.setAtMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

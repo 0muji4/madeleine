@@ -30,7 +30,12 @@ const popupColumns = `
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
 				WHERE c.popup_id = popups.popup_id
-			) AS behavior_conditions`
+			) AS behavior_conditions,
+			(
+				SELECT json_agg(c ORDER BY c.ordinal)
+				FROM popup_user_property_conditions AS c
+				WHERE c.popup_id = popups.popup_id
+			) AS user_property_conditions`
 
 // insertPopup registers p as a new popup with its behavior conditions and returns the ID that the delivery server assigned.
 // If img is given, it stores it as the image that p.ImageHash refers to.
@@ -58,7 +63,10 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		if err != nil {
 			return err
 		}
-		return insertBehaviorConditions(ctx, tx, id, p.BehaviorConditions)
+		if err := insertBehaviorConditions(ctx, tx, id, p.BehaviorConditions); err != nil {
+			return err
+		}
+		return insertUserPropertyConditions(ctx, tx, id, p.UserPropertyConditions)
 	})
 	return id, err
 }
@@ -90,7 +98,13 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 		if _, err := tx.Exec(ctx, `DELETE FROM popup_behavior_conditions WHERE popup_id = $1`, p.ID); err != nil {
 			return err
 		}
-		return insertBehaviorConditions(ctx, tx, p.ID, p.BehaviorConditions)
+		if err := insertBehaviorConditions(ctx, tx, p.ID, p.BehaviorConditions); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM popup_user_property_conditions WHERE popup_id = $1`, p.ID); err != nil {
+			return err
+		}
+		return insertUserPropertyConditions(ctx, tx, p.ID, p.UserPropertyConditions)
 	})
 }
 
@@ -106,6 +120,33 @@ func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, co
 		}
 	}
 	return nil
+}
+
+// insertUserPropertyConditions stores conditions, in order, as the user property conditions of the popup whose ID is popupID.
+func insertUserPropertyConditions(ctx context.Context, tx pgx.Tx, popupID string, conditions []UserPropertyCondition) error {
+	for i, c := range conditions {
+		var number *float64
+		if c.Comparison != "in" {
+			number = &c.Number
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO popup_user_property_conditions (popup_id, ordinal, name, comparison, string_values, number)
+			VALUES ($1, $2, $3, $4, $5, $6)`,
+			popupID, i+1, c.Name, c.Comparison, c.StringValues, number)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// listUserPropertyNames returns the names of the user properties that the delivery server accepted, in order of name.
+func listUserPropertyNames(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
+	rows, err := pool.Query(ctx, `SELECT name FROM user_property_names ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // insertImage stores img if it is not stored yet. It does nothing if img is nil.
@@ -167,21 +208,24 @@ const userRanges = `
 	)`
 
 // popupsNotShown returns, newest first, the popups whose delivery period includes at, whose language and app version conditions client meets,
-// and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID.
-// It also returns the user ID of that period, which is empty without a login.
+// and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID, and whose other conditions on users that user meets.
+// It also returns the key of that user: u: and the user ID while logged in, and v: and the visitor ID otherwise.
 func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, client collect.Client, at time.Time) ([]Popup, string, error) {
 	// version is nil for a version such as 3.2.0-beta, which meets no range: the app may or may not include the features of a given version.
 	version, _ := parseVersion(client.AppVersion)
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	rows, err := pool.Query(ctx, `
 		WITH`+userRanges+`,
+		user_key AS (
+			SELECT coalesce((SELECT 'u:' || user_id FROM latest), 'v:' || $1) AS key
+		),
 		first_use AS (
 			-- The first period of a visitor ID starts at -infinity and begins at the visitor's first use. Every other period begins at its start.
 			SELECT min(CASE WHEN ranges.started_at = '-infinity' THEN f.first_used_at ELSE ranges.started_at END) AS first_used_at
 			FROM ranges LEFT JOIN visitor_first_uses AS f USING (visitor_id)
 		)
 		SELECT`+popupColumns+`,
-			coalesce((SELECT user_id FROM latest), '') AS user_id
+			(SELECT key FROM user_key) AS user_key
 		FROM popups
 		LEFT JOIN LATERAL (
 			SELECT true AS shown
@@ -202,25 +246,38 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, c
 			AND (languages IS NULL OR EXISTS (SELECT FROM unnest(languages) AS l WHERE l = $3 OR starts_with($3, l || '-')))
 			-- The website has no app version.
 			AND ($4 OR ((app_version_from IS NULL OR $5::int[] >= app_version_from) AND (app_version_before IS NULL OR $5::int[] < app_version_before)))
+			-- A condition on a user property that the user has no value of, or a value of the other kind, does not match.
+			AND NOT EXISTS (
+				SELECT
+				FROM popup_user_property_conditions AS c
+				LEFT JOIN user_properties AS p ON p.user_key = (SELECT key FROM user_key) AND p.name = c.name
+				WHERE c.popup_id = popups.popup_id AND NOT coalesce(CASE c.comparison
+					WHEN 'in' THEN p.string_value = ANY (c.string_values)
+					WHEN 'at_least' THEN p.number_value >= c.number
+					WHEN 'at_most' THEN p.number_value <= c.number
+					WHEN 'greater_than' THEN p.number_value > c.number
+					WHEN 'less_than' THEN p.number_value < c.number
+				END, false)
+			)
 		ORDER BY registered_at DESC, popup_id`, visitorID, at, strings.ToLower(client.Language), client.Platform == madeleinev1.Platform_PLATFORM_UNSPECIFIED, version)
 	if err != nil {
 		return nil, "", err
 	}
-	// Every row has the user ID of the same latest period.
+	// Every row has the key of the same user.
 	type popupForUser struct {
 		Popup
-		UserID string `db:"user_id"`
+		UserKey string `db:"user_key"`
 	}
 	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[popupForUser])
 	if err != nil {
 		return nil, "", err
 	}
 	popups := make([]Popup, len(found))
-	var userID string
+	var userKey string
 	for i, f := range found {
-		popups[i], userID = f.Popup, f.UserID
+		popups[i], userKey = f.Popup, f.UserKey
 	}
-	return popups, userID, nil
+	return popups, userKey, nil
 }
 
 // sessionStart returns the occurrence time of the first event of the session that includes the event that the user of the latest period of the visitor visitorID caused at at.

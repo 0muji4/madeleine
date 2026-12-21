@@ -117,6 +117,56 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	return nil
 }
 
+// maxUserPropertyNames is the number of names of user properties up to which the delivery server accepts new names.
+const maxUserPropertyNames = 25
+
+// setUserPropertiesSQL stores the values of the user key of the latest period of visitor $1, except values set before the stored ones.
+// It accepts new names while fewer than 25 names are accepted, in order of name, and ignores the values of the other new names.
+// When one request sets a name twice, it stores the value set last.
+const setUserPropertiesSQL = `
+WITH input AS (
+	SELECT DISTINCT ON (name) *
+	FROM unnest($2::text[], $3::text[], $4::float8[], $5::timestamptz[]) AS input (name, string_value, number_value, set_at)
+	ORDER BY name, set_at DESC
+), new_names AS (
+	INSERT INTO user_property_names (name)
+	SELECT name FROM input
+	WHERE name NOT IN (SELECT name FROM user_property_names)
+	ORDER BY name
+	LIMIT greatest(0, $6 - (SELECT count(*) FROM user_property_names))
+	RETURNING name
+)
+INSERT INTO user_properties (user_key, name, string_value, number_value, set_at)
+SELECT
+	-- The same key as the user key of control groups.
+	coalesce((SELECT 'u:' || user_id FROM user_periods WHERE visitor_id = $1 ORDER BY started_at DESC LIMIT 1), 'v:' || $1),
+	name, string_value, number_value, set_at
+FROM input
+WHERE name IN (SELECT name FROM user_property_names UNION ALL SELECT name FROM new_names)
+ON CONFLICT (user_key, name) DO UPDATE
+SET string_value = excluded.string_value, number_value = excluded.number_value, set_at = excluded.set_at
+WHERE user_properties.set_at < excluded.set_at`
+
+// SetUserProperties stores properties as the values of the user of the latest period of the visitor visitorID, in one SQL statement.
+func (r *Recorder) SetUserProperties(ctx context.Context, visitorID string, properties []collect.UserProperty) error {
+	if len(properties) == 0 {
+		return nil
+	}
+	n := len(properties)
+	names, stringValues, numberValues, setAts := make([]string, n), make([]*string, n), make([]*float64, n), make([]time.Time, n)
+	for i, p := range properties {
+		names[i], setAts[i] = p.Name, p.SetAt
+		switch v := p.Value.(type) {
+		case string:
+			stringValues[i] = &v
+		case float64:
+			numberValues[i] = &v
+		}
+	}
+	_, err := r.Pool.Exec(ctx, setUserPropertiesSQL, visitorID, names, stringValues, numberValues, setAts, maxUserPropertyNames)
+	return err
+}
+
 // DeleteExpiredEventIDs deletes from recent_event_ids the event IDs that arrived more than 15 minutes before now.
 func (r *Recorder) DeleteExpiredEventIDs(ctx context.Context, now time.Time) error {
 	_, err := r.Pool.Exec(ctx, "DELETE FROM recent_event_ids WHERE received_at < $1", now.Add(-eventIDRetention))

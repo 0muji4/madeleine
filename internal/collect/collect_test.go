@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -66,13 +67,19 @@ func TestCorrect(t *testing.T) {
 const website = "https://www.example.com"
 
 type fakeRecorder struct {
-	events []Event
-	err    error
+	events     []Event
+	properties []UserProperty
+	err        error
 }
 
 func (f *fakeRecorder) Record(_ context.Context, events []Event) error {
 	f.events = events
 	return f.err
+}
+
+func (f *fakeRecorder) SetUserProperties(_ context.Context, _ string, properties []UserProperty) error {
+	f.properties = properties
+	return nil
 }
 
 type fakeDecider struct {
@@ -520,6 +527,54 @@ func TestAppHandlerPassesTheClientToDecide(t *testing.T) {
 
 	if decider.client != want {
 		t.Errorf("Decide() got client %+v, want %+v", decider.client, want)
+	}
+}
+
+func TestHandlerPassesValidUserPropertiesToTheRecorder(t *testing.T) {
+	const sentAtMs = 1797160920000
+	str := func(v string) *madeleinev1.UserProperty_StringValue {
+		return &madeleinev1.UserProperty_StringValue{StringValue: v}
+	}
+	num := func(v float64) *madeleinev1.UserProperty_NumberValue {
+		return &madeleinev1.UserProperty_NumberValue{NumberValue: v}
+	}
+	body, err := proto.Marshal(&madeleinev1.CollectRequest{
+		SentAtMs: sentAtMs,
+		UserProperties: []*madeleinev1.UserProperty{
+			{Name: "plan", Value: str("free"), SetAtMs: sentAtMs - 1000},
+			{Name: "points", Value: num(120), SetAtMs: sentAtMs - 1000},
+			{Name: "coupon", SetAtMs: sentAtMs - 1000},
+			{Name: strings.Repeat("a23456789_", 4), Value: str(strings.Repeat("あ", 100)), SetAtMs: sentAtMs - 1000},
+			{Name: strings.Repeat("a23456789_", 4) + "x", Value: str("x"), SetAtMs: sentAtMs - 1000},
+			{Name: "1plan", Value: str("x"), SetAtMs: sentAtMs - 1000},
+			{Name: "plan-name", Value: str("x"), SetAtMs: sentAtMs - 1000},
+			{Name: "note", Value: str(strings.Repeat("あ", 101)), SetAtMs: sentAtMs - 1000},
+			{Name: "rate", Value: num(math.NaN()), SetAtMs: sentAtMs - 1000},
+			{Name: "future", Value: str("x"), SetAtMs: sentAtMs + 2*60*1000},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/events", bytes.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: visitorCookie, Value: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"})
+	req.Header.Set("Origin", website)
+	recorder := &fakeRecorder{}
+	want := []UserProperty{
+		{Name: "plan", Value: "free"},
+		{Name: "points", Value: 120.0},
+		{Name: "coupon"},
+		{Name: strings.Repeat("a23456789_", 4), Value: strings.Repeat("あ", 100)},
+	}
+
+	(&Handler{Recorder: recorder, Decider: &fakeDecider{}, Origin: website}).ServeHTTP(httptest.NewRecorder(), req)
+
+	// TestCorrect checks the time correction, so this test does not compare times.
+	for i := range recorder.properties {
+		recorder.properties[i].SetAt = time.Time{}
+	}
+	if diff := cmp.Diff(want, recorder.properties); diff != "" {
+		t.Errorf("user properties passed to the recorder mismatch (-want +got):\n%s", diff)
 	}
 }
 

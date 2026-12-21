@@ -1,14 +1,48 @@
-import {fromJson, toJson, type JsonValue} from '@bufbuild/protobuf';
+import {
+  fromJson,
+  toJson,
+  type DescMessage,
+  type JsonValue,
+  type MessageShape,
+} from '@bufbuild/protobuf';
 
-import {EventSchema, type Event} from './gen/madeleine/v1/collect_pb.js';
+import {
+  EventSchema,
+  UserPropertySchema,
+  type Event,
+  type UserProperty,
+} from './gen/madeleine/v1/collect_pb.js';
 
 const key = 'madeleine_events';
+const userPropertiesKey = 'madeleine_user_properties';
 
 /**
  * Loads the saved events from sessionStorage.
  * Returns undefined if sessionStorage is unavailable, and an empty array if the string in sessionStorage cannot be deserialized into an array of events.
  */
 export function loadEvents(): Event[] | undefined {
+  return loadMessages(key, EventSchema);
+}
+
+/** Saves events to sessionStorage. Does not throw even if it cannot save them. */
+export function saveEvents(events: readonly Event[]): void {
+  saveMessages(key, EventSchema, events);
+}
+
+/** Loads the saved user properties not yet sent from sessionStorage, in the same way as loadEvents. */
+export function loadUserProperties(): UserProperty[] | undefined {
+  return loadMessages(userPropertiesKey, UserPropertySchema);
+}
+
+/** Saves the user properties not yet sent to sessionStorage. Does not throw even if it cannot save them. */
+export function saveUserProperties(properties: readonly UserProperty[]): void {
+  saveMessages(userPropertiesKey, UserPropertySchema, properties);
+}
+
+function loadMessages<Desc extends DescMessage>(
+  key: string,
+  schema: Desc,
+): MessageShape<Desc>[] | undefined {
   let saved: string | null;
   try {
     saved = sessionStorage.getItem(key);
@@ -19,23 +53,26 @@ export function loadEvents(): Event[] | undefined {
     return [];
   }
   try {
-    return (JSON.parse(saved) as JsonValue[]).map(event =>
-      fromJson(EventSchema, event),
+    return (JSON.parse(saved) as JsonValue[]).map(message =>
+      fromJson(schema, message),
     );
   } catch {
     return [];
   }
 }
 
-/** Saves events to sessionStorage. Does not throw even if it cannot save them. */
-export function saveEvents(events: readonly Event[]): void {
+function saveMessages<Desc extends DescMessage>(
+  key: string,
+  schema: Desc,
+  messages: readonly MessageShape<Desc>[],
+): void {
   try {
     sessionStorage.setItem(
       key,
-      JSON.stringify(events.map(event => toJson(EventSchema, event))),
+      JSON.stringify(messages.map(message => toJson(schema, message))),
     );
   } catch {
-    // When sessionStorage is unavailable or full, keep the events only in memory.
+    // When sessionStorage is unavailable or full, keep the messages only in memory.
   }
 }
 

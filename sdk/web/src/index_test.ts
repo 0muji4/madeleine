@@ -217,6 +217,27 @@ describe('init', () => {
     expect(sentEvents()).toEqual([['page_view /items']]);
   });
 
+  it('sends user properties of strings, numbers and cleared values', async () => {
+    const sdk = await loadSDK();
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    sdk.setUserProperty('plan', 'free');
+    sdk.setUserProperty('points', 120);
+    sdk.setUserProperty('coupon', null);
+    await vi.advanceTimersByTimeAsync(500);
+
+    const sent = fromBinary(
+      CollectRequestSchema,
+      fetch.mock.calls[1][1]?.body as Uint8Array,
+    ).userProperties.map(p => [p.name, p.value]);
+    expect(sent).toEqual([
+      ['plan', {case: 'stringValue', value: 'free'}],
+      ['points', {case: 'numberValue', value: 120}],
+      ['coupon', {case: undefined}],
+    ]);
+  });
+
   it('sends a page view with only the allowed query parameters', async () => {
     const sdk = await loadSDK();
 

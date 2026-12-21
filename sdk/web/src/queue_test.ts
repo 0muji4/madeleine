@@ -6,9 +6,15 @@ import {
   CollectRequestSchema,
   CollectResponseSchema,
   EventSchema,
+  UserPropertySchema,
 } from './gen/madeleine/v1/collect_pb.js';
 import {EventQueue} from './queue.js';
-import {loadEvents, saveEvents} from './storage.js';
+import {
+  loadEvents,
+  loadUserProperties,
+  saveEvents,
+  saveUserProperties,
+} from './storage.js';
 
 describe('EventQueue', () => {
   const fetch = vi.fn<typeof globalThis.fetch>();
@@ -346,6 +352,83 @@ describe('EventQueue', () => {
     }
     expect(fetch.mock.calls.length).toBeGreaterThan(1);
     expect(sentNames().flat()).toEqual(names);
+  });
+
+  /** Returns the names and values of the user properties sent in each request. */
+  function sentProperties(): [string, unknown][][] {
+    return fetch.mock.calls.map(([, init]) =>
+      fromBinary(
+        CollectRequestSchema,
+        init?.body as Uint8Array,
+      ).userProperties.map(p => [p.name, p.value.value]),
+    );
+  }
+
+  function plan(value: string) {
+    return create(UserPropertySchema, {
+      name: 'plan',
+      value: {case: 'stringValue', value},
+      setAtMs: BigInt(Date.now()),
+    });
+  }
+
+  it('sends a user property at the end of the task without events', async () => {
+    const queue = new EventQueue();
+    queue.setUserProperty(plan('free'));
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentProperties()).toEqual([[['plan', 'free']]]);
+    expect(sentNames()).toEqual([[]]);
+  });
+
+  it('sends only the last of the user properties of the same name set in one task', async () => {
+    const queue = new EventQueue();
+    queue.setUserProperty(plan('free'));
+    queue.setUserProperty(plan('premium'));
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentProperties()).toEqual([[['plan', 'premium']]]);
+  });
+
+  it('keeps and resends a user property until the server accepts it', async () => {
+    fetch.mockImplementationOnce(status(503));
+    const queue = new EventQueue();
+    const property = plan('free');
+    queue.setUserProperty(property);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadUserProperties()).toEqual([property]);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentProperties()).toEqual([[['plan', 'free']], [['plan', 'free']]]);
+    expect(loadUserProperties()).toEqual([]);
+  });
+
+  it('sends the user properties saved by another page after reload', async () => {
+    const queue = new EventQueue();
+    saveUserProperties([plan('free')]);
+
+    queue.reload();
+    queue.flush();
+
+    expect(sentProperties()).toEqual([[['plan', 'free']]]);
+  });
+
+  it('waits for the first response to a user property before sending events', async () => {
+    const respond = deferResponse();
+    const queue = new EventQueue();
+    queue.setUserProperty(plan('free'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sentNames()).toEqual([[]]);
+    respond(new Response(null, {status: 200}));
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(sentNames()).toEqual([[], ['add_to_cart']]);
   });
 
   it('sends the language that the user prefers most', async () => {

@@ -219,6 +219,32 @@ public final class Collect {
      */
     com.google.protobuf.ByteString
         getAppVersionBytes();
+
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    java.util.List<madeleine.v1.Collect.UserProperty> 
+        getUserPropertiesList();
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    madeleine.v1.Collect.UserProperty getUserProperties(int index);
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    int getUserPropertiesCount();
   }
   /**
    * <pre>
@@ -237,6 +263,7 @@ public final class Collect {
       visitorId_ = "";
       language_ = "";
       appVersion_ = "";
+      userProperties_ = emptyProtobufList();
     }
     public static final int SENT_AT_MS_FIELD_NUMBER = 1;
     private long sentAtMs_;
@@ -612,6 +639,144 @@ public final class Collect {
       checkByteStringIsUtf8(value);
       appVersion_ = value.toStringUtf8();
 
+    }
+
+    public static final int USER_PROPERTIES_FIELD_NUMBER = 7;
+    private com.google.protobuf.Internal.ProtobufList<madeleine.v1.Collect.UserProperty> userProperties_;
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<madeleine.v1.Collect.UserProperty> getUserPropertiesList() {
+      return userProperties_;
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    public java.util.List<? extends madeleine.v1.Collect.UserPropertyOrBuilder> 
+        getUserPropertiesOrBuilderList() {
+      return userProperties_;
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    @java.lang.Override
+    public int getUserPropertiesCount() {
+      return userProperties_.size();
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    @java.lang.Override
+    public madeleine.v1.Collect.UserProperty getUserProperties(int index) {
+      return userProperties_.get(index);
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    public madeleine.v1.Collect.UserPropertyOrBuilder getUserPropertiesOrBuilder(
+        int index) {
+      return userProperties_.get(index);
+    }
+    private void ensureUserPropertiesIsMutable() {
+      com.google.protobuf.Internal.ProtobufList<madeleine.v1.Collect.UserProperty> tmp = userProperties_;
+      if (!tmp.isModifiable()) {
+        userProperties_ =
+            com.google.protobuf.GeneratedMessageLite.mutableCopy(tmp);
+       }
+    }
+
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    private void setUserProperties(
+        int index, madeleine.v1.Collect.UserProperty value) {
+      java.util.Objects.requireNonNull(value);
+      ensureUserPropertiesIsMutable();
+      userProperties_.set(index, value);
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    private void addUserProperties(madeleine.v1.Collect.UserProperty value) {
+      java.util.Objects.requireNonNull(value);
+      ensureUserPropertiesIsMutable();
+      userProperties_.add(value);
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    private void addUserProperties(
+        int index, madeleine.v1.Collect.UserProperty value) {
+      java.util.Objects.requireNonNull(value);
+      ensureUserPropertiesIsMutable();
+      userProperties_.add(index, value);
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    private void addAllUserProperties(
+        java.lang.Iterable<? extends madeleine.v1.Collect.UserProperty> values) {
+      ensureUserPropertiesIsMutable();
+      com.google.protobuf.AbstractMessageLite.addAll(
+          values, userProperties_);
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    private void clearUserProperties() {
+      userProperties_ = emptyProtobufList();
+    }
+    /**
+     * <pre>
+     * The user properties that the website or the app set since the previous request.
+     * </pre>
+     *
+     * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+     */
+    private void removeUserProperties(int index) {
+      ensureUserPropertiesIsMutable();
+      userProperties_.remove(index);
     }
 
     public static madeleine.v1.Collect.CollectRequest parseFrom(
@@ -1111,6 +1276,156 @@ public final class Collect {
         return this;
       }
 
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      @java.lang.Override
+      public java.util.List<madeleine.v1.Collect.UserProperty> getUserPropertiesList() {
+        return java.util.Collections.unmodifiableList(
+            instance.getUserPropertiesList());
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      @java.lang.Override
+      public int getUserPropertiesCount() {
+        return instance.getUserPropertiesCount();
+      }/**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      @java.lang.Override
+      public madeleine.v1.Collect.UserProperty getUserProperties(int index) {
+        return instance.getUserProperties(index);
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder setUserProperties(
+          int index, madeleine.v1.Collect.UserProperty value) {
+        copyOnWrite();
+        instance.setUserProperties(index, value);
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder setUserProperties(
+          int index, madeleine.v1.Collect.UserProperty.Builder builderForValue) {
+        copyOnWrite();
+        instance.setUserProperties(index,
+            builderForValue.build());
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder addUserProperties(madeleine.v1.Collect.UserProperty value) {
+        copyOnWrite();
+        instance.addUserProperties(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder addUserProperties(
+          int index, madeleine.v1.Collect.UserProperty value) {
+        copyOnWrite();
+        instance.addUserProperties(index, value);
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder addUserProperties(
+          madeleine.v1.Collect.UserProperty.Builder builderForValue) {
+        copyOnWrite();
+        instance.addUserProperties(builderForValue.build());
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder addUserProperties(
+          int index, madeleine.v1.Collect.UserProperty.Builder builderForValue) {
+        copyOnWrite();
+        instance.addUserProperties(index,
+            builderForValue.build());
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder addAllUserProperties(
+          java.lang.Iterable<? extends madeleine.v1.Collect.UserProperty> values) {
+        copyOnWrite();
+        instance.addAllUserProperties(values);
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder clearUserProperties() {
+        copyOnWrite();
+        instance.clearUserProperties();
+        return this;
+      }
+      /**
+       * <pre>
+       * The user properties that the website or the app set since the previous request.
+       * </pre>
+       *
+       * <code>repeated .madeleine.v1.UserProperty user_properties = 7 [json_name = "userProperties"];</code>
+       */
+      public Builder removeUserProperties(int index) {
+        copyOnWrite();
+        instance.removeUserProperties(index);
+        return this;
+      }
+
       // @@protoc_insertion_point(builder_scope:madeleine.v1.CollectRequest)
     }
     @java.lang.Override
@@ -1134,10 +1449,12 @@ public final class Collect {
               "platform_",
               "language_",
               "appVersion_",
+              "userProperties_",
+              madeleine.v1.Collect.UserProperty.class,
             };
             java.lang.String info =
-                "\u0000\u0006\u0000\u0000\u0001\u0006\u0006\u0000\u0001\u0000\u0001\u0002\u0002\u001b" +
-                "\u0003\u0208\u0004\f\u0005\u0208\u0006\u0208";
+                "\u0000\u0007\u0000\u0000\u0001\u0007\u0007\u0000\u0002\u0000\u0001\u0002\u0002\u001b" +
+                "\u0003\u0208\u0004\f\u0005\u0208\u0006\u0208\u0007\u001b";
             return newMessageInfo(DEFAULT_INSTANCE, info, objects);
         }
         case GET_DEFAULT_INSTANCE: {
@@ -1188,6 +1505,789 @@ public final class Collect {
     private static volatile com.google.protobuf.Parser<CollectRequest> PARSER;
 
     public static com.google.protobuf.Parser<CollectRequest> parser() {
+      return DEFAULT_INSTANCE.getParserForType();
+    }
+  }
+
+  public interface UserPropertyOrBuilder extends
+      // @@protoc_insertion_point(interface_extends:madeleine.v1.UserProperty)
+      com.google.protobuf.MessageLiteOrBuilder {
+
+    /**
+     * <pre>
+     * Starts with a letter and has up to 40 letters, digits and underscores.
+     * </pre>
+     *
+     * <code>string name = 1 [json_name = "name"];</code>
+     * @return The name.
+     */
+    java.lang.String getName();
+    /**
+     * <pre>
+     * Starts with a letter and has up to 40 letters, digits and underscores.
+     * </pre>
+     *
+     * <code>string name = 1 [json_name = "name"];</code>
+     * @return The bytes for name.
+     */
+    com.google.protobuf.ByteString
+        getNameBytes();
+
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @return Whether the stringValue field is set.
+     */
+    boolean hasStringValue();
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @return The stringValue.
+     */
+    java.lang.String getStringValue();
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @return The bytes for stringValue.
+     */
+    com.google.protobuf.ByteString
+        getStringValueBytes();
+
+    /**
+     * <code>double number_value = 3 [json_name = "numberValue"];</code>
+     * @return Whether the numberValue field is set.
+     */
+    boolean hasNumberValue();
+    /**
+     * <code>double number_value = 3 [json_name = "numberValue"];</code>
+     * @return The numberValue.
+     */
+    double getNumberValue();
+
+    /**
+     * <pre>
+     * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+     * </pre>
+     *
+     * <code>int64 set_at_ms = 4 [json_name = "setAtMs"];</code>
+     * @return The setAtMs.
+     */
+    long getSetAtMs();
+
+    public madeleine.v1.Collect.UserProperty.ValueCase getValueCase();
+  }
+  /**
+   * <pre>
+   * A value that the website or the app set as an attribute of the user, such as the plan.
+   * </pre>
+   *
+   * Protobuf type {@code madeleine.v1.UserProperty}
+   */
+  public  static final class UserProperty extends
+      com.google.protobuf.GeneratedMessageLite<
+          UserProperty, UserProperty.Builder> implements
+      // @@protoc_insertion_point(message_implements:madeleine.v1.UserProperty)
+      UserPropertyOrBuilder {
+    private UserProperty() {
+      name_ = "";
+    }
+    private int valueCase_ = 0;
+    private java.lang.Object value_;
+    public enum ValueCase
+        implements com.google.protobuf.AbstractMessageLite.InternalOneOfEnum {
+      STRING_VALUE(2),
+      NUMBER_VALUE(3),
+      VALUE_NOT_SET(0);
+      private final int value;
+      private ValueCase(int value) {
+        this.value = value;
+      }
+      /**
+       * @deprecated Use {@link #forNumber(int)} instead.
+       */
+      @java.lang.Deprecated
+      public static ValueCase valueOf(int value) {
+        return forNumber(value);
+      }
+
+      public static ValueCase forNumber(int value) {
+        switch (value) {
+          case 2: return STRING_VALUE;
+          case 3: return NUMBER_VALUE;
+          case 0: return VALUE_NOT_SET;
+          default: return null;
+        }
+      }
+      @java.lang.Override public int getNumber() {
+        return this.value;
+      }
+    };
+
+    @java.lang.Override
+    public ValueCase
+    getValueCase() {
+      return ValueCase.forNumber(
+          valueCase_);
+    }
+
+    private void clearValue() {
+      valueCase_ = 0;
+      value_ = null;
+    }
+
+    public static final int NAME_FIELD_NUMBER = 1;
+    private java.lang.String name_;
+    /**
+     * <pre>
+     * Starts with a letter and has up to 40 letters, digits and underscores.
+     * </pre>
+     *
+     * <code>string name = 1 [json_name = "name"];</code>
+     * @return The name.
+     */
+    @java.lang.Override
+    public java.lang.String getName() {
+      return name_;
+    }
+    /**
+     * <pre>
+     * Starts with a letter and has up to 40 letters, digits and underscores.
+     * </pre>
+     *
+     * <code>string name = 1 [json_name = "name"];</code>
+     * @return The bytes for name.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getNameBytes() {
+      return com.google.protobuf.ByteString.copyFromUtf8(name_);
+    }
+    /**
+     * <pre>
+     * Starts with a letter and has up to 40 letters, digits and underscores.
+     * </pre>
+     *
+     * <code>string name = 1 [json_name = "name"];</code>
+     * @param value The name to set.
+     */
+    private void setName(
+        java.lang.String value) {
+      java.util.Objects.requireNonNull(value);
+
+      name_ = value;
+    }
+    /**
+     * <pre>
+     * Starts with a letter and has up to 40 letters, digits and underscores.
+     * </pre>
+     *
+     * <code>string name = 1 [json_name = "name"];</code>
+     */
+    private void clearName() {
+
+      name_ = getDefaultInstance().getName();
+    }
+    /**
+     * <pre>
+     * Starts with a letter and has up to 40 letters, digits and underscores.
+     * </pre>
+     *
+     * <code>string name = 1 [json_name = "name"];</code>
+     * @param value The bytes for name to set.
+     */
+    private void setNameBytes(
+        com.google.protobuf.ByteString value) {
+      checkByteStringIsUtf8(value);
+      name_ = value.toStringUtf8();
+
+    }
+
+    public static final int STRING_VALUE_FIELD_NUMBER = 2;
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @return Whether the stringValue field is set.
+     */
+    @java.lang.Override
+    public boolean hasStringValue() {
+      return valueCase_ == 2;
+    }
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @return The stringValue.
+     */
+    @java.lang.Override
+    public java.lang.String getStringValue() {
+      java.lang.String ref = "";
+      if (valueCase_ == 2) {
+        ref = (java.lang.String) value_;
+      }
+      return ref;
+    }
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @return The bytes for stringValue.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getStringValueBytes() {
+      java.lang.String ref = "";
+      if (valueCase_ == 2) {
+        ref = (java.lang.String) value_;
+      }
+      return com.google.protobuf.ByteString.copyFromUtf8(ref);
+    }
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @param value The stringValue to set.
+     */
+    private void setStringValue(
+        java.lang.String value) {
+      java.util.Objects.requireNonNull(value);
+      valueCase_ = 2;
+      value_ = value;
+    }
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     */
+    private void clearStringValue() {
+      if (valueCase_ == 2) {
+        valueCase_ = 0;
+        value_ = null;
+      }
+    }
+    /**
+     * <pre>
+     * Up to 100 characters.
+     * </pre>
+     *
+     * <code>string string_value = 2 [json_name = "stringValue"];</code>
+     * @param value The bytes for stringValue to set.
+     */
+    private void setStringValueBytes(
+        com.google.protobuf.ByteString value) {
+      checkByteStringIsUtf8(value);
+      value_ = value.toStringUtf8();
+      valueCase_ = 2;
+    }
+
+    public static final int NUMBER_VALUE_FIELD_NUMBER = 3;
+    /**
+     * <code>double number_value = 3 [json_name = "numberValue"];</code>
+     * @return Whether the numberValue field is set.
+     */
+    @java.lang.Override
+    public boolean hasNumberValue() {
+      return valueCase_ == 3;
+    }
+    /**
+     * <code>double number_value = 3 [json_name = "numberValue"];</code>
+     * @return The numberValue.
+     */
+    @java.lang.Override
+    public double getNumberValue() {
+      if (valueCase_ == 3) {
+        return (java.lang.Double) value_;
+      }
+      return 0D;
+    }
+    /**
+     * <code>double number_value = 3 [json_name = "numberValue"];</code>
+     * @param value The numberValue to set.
+     */
+    private void setNumberValue(double value) {
+      valueCase_ = 3;
+      value_ = value;
+    }
+    /**
+     * <code>double number_value = 3 [json_name = "numberValue"];</code>
+     */
+    private void clearNumberValue() {
+      if (valueCase_ == 3) {
+        valueCase_ = 0;
+        value_ = null;
+      }
+    }
+
+    public static final int SET_AT_MS_FIELD_NUMBER = 4;
+    private long setAtMs_;
+    /**
+     * <pre>
+     * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+     * </pre>
+     *
+     * <code>int64 set_at_ms = 4 [json_name = "setAtMs"];</code>
+     * @return The setAtMs.
+     */
+    @java.lang.Override
+    public long getSetAtMs() {
+      return setAtMs_;
+    }
+    /**
+     * <pre>
+     * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+     * </pre>
+     *
+     * <code>int64 set_at_ms = 4 [json_name = "setAtMs"];</code>
+     * @param value The setAtMs to set.
+     */
+    private void setSetAtMs(long value) {
+      
+      setAtMs_ = value;
+    }
+    /**
+     * <pre>
+     * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+     * </pre>
+     *
+     * <code>int64 set_at_ms = 4 [json_name = "setAtMs"];</code>
+     */
+    private void clearSetAtMs() {
+
+      setAtMs_ = 0L;
+    }
+
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        java.nio.ByteBuffer data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, data);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        java.nio.ByteBuffer data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, data, extensionRegistry);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        com.google.protobuf.ByteString data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, data);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        com.google.protobuf.ByteString data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, data, extensionRegistry);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(byte[] data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, data);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        byte[] data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, data, extensionRegistry);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, input);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, input, extensionRegistry);
+    }
+
+    public static madeleine.v1.Collect.UserProperty parseDelimitedFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return parseDelimitedFrom(DEFAULT_INSTANCE, input);
+    }
+
+    public static madeleine.v1.Collect.UserProperty parseDelimitedFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return parseDelimitedFrom(DEFAULT_INSTANCE, input, extensionRegistry);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        com.google.protobuf.CodedInputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, input);
+    }
+    public static madeleine.v1.Collect.UserProperty parseFrom(
+        com.google.protobuf.CodedInputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessageLite.parseFrom(
+          DEFAULT_INSTANCE, input, extensionRegistry);
+    }
+
+    public static Builder newBuilder() {
+      return (Builder) DEFAULT_INSTANCE.createBuilder();
+    }
+    public static Builder newBuilder(madeleine.v1.Collect.UserProperty prototype) {
+      return DEFAULT_INSTANCE.createBuilder(prototype);
+    }
+
+    /**
+     * <pre>
+     * A value that the website or the app set as an attribute of the user, such as the plan.
+     * </pre>
+     *
+     * Protobuf type {@code madeleine.v1.UserProperty}
+     */
+    public static final class Builder extends
+        com.google.protobuf.GeneratedMessageLite.Builder<
+          madeleine.v1.Collect.UserProperty, Builder> implements
+        // @@protoc_insertion_point(builder_implements:madeleine.v1.UserProperty)
+        madeleine.v1.Collect.UserPropertyOrBuilder {
+      // Construct using madeleine.v1.Collect.UserProperty.newBuilder()
+      private Builder() {
+        super(DEFAULT_INSTANCE);
+      }
+
+      @java.lang.Override
+      public ValueCase
+          getValueCase() {
+        return instance.getValueCase();
+      }
+
+      public Builder clearValue() {
+        copyOnWrite();
+        instance.clearValue();
+        return this;
+      }
+
+
+      /**
+       * <pre>
+       * Starts with a letter and has up to 40 letters, digits and underscores.
+       * </pre>
+       *
+       * <code>string name = 1 [json_name = "name"];</code>
+       * @return The name.
+       */
+      @java.lang.Override
+      public java.lang.String getName() {
+        return instance.getName();
+      }
+      /**
+       * <pre>
+       * Starts with a letter and has up to 40 letters, digits and underscores.
+       * </pre>
+       *
+       * <code>string name = 1 [json_name = "name"];</code>
+       * @return The bytes for name.
+       */
+      @java.lang.Override
+      public com.google.protobuf.ByteString
+          getNameBytes() {
+        return instance.getNameBytes();
+      }
+      /**
+       * <pre>
+       * Starts with a letter and has up to 40 letters, digits and underscores.
+       * </pre>
+       *
+       * <code>string name = 1 [json_name = "name"];</code>
+       * @param value The name to set.
+       * @return This builder for chaining.
+       */
+      public Builder setName(
+          java.lang.String value) {
+        copyOnWrite();
+        instance.setName(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * Starts with a letter and has up to 40 letters, digits and underscores.
+       * </pre>
+       *
+       * <code>string name = 1 [json_name = "name"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearName() {
+        copyOnWrite();
+        instance.clearName();
+        return this;
+      }
+      /**
+       * <pre>
+       * Starts with a letter and has up to 40 letters, digits and underscores.
+       * </pre>
+       *
+       * <code>string name = 1 [json_name = "name"];</code>
+       * @param value The bytes for name to set.
+       * @return This builder for chaining.
+       */
+      public Builder setNameBytes(
+          com.google.protobuf.ByteString value) {
+        copyOnWrite();
+        instance.setNameBytes(value);
+        return this;
+      }
+
+      /**
+       * <pre>
+       * Up to 100 characters.
+       * </pre>
+       *
+       * <code>string string_value = 2 [json_name = "stringValue"];</code>
+       * @return Whether the stringValue field is set.
+       */
+      @java.lang.Override
+      public boolean hasStringValue() {
+        return instance.hasStringValue();
+      }
+      /**
+       * <pre>
+       * Up to 100 characters.
+       * </pre>
+       *
+       * <code>string string_value = 2 [json_name = "stringValue"];</code>
+       * @return The stringValue.
+       */
+      @java.lang.Override
+      public java.lang.String getStringValue() {
+        return instance.getStringValue();
+      }
+      /**
+       * <pre>
+       * Up to 100 characters.
+       * </pre>
+       *
+       * <code>string string_value = 2 [json_name = "stringValue"];</code>
+       * @return The bytes for stringValue.
+       */
+      @java.lang.Override
+      public com.google.protobuf.ByteString
+          getStringValueBytes() {
+        return instance.getStringValueBytes();
+      }
+      /**
+       * <pre>
+       * Up to 100 characters.
+       * </pre>
+       *
+       * <code>string string_value = 2 [json_name = "stringValue"];</code>
+       * @param value The stringValue to set.
+       * @return This builder for chaining.
+       */
+      public Builder setStringValue(
+          java.lang.String value) {
+        copyOnWrite();
+        instance.setStringValue(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * Up to 100 characters.
+       * </pre>
+       *
+       * <code>string string_value = 2 [json_name = "stringValue"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearStringValue() {
+        copyOnWrite();
+        instance.clearStringValue();
+        return this;
+      }
+      /**
+       * <pre>
+       * Up to 100 characters.
+       * </pre>
+       *
+       * <code>string string_value = 2 [json_name = "stringValue"];</code>
+       * @param value The bytes for stringValue to set.
+       * @return This builder for chaining.
+       */
+      public Builder setStringValueBytes(
+          com.google.protobuf.ByteString value) {
+        copyOnWrite();
+        instance.setStringValueBytes(value);
+        return this;
+      }
+
+      /**
+       * <code>double number_value = 3 [json_name = "numberValue"];</code>
+       * @return Whether the numberValue field is set.
+       */
+      @java.lang.Override
+      public boolean hasNumberValue() {
+        return instance.hasNumberValue();
+      }
+      /**
+       * <code>double number_value = 3 [json_name = "numberValue"];</code>
+       * @return The numberValue.
+       */
+      @java.lang.Override
+      public double getNumberValue() {
+        return instance.getNumberValue();
+      }
+      /**
+       * <code>double number_value = 3 [json_name = "numberValue"];</code>
+       * @param value The numberValue to set.
+       * @return This builder for chaining.
+       */
+      public Builder setNumberValue(double value) {
+        copyOnWrite();
+        instance.setNumberValue(value);
+        return this;
+      }
+      /**
+       * <code>double number_value = 3 [json_name = "numberValue"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearNumberValue() {
+        copyOnWrite();
+        instance.clearNumberValue();
+        return this;
+      }
+
+      /**
+       * <pre>
+       * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+       * </pre>
+       *
+       * <code>int64 set_at_ms = 4 [json_name = "setAtMs"];</code>
+       * @return The setAtMs.
+       */
+      @java.lang.Override
+      public long getSetAtMs() {
+        return instance.getSetAtMs();
+      }
+      /**
+       * <pre>
+       * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+       * </pre>
+       *
+       * <code>int64 set_at_ms = 4 [json_name = "setAtMs"];</code>
+       * @param value The setAtMs to set.
+       * @return This builder for chaining.
+       */
+      public Builder setSetAtMs(long value) {
+        copyOnWrite();
+        instance.setSetAtMs(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+       * </pre>
+       *
+       * <code>int64 set_at_ms = 4 [json_name = "setAtMs"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearSetAtMs() {
+        copyOnWrite();
+        instance.clearSetAtMs();
+        return this;
+      }
+
+      // @@protoc_insertion_point(builder_scope:madeleine.v1.UserProperty)
+    }
+    @java.lang.Override
+    @java.lang.SuppressWarnings({"ThrowNull"})
+    protected final java.lang.Object dynamicMethod(
+        com.google.protobuf.GeneratedMessageLite.MethodToInvoke method,
+        java.lang.Object arg0, java.lang.Object arg1) {
+      switch (method) {
+        case NEW_MUTABLE_INSTANCE: {
+          return new madeleine.v1.Collect.UserProperty();
+        }
+        case NEW_BUILDER: {
+          return new Builder();
+        }
+        case BUILD_MESSAGE_INFO: {
+            java.lang.Object[] objects = new java.lang.Object[] {
+              "value_",
+              "valueCase_",
+              "name_",
+              "setAtMs_",
+            };
+            java.lang.String info =
+                "\u0000\u0004\u0001\u0000\u0001\u0004\u0004\u0000\u0000\u0000\u0001\u0208\u0002\u023b" +
+                "\u0000\u00033\u0000\u0004\u0002";
+            return newMessageInfo(DEFAULT_INSTANCE, info, objects);
+        }
+        case GET_DEFAULT_INSTANCE: {
+          return DEFAULT_INSTANCE;
+        }
+        case GET_PARSER: {
+          com.google.protobuf.Parser<madeleine.v1.Collect.UserProperty> parser = PARSER;
+          if (parser == null) {
+            synchronized (madeleine.v1.Collect.UserProperty.class) {
+              parser = PARSER;
+              if (parser == null) {
+                parser =
+                    new DefaultInstanceBasedParser<madeleine.v1.Collect.UserProperty>(
+                        DEFAULT_INSTANCE);
+                PARSER = parser;
+              }
+            }
+          }
+          return parser;
+        }
+        case GET_MEMOIZED_IS_INITIALIZED: {
+          return (byte) 1;
+        }
+        // SET_MEMOIZED_IS_INITIALIZED is never called for this message.
+        // So it can do anything. Combine with default case for smaller codegen.
+        case SET_MEMOIZED_IS_INITIALIZED:
+      }
+      // Should never happen. Generates tight code to throw an exception.
+      throw null;
+    }
+
+
+    // @@protoc_insertion_point(class_scope:madeleine.v1.UserProperty)
+    private static final madeleine.v1.Collect.UserProperty DEFAULT_INSTANCE;
+    static {
+      UserProperty defaultInstance = new UserProperty();
+      // New instances are implicitly immutable so no need to make
+      // immutable.
+      DEFAULT_INSTANCE = defaultInstance;
+      com.google.protobuf.GeneratedMessageLite.registerDefaultInstance(
+        UserProperty.class, defaultInstance);
+    }
+
+    public static madeleine.v1.Collect.UserProperty getDefaultInstance() {
+      return DEFAULT_INSTANCE;
+    }
+
+    private static volatile com.google.protobuf.Parser<UserProperty> PARSER;
+
+    public static com.google.protobuf.Parser<UserProperty> parser() {
       return DEFAULT_INSTANCE.getParserForType();
     }
   }

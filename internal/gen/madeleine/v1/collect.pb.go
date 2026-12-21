@@ -84,9 +84,11 @@ type CollectRequest struct {
 	// The language tag of the language that the user prefers most, such as ja-JP.
 	Language string `protobuf:"bytes,5,opt,name=language,proto3" json:"language,omitempty"`
 	// The version of the app, such as 3.2.1. The website's SDK leaves it empty.
-	AppVersion    string `protobuf:"bytes,6,opt,name=app_version,json=appVersion,proto3" json:"app_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AppVersion string `protobuf:"bytes,6,opt,name=app_version,json=appVersion,proto3" json:"app_version,omitempty"`
+	// The user properties that the website or the app set since the previous request.
+	UserProperties []*UserProperty `protobuf:"bytes,7,rep,name=user_properties,json=userProperties,proto3" json:"user_properties,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CollectRequest) Reset() {
@@ -161,6 +163,117 @@ func (x *CollectRequest) GetAppVersion() string {
 	return ""
 }
 
+func (x *CollectRequest) GetUserProperties() []*UserProperty {
+	if x != nil {
+		return x.UserProperties
+	}
+	return nil
+}
+
+// A value that the website or the app set as an attribute of the user, such as the plan.
+type UserProperty struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Starts with a letter and has up to 40 letters, digits and underscores.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Neither is set when the website or the app cleared the value.
+	//
+	// Types that are valid to be assigned to Value:
+	//
+	//	*UserProperty_StringValue
+	//	*UserProperty_NumberValue
+	Value isUserProperty_Value `protobuf_oneof:"value"`
+	// The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
+	SetAtMs       int64 `protobuf:"varint,4,opt,name=set_at_ms,json=setAtMs,proto3" json:"set_at_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserProperty) Reset() {
+	*x = UserProperty{}
+	mi := &file_madeleine_v1_collect_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserProperty) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserProperty) ProtoMessage() {}
+
+func (x *UserProperty) ProtoReflect() protoreflect.Message {
+	mi := &file_madeleine_v1_collect_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserProperty.ProtoReflect.Descriptor instead.
+func (*UserProperty) Descriptor() ([]byte, []int) {
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *UserProperty) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *UserProperty) GetValue() isUserProperty_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *UserProperty) GetStringValue() string {
+	if x != nil {
+		if x, ok := x.Value.(*UserProperty_StringValue); ok {
+			return x.StringValue
+		}
+	}
+	return ""
+}
+
+func (x *UserProperty) GetNumberValue() float64 {
+	if x != nil {
+		if x, ok := x.Value.(*UserProperty_NumberValue); ok {
+			return x.NumberValue
+		}
+	}
+	return 0
+}
+
+func (x *UserProperty) GetSetAtMs() int64 {
+	if x != nil {
+		return x.SetAtMs
+	}
+	return 0
+}
+
+type isUserProperty_Value interface {
+	isUserProperty_Value()
+}
+
+type UserProperty_StringValue struct {
+	// Up to 100 characters.
+	StringValue string `protobuf:"bytes,2,opt,name=string_value,json=stringValue,proto3,oneof"`
+}
+
+type UserProperty_NumberValue struct {
+	NumberValue float64 `protobuf:"fixed64,3,opt,name=number_value,json=numberValue,proto3,oneof"`
+}
+
+func (*UserProperty_StringValue) isUserProperty_Value() {}
+
+func (*UserProperty_NumberValue) isUserProperty_Value() {}
+
 // One event that the SDK measured.
 type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -183,7 +296,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_madeleine_v1_collect_proto_msgTypes[1]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -195,7 +308,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_madeleine_v1_collect_proto_msgTypes[1]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -208,7 +321,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{1}
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Event) GetEventId() string {
@@ -276,7 +389,7 @@ type Value struct {
 
 func (x *Value) Reset() {
 	*x = Value{}
-	mi := &file_madeleine_v1_collect_proto_msgTypes[2]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -288,7 +401,7 @@ func (x *Value) String() string {
 func (*Value) ProtoMessage() {}
 
 func (x *Value) ProtoReflect() protoreflect.Message {
-	mi := &file_madeleine_v1_collect_proto_msgTypes[2]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -301,7 +414,7 @@ func (x *Value) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Value.ProtoReflect.Descriptor instead.
 func (*Value) Descriptor() ([]byte, []int) {
-	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{2}
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Value) GetKind() isValue_Kind {
@@ -388,7 +501,7 @@ type CollectResponse struct {
 
 func (x *CollectResponse) Reset() {
 	*x = CollectResponse{}
-	mi := &file_madeleine_v1_collect_proto_msgTypes[3]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -400,7 +513,7 @@ func (x *CollectResponse) String() string {
 func (*CollectResponse) ProtoMessage() {}
 
 func (x *CollectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_madeleine_v1_collect_proto_msgTypes[3]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -413,7 +526,7 @@ func (x *CollectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectResponse.ProtoReflect.Descriptor instead.
 func (*CollectResponse) Descriptor() ([]byte, []int) {
-	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{3}
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CollectResponse) GetDecisions() []*PopupDecision {
@@ -446,7 +559,7 @@ type PopupDecision struct {
 
 func (x *PopupDecision) Reset() {
 	*x = PopupDecision{}
-	mi := &file_madeleine_v1_collect_proto_msgTypes[4]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -458,7 +571,7 @@ func (x *PopupDecision) String() string {
 func (*PopupDecision) ProtoMessage() {}
 
 func (x *PopupDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_madeleine_v1_collect_proto_msgTypes[4]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -471,7 +584,7 @@ func (x *PopupDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PopupDecision.ProtoReflect.Descriptor instead.
 func (*PopupDecision) Descriptor() ([]byte, []int) {
-	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{4}
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PopupDecision) GetEventId() string {
@@ -519,7 +632,7 @@ type Popup struct {
 
 func (x *Popup) Reset() {
 	*x = Popup{}
-	mi := &file_madeleine_v1_collect_proto_msgTypes[5]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -531,7 +644,7 @@ func (x *Popup) String() string {
 func (*Popup) ProtoMessage() {}
 
 func (x *Popup) ProtoReflect() protoreflect.Message {
-	mi := &file_madeleine_v1_collect_proto_msgTypes[5]
+	mi := &file_madeleine_v1_collect_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -544,7 +657,7 @@ func (x *Popup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Popup.ProtoReflect.Descriptor instead.
 func (*Popup) Descriptor() ([]byte, []int) {
-	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{5}
+	return file_madeleine_v1_collect_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Popup) GetPopupId() string {
@@ -593,7 +706,7 @@ var File_madeleine_v1_collect_proto protoreflect.FileDescriptor
 
 const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\n" +
-	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"\xeb\x01\n" +
+	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"\xb0\x02\n" +
 	"\x0eCollectRequest\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x01 \x01(\x03R\bsentAtMs\x12+\n" +
@@ -603,7 +716,14 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\bplatform\x18\x04 \x01(\x0e2\x16.madeleine.v1.PlatformR\bplatform\x12\x1a\n" +
 	"\blanguage\x18\x05 \x01(\tR\blanguage\x12\x1f\n" +
 	"\vapp_version\x18\x06 \x01(\tR\n" +
-	"appVersion\"\xb1\x02\n" +
+	"appVersion\x12C\n" +
+	"\x0fuser_properties\x18\a \x03(\v2\x1a.madeleine.v1.UserPropertyR\x0euserProperties\"\x91\x01\n" +
+	"\fUserProperty\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
+	"\fstring_value\x18\x02 \x01(\tH\x00R\vstringValue\x12#\n" +
+	"\fnumber_value\x18\x03 \x01(\x01H\x00R\vnumberValue\x12\x1a\n" +
+	"\tset_at_ms\x18\x04 \x01(\x03R\asetAtMsB\a\n" +
+	"\x05value\"\xb1\x02\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x127\n" +
@@ -657,29 +777,31 @@ func file_madeleine_v1_collect_proto_rawDescGZIP() []byte {
 }
 
 var file_madeleine_v1_collect_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_madeleine_v1_collect_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_madeleine_v1_collect_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_madeleine_v1_collect_proto_goTypes = []any{
 	(Platform)(0),           // 0: madeleine.v1.Platform
 	(*CollectRequest)(nil),  // 1: madeleine.v1.CollectRequest
-	(*Event)(nil),           // 2: madeleine.v1.Event
-	(*Value)(nil),           // 3: madeleine.v1.Value
-	(*CollectResponse)(nil), // 4: madeleine.v1.CollectResponse
-	(*PopupDecision)(nil),   // 5: madeleine.v1.PopupDecision
-	(*Popup)(nil),           // 6: madeleine.v1.Popup
-	nil,                     // 7: madeleine.v1.Event.ParamsEntry
+	(*UserProperty)(nil),    // 2: madeleine.v1.UserProperty
+	(*Event)(nil),           // 3: madeleine.v1.Event
+	(*Value)(nil),           // 4: madeleine.v1.Value
+	(*CollectResponse)(nil), // 5: madeleine.v1.CollectResponse
+	(*PopupDecision)(nil),   // 6: madeleine.v1.PopupDecision
+	(*Popup)(nil),           // 7: madeleine.v1.Popup
+	nil,                     // 8: madeleine.v1.Event.ParamsEntry
 }
 var file_madeleine_v1_collect_proto_depIdxs = []int32{
-	2, // 0: madeleine.v1.CollectRequest.events:type_name -> madeleine.v1.Event
+	3, // 0: madeleine.v1.CollectRequest.events:type_name -> madeleine.v1.Event
 	0, // 1: madeleine.v1.CollectRequest.platform:type_name -> madeleine.v1.Platform
-	7, // 2: madeleine.v1.Event.params:type_name -> madeleine.v1.Event.ParamsEntry
-	5, // 3: madeleine.v1.CollectResponse.decisions:type_name -> madeleine.v1.PopupDecision
-	6, // 4: madeleine.v1.PopupDecision.popup:type_name -> madeleine.v1.Popup
-	3, // 5: madeleine.v1.Event.ParamsEntry.value:type_name -> madeleine.v1.Value
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	2, // 2: madeleine.v1.CollectRequest.user_properties:type_name -> madeleine.v1.UserProperty
+	8, // 3: madeleine.v1.Event.params:type_name -> madeleine.v1.Event.ParamsEntry
+	6, // 4: madeleine.v1.CollectResponse.decisions:type_name -> madeleine.v1.PopupDecision
+	7, // 5: madeleine.v1.PopupDecision.popup:type_name -> madeleine.v1.Popup
+	4, // 6: madeleine.v1.Event.ParamsEntry.value:type_name -> madeleine.v1.Value
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_madeleine_v1_collect_proto_init() }
@@ -687,7 +809,11 @@ func file_madeleine_v1_collect_proto_init() {
 	if File_madeleine_v1_collect_proto != nil {
 		return
 	}
-	file_madeleine_v1_collect_proto_msgTypes[2].OneofWrappers = []any{
+	file_madeleine_v1_collect_proto_msgTypes[1].OneofWrappers = []any{
+		(*UserProperty_StringValue)(nil),
+		(*UserProperty_NumberValue)(nil),
+	}
+	file_madeleine_v1_collect_proto_msgTypes[3].OneofWrappers = []any{
 		(*Value_StringValue)(nil),
 		(*Value_IntValue)(nil),
 		(*Value_DoubleValue)(nil),
@@ -699,7 +825,7 @@ func file_madeleine_v1_collect_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_madeleine_v1_collect_proto_rawDesc), len(file_madeleine_v1_collect_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

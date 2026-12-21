@@ -46,14 +46,9 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 // and the event names of the conditions of the popups not yet shown to that user.
 func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.Client, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
 	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
-	popups, userID, err := popupsNotShown(ctx, d.pool, visitorID, client, at)
+	popups, userKey, err := popupsNotShown(ctx, d.pool, visitorID, client, at)
 	if err != nil {
 		return nil, nil, err
-	}
-	// The key of a user is the user ID while logged in, and the visitor ID otherwise.
-	userKey := "v:" + visitorID
-	if userID != "" {
-		userKey = "u:" + userID
 	}
 	names := conditionEventNames(popups)
 	var decisions []*madeleinev1.PopupDecision

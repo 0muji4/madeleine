@@ -4,14 +4,18 @@ import {
   CollectRequestSchema,
   CollectResponseSchema,
   EventSchema,
+  UserPropertySchema,
   type CollectResponse,
   type Event,
+  type UserProperty,
 } from './gen/madeleine/v1/collect_pb.js';
 import {
   loadEvents,
   loadLastSentAtMs,
+  loadUserProperties,
   saveEvents,
   saveLastSentAtMs,
+  saveUserProperties,
 } from './storage.js';
 
 const path = '/madeleine/v1/events';
@@ -27,10 +31,12 @@ const minSendIntervalMs = 500;
 const firstRetryDelayMs = 1000;
 const maxRetryDelayMs = 60 * 1000;
 
-/** Holds the events not yet sent and sends them to the delivery server in batches. */
+/** Holds the events and the user properties not yet sent and sends them to the delivery server in batches. */
 export class EventQueue {
   private readonly events: Event[] = loadEvents() ?? [];
+  private readonly properties: UserProperty[] = loadUserProperties() ?? [];
   private readonly sending = new Set<string>();
+  private readonly sendingProperties = new Set<UserProperty>();
   private sendingBytes = 0;
   private responded = false;
   private failures = 0;
@@ -65,6 +71,23 @@ export class EventQueue {
   }
 
   /**
+   * Holds a user property and sends it in the same way as an event added without waiting.
+   * It replaces a property of the same name not yet being sent, whose value the delivery server would overwrite.
+   */
+  setUserProperty(property: UserProperty): void {
+    const kept = this.properties.filter(
+      p => p.name !== property.name || this.sendingProperties.has(p),
+    );
+    this.properties.splice(0, this.properties.length, ...kept, property);
+    saveUserProperties(this.properties);
+    if (this.failures > 0) {
+      this.scheduleFlush();
+      return;
+    }
+    queueMicrotask(() => this.flushAfterInterval());
+  }
+
+  /**
    * Reloads the events from sessionStorage.
    * A page restored from the bfcache still holds in memory the events from when it was left, even after the next page updated sessionStorage.
    */
@@ -74,10 +97,14 @@ export class EventQueue {
     if (saved !== undefined) {
       this.events.splice(0, this.events.length, ...saved);
     }
+    const savedProperties = loadUserProperties();
+    if (savedProperties !== undefined) {
+      this.properties.splice(0, this.properties.length, ...savedProperties);
+    }
   }
 
   /**
-   * Sends at once, without waiting for the send interval, as many events not being sent as fit within the keepalive limit.
+   * Sends at once, without waiting for the send interval, the user properties not being sent and as many events not being sent as fit within the keepalive limit.
    * Until the first response returns, it sends one request at a time.
    * It deletes without sending the events older than 10 minutes and the events that exceed the limit by themselves.
    */
@@ -86,14 +113,23 @@ export class EventQueue {
     this.timer = undefined;
     // The delivery server issues a visitor ID to a request without a visitor ID in its cookie.
     // If the next request is sent before the first response returns, it is issued a different visitor ID too.
-    if (!this.responded && this.sending.size > 0) {
+    if (
+      !this.responded &&
+      (this.sending.size > 0 || this.sendingProperties.size > 0)
+    ) {
       return;
     }
 
     const batch: Event[] = [];
     const dropped: Event[] = [];
     const oldest = Date.now() - maxEventAgeMs;
-    const baseBytes = sentAtBytes + languageFieldBytes(navigator.language);
+    const properties = this.properties.filter(
+      p => !this.sendingProperties.has(p),
+    );
+    const baseBytes =
+      sentAtBytes +
+      languageFieldBytes(navigator.language) +
+      properties.reduce((sum, p) => sum + userPropertyFieldBytes(p), 0);
     let bodyBytes = baseBytes;
     for (const event of this.events) {
       if (this.sending.has(event.eventId)) {
@@ -116,8 +152,8 @@ export class EventQueue {
       bodyBytes += bytes;
     }
     this.remove(dropped);
-    if (batch.length > 0) {
-      void this.send(batch);
+    if (batch.length > 0 || properties.length > 0) {
+      void this.send(batch, properties);
     }
   }
 
@@ -140,18 +176,25 @@ export class EventQueue {
     this.timer = setTimeout(() => this.flush(), waitMs);
   }
 
-  private async send(batch: Event[]): Promise<void> {
+  private async send(
+    batch: Event[],
+    properties: UserProperty[],
+  ): Promise<void> {
     const body = toBinary(
       CollectRequestSchema,
       create(CollectRequestSchema, {
         sentAtMs: BigInt(Date.now()),
         events: batch,
+        userProperties: properties,
         // The delivery server matches the language that the user prefers most with the languages of popups.
         language: navigator.language,
       }),
     );
     for (const event of batch) {
       this.sending.add(event.eventId);
+    }
+    for (const property of properties) {
+      this.sendingProperties.add(property);
     }
     this.sendingBytes += body.length;
     this.lastSentAtMs = Date.now();
@@ -173,6 +216,9 @@ export class EventQueue {
     for (const event of batch) {
       this.sending.delete(event.eventId);
     }
+    for (const property of properties) {
+      this.sendingProperties.delete(property);
+    }
     this.sendingBytes -= body.length;
     if (response === undefined || isRetryable(response.status)) {
       this.scheduleRetry(response);
@@ -181,8 +227,12 @@ export class EventQueue {
     // Events that got a 2xx response were recorded. Events that got any other status would not be accepted on retry either.
     this.failures = 0;
     this.remove(batch);
-    // Send the events that waited for the first response and the events that did not fit within the limit.
-    if (this.events.some(event => !this.sending.has(event.eventId))) {
+    this.removeProperties(properties);
+    // Send the events and the user properties that waited for the first response, and the events that did not fit within the limit.
+    if (
+      this.events.some(event => !this.sending.has(event.eventId)) ||
+      this.properties.some(p => !this.sendingProperties.has(p))
+    ) {
       this.flushAfterInterval();
     }
     if (response.ok) {
@@ -219,6 +269,15 @@ export class EventQueue {
     );
   }
 
+  private removeProperties(properties: readonly UserProperty[]): void {
+    if (properties.length === 0) {
+      return;
+    }
+    const kept = this.properties.filter(p => !properties.includes(p));
+    this.properties.splice(0, this.properties.length, ...kept);
+    saveUserProperties(this.properties);
+  }
+
   private remove(events: readonly Event[]): void {
     if (events.length === 0) {
       return;
@@ -244,6 +303,12 @@ function retryAfterMs(response: Response | undefined): number {
 /** The number of bytes that adding one event to a CollectRequest adds. */
 function eventFieldBytes(event: Event): number {
   const length = toBinary(EventSchema, event).length;
+  return 1 + varintBytes(length) + length;
+}
+
+/** The number of bytes that adding one user property to a CollectRequest adds. */
+function userPropertyFieldBytes(property: UserProperty): number {
+  const length = toBinary(UserPropertySchema, property).length;
   return 1 + varintBytes(length) + length;
 }
 

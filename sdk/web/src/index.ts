@@ -2,7 +2,10 @@
  * @fileoverview The SDK that a website embeds to send users' actions to the delivery server as events.
  */
 
+import {create} from '@bufbuild/protobuf';
+
 import {createEvent, type Params} from './event.js';
+import {UserPropertySchema} from './gen/madeleine/v1/collect_pb.js';
 import {observePageViews} from './pageview.js';
 import {PopupScheduler} from './popup.js';
 import {EventQueue} from './queue.js';
@@ -43,6 +46,32 @@ export function track(name: string, params: Params = {}): void {
  */
 export function setUserId(id?: string): void {
   userId = id ?? '';
+}
+
+/**
+ * Sets a user property, an attribute of the user such as the plan, which popups can use in their delivery conditions.
+ * Call it when the website learns or changes the attribute, such as when a member logs in or changes the plan.
+ * Pass null to clear the value.
+ *
+ * @param name A name that starts with a letter and has up to 40 letters, digits and underscores.
+ * @param value A string of up to 100 characters or a number. The delivery server ignores other names and values.
+ */
+export function setUserProperty(
+  name: string,
+  value: string | number | null,
+): void {
+  queue.setUserProperty(
+    create(UserPropertySchema, {
+      name,
+      value:
+        typeof value === 'string'
+          ? {case: 'stringValue', value}
+          : typeof value === 'number'
+            ? {case: 'numberValue', value}
+            : {case: undefined},
+      setAtMs: BigInt(Date.now()),
+    }),
+  );
 }
 
 /**

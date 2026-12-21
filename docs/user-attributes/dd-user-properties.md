@@ -58,7 +58,7 @@ However, plan set on the website cannot be used in the app, and the app needs to
 
 ### SDK function
 
-The SDKs of the website and the app provide a function that sets a user property. The function takes a name and a value that is a string or a number. When null is passed as the value, the SDK sends a request to the delivery server to clear the value of that name. Like the function that changes the user ID, the SDK sends the set value in an events request right away. When the request fails, the SDK resends it as it does events.
+The SDKs of the website and the app provide a function that sets a user property. The function takes a name and a value that is a string or a number. When null is passed as the value, the SDK sends a request to the delivery server to clear the value of that name. The SDK sends the set value in a request without waiting for the sending interval of events. The website SDK sends it at the end of the task that called the function, and the app SDKs send it once 0.5 seconds have passed since the previous request. When the same name is set again before sending, the SDK sends only the last value, because the delivery server overwrites an old value with a new one and the earlier value does not need to be sent. The app SDKs hold values set before the function that starts sending (start) until sending starts, as they do events. If they sent the values before that, the delivery server would store them as values of the visitor ID rather than of the logged-in user. When the request fails, the SDK keeps the values and resends them as it does events.
 
 ### Request format
 

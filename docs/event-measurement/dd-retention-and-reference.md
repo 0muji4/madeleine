@@ -111,6 +111,8 @@ The delivery server exports one month of records split into files by the day of 
 
 The file names are split into levels by date, such as events/year=2027/month=01/day=05.parquet. External tables in Amazon Athena and BigQuery can narrow the files they read by date from names in this form. The columns of the files are the same as those of the records in PostgreSQL.
 
+The delivery server also writes a file without rows for a day without records. Therefore, an exported month has a file for every day, and a data platform can treat a day without a file as a day not yet exported. For the same reason, the first condition for dropping checks the files of all days.
+
 ### When to drop
 
 Once a day, the delivery server checks whether there is a monthly table that it can drop. The delivery server drops a monthly table when both of the following hold.
@@ -119,6 +121,8 @@ Once a day, the delivery server checks whether there is a monthly table that it 
 2. 2 months have passed since the month ended.
 
 For example, the delivery server drops the table for January 2027 on or after April 1, 2027 (UTC). Even right after the drop, PostgreSQL still holds the records from February 1, 2027 onward, so the records within 2 months of their occurrence always remain (N2). The delivery server records the exported days in a table in PostgreSQL, and checks this record before dropping.
+
+The delivery server detaches a monthly table from the parent table with CONCURRENTLY before it drops the table. A detach without CONCURRENTLY takes an ACCESS EXCLUSIVE lock on the parent table, so it makes the writes of events wait until the detach finishes. A detach with CONCURRENTLY takes a SHARE UPDATE EXCLUSIVE lock on the parent table, so it does not make the writes wait ([PostgreSQL](https://www.postgresql.org/docs/current/sql-altertable.html)). This detach proceeds in two transactions, so if the delivery server stops halfway, the table remains pending detach. On the next run, the delivery server checks for this state, completes the detach with FINALIZE, and then drops the table.
 
 ### Range shown
 
@@ -155,6 +159,7 @@ In addition, the delivery server accepts only requests whose Host header has a l
 
 - PostgreSQL, "[Table Partitioning](https://www.postgresql.org/docs/current/ddl-partitioning.html)", PostgreSQL Documentation
 - PostgreSQL, "[CREATE TABLE](https://www.postgresql.org/docs/current/sql-createtable.html)", PostgreSQL Documentation
+- PostgreSQL, "[ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html)", PostgreSQL Documentation
 - PostgreSQL, "[BRIN Indexes](https://www.postgresql.org/docs/current/brin.html)", PostgreSQL Documentation
 - Apache Parquet, "[Documentation](https://parquet.apache.org/docs/)"
 - ISSOH, "[RDS for PostgreSQL の料金](https://www.issoh.co.jp/column/details/16916/)" (Price List of December 2, 2026)

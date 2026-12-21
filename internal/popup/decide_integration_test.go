@@ -1106,6 +1106,37 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	}
 }
 
+func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	sale := registerPopup(t, pool, Popup{
+		Headline:      "Members-only sale",
+		ButtonLabel:   "Shop the sale",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 9, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2027, 3, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+	})
+	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
+	recordEvents(t, pool, []collect.Event{impression(visitorID, sale, time.Date(2026, 9, 15, 12, 0, 0, 0, jst))})
+	if _, err := pool.Exec(t.Context(), "DROP TABLE events_2026_09"); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
+
+	decisions, _, err := NewDecider(pool).Decide(t.Context(), visitorID, events, at)
+
+	if err != nil {
+		t.Fatalf("Decide(%q) failed: %v", visitorID, err)
+	}
+	if len(decisions) != 0 {
+		t.Errorf("Decide(%q) after the month of the impression is dropped = %v, want no decisions", visitorID, decisions)
+	}
+}
+
 // pageViewID is the event ID of the page view passed to Decide.
 const pageViewID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
 

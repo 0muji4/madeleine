@@ -27,6 +27,7 @@ const (
 )
 
 // recordSQL records the events whose IDs it could add to recent_event_ids and, if they arrived later than lateAfter, that their visitor has not recorded.
+// For each recorded popup_impression and popup_holdout, it also adds a row to shown_popups in the same statement.
 // It returns the input positions of the recorded events.
 // When one request has two events with the same event ID, it records the first one, as it does when they arrive in separate requests.
 const recordSQL = `
@@ -49,7 +50,11 @@ WITH input AS (
 			AND events.occurred_at BETWEEN input.received_at - $10::interval AND input.received_at + $11::interval
 	)
 	ORDER BY event_id, position
-	RETURNING event_id
+	RETURNING event_id, visitor_id, name, params, occurred_at
+), shown AS (
+	INSERT INTO shown_popups (visitor_id, popup_id, shown_at)
+	SELECT visitor_id, params ->> 'popup_id', occurred_at FROM recorded
+	WHERE name IN ('popup_impression', 'popup_holdout') AND params ->> 'popup_id' IS NOT NULL
 )
 SELECT min(position) FROM input JOIN recorded USING (event_id) GROUP BY event_id ORDER BY 1`
 

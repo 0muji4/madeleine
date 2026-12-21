@@ -170,7 +170,6 @@ const userRanges = `
 // It also returns the user ID of that period, which is empty without a login.
 func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, string, error) {
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
-	// With LATERAL, PostgreSQL looks up, for each popup, only the partial indexes of the months since the start of its delivery period.
 	rows, err := pool.Query(ctx, `
 		WITH`+userRanges+`
 		SELECT
@@ -191,11 +190,10 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 			SELECT true AS shown
 			FROM ranges, LATERAL (
 				SELECT
-				FROM events
-				WHERE name IN ('popup_impression', 'popup_holdout') AND visitor_id = ranges.visitor_id
-					AND params ->> 'popup_id' = popups.popup_id::text
-					AND occurred_at >= greatest(popups.starts_at, ranges.started_at)
-					AND (ranges.ended_at IS NULL OR occurred_at < ranges.ended_at)
+				FROM shown_popups
+				WHERE visitor_id = ranges.visitor_id AND popup_id = popups.popup_id::text
+					AND shown_at >= greatest(popups.starts_at, ranges.started_at)
+					AND (ranges.ended_at IS NULL OR shown_at < ranges.ended_at)
 				LIMIT 1
 			) AS impression
 			LIMIT 1

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/0muji4/madeleine/internal/retention"
 )
 
 var eventsTemplate = template.Must(template.New("events").Parse(`<!DOCTYPE html>
@@ -47,9 +49,9 @@ func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 	// Order events with the same occurrence and reception times by event ID too, so that no event is repeated or missing between pages.
 	rows, err := p.pool.Query(r.Context(), `
 		SELECT event_id::text AS id, name, url, params::text, occurred_at, received_at FROM events
-		WHERE visitor_id = $1 AND (occurred_at, received_at, event_id) > ($2, $3, $4::uuid)
+		WHERE visitor_id = $1 AND (occurred_at, received_at, event_id) > ($2, $3, $4::uuid) AND occurred_at >= $5
 		ORDER BY occurred_at, received_at, event_id
-		LIMIT $5`, visitorID, after.OccurredAt, after.ReceivedAt, after.ID, pageSize+1)
+		LIMIT $6`, visitorID, after.OccurredAt, after.ReceivedAt, after.ID, retention.Oldest(p.now()), pageSize+1)
 	if err != nil {
 		log.Printf("reference: listing events: %v", err)
 		http.Error(w, "listing events failed", http.StatusInternalServerError)

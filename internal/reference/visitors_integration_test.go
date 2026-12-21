@@ -20,6 +20,9 @@ import (
 
 var jst = time.FixedZone("JST", 9*60*60)
 
+// now is the time at which the pages are opened. Events that occurred before 10:00 on October 21, 2026 in Japan time are more than 2 months old.
+var now = time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+
 func TestVisitorsHandlerListsOnlyVisitorsWithEventsInThePeriod(t *testing.T) {
 	t.Parallel()
 	// December 7, 2026 in Japan time runs from 15:00 on December 6 to 15:00 on December 7 in UTC.
@@ -174,6 +177,37 @@ func TestEventsHandlerShowsEventsInPagesOf100(t *testing.T) {
 	}
 }
 
+func TestPagesShowOnlyEventsWithin2Months(t *testing.T) {
+	t.Parallel()
+	old := collect.Event{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ",
+		Name:       "page_view",
+		Params:     map[string]any{},
+		URL:        "/items/123",
+		OccurredAt: time.Date(2026, 10, 21, 9, 59, 59, 0, jst),
+		ReceivedAt: time.Date(2026, 10, 21, 10, 0, 0, 0, jst),
+	}
+	recent := old
+	recent.ID = "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"
+	recent.Name = "add_to_cart"
+	recent.OccurredAt = time.Date(2026, 10, 21, 10, 0, 0, 0, jst)
+	oldOnly := old
+	oldOnly.ID = "c3d9e2f1-6b4a-4e8d-a7c5-9f0b1e2d3c4a"
+	oldOnly.VisitorID = "A2B3C4D5E6F7G8H9J0K1L2M3N4"
+	handler := newHandler(t, []collect.Event{old, recent, oldOnly})
+
+	list := get(t, handler, "/visitors?from=2026-10-21&to=2026-10-21")
+	events := get(t, handler, "/visitors/N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ")
+
+	if got := visitorIDs(list); !slices.Equal(got, []string{"N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"}) {
+		t.Errorf("listed %v, want [N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ]", got)
+	}
+	if got := eventNames(events); !slices.Equal(got, []string{"add_to_cart"}) {
+		t.Errorf("shown events %v, want [add_to_cart]", got)
+	}
+}
+
 func TestVisitorsHandlerLinksToEventsOfEachVisitor(t *testing.T) {
 	t.Parallel()
 	handler := newHandler(t, []collect.Event{{
@@ -203,8 +237,10 @@ func newHandler(t *testing.T, events []collect.Event) http.Handler {
 	t.Helper()
 	pool := pgtest.NewPool(t)
 	recorder := &record.Recorder{Pool: pool}
-	if err := recorder.CreateEventPartitions(t.Context(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatal(err)
+	for _, month := range []time.Time{time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)} {
+		if err := recorder.CreateEventPartitions(t.Context(), month); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, e := range events {
 		if err := recorder.Record(t.Context(), []collect.Event{e}); err != nil {
@@ -212,6 +248,7 @@ func newHandler(t *testing.T, events []collect.Event) http.Handler {
 		}
 	}
 	pages := NewPages(pool, jst)
+	pages.now = func() time.Time { return now }
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /visitors", pages.Visitors)
 	mux.HandleFunc("GET /visitors/{id}", pages.Events)

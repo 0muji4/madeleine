@@ -1137,6 +1137,149 @@ func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	}
 }
 
+func TestDecideFollowsTheFirstUseExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// This is the popup of Table 1 in PRD: Delivery conditions on first-use time.
+	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
+	guide := registerPopup(t, pool, Popup{
+		Headline:      "How to find recipes",
+		ButtonLabel:   "Read the guide",
+		ButtonURL:     "/guide",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		FirstUsedFrom: &firstUsedFrom,
+	})
+	decider := NewDecider(pool)
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	tests := []struct {
+		visitorID string
+		// earlier are the occurrence times of the visitor's events before the page view at at, in the order in which they are recorded.
+		earlier []time.Time
+		want    []string
+	}{
+		{visitorID: "v-7f3a", earlier: []time.Time{time.Date(2027, 1, 8, 21, 30, 0, 0, jst)}, want: []string{guide}},
+		{visitorID: "v-2c9d", earlier: []time.Time{time.Date(2026, 6, 15, 12, 0, 0, 0, jst)}, want: nil},
+		{visitorID: "v-91be", earlier: nil, want: []string{guide}},
+		{visitorID: "v-0a1b", earlier: []time.Time{time.Date(2027, 1, 1, 0, 0, 0, 0, jst)}, want: []string{guide}},
+		// The event at 2026-12-31 23:55 was resent and arrived after the event at 2027-01-01 00:05.
+		{visitorID: "v-4d6e", earlier: []time.Time{time.Date(2027, 1, 1, 0, 5, 0, 0, jst), time.Date(2026, 12, 31, 23, 55, 0, 0, jst)}, want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.visitorID, func(t *testing.T) {
+			for _, e := range tt.earlier {
+				recordEvents(t, pool, []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: e, ReceivedAt: e}})
+			}
+			events := []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideShowsAPopupOnlyToUsersWhoStartedBeforeTheEnd(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	firstUsedBefore := time.Date(2026, 10, 1, 0, 0, 0, 0, jst)
+	gift := registerPopup(t, pool, Popup{
+		Headline:        "A gift for using the service for 3 months",
+		ButtonLabel:     "Get the gift",
+		ButtonURL:       "/gift",
+		Path:            "/",
+		PathMatch:       "prefix",
+		StartsAt:        time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:          time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:   "all",
+		FirstUsedBefore: &firstUsedBefore,
+	})
+	decider := NewDecider(pool)
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	tests := []struct {
+		visitorID string
+		firstUse  time.Time
+		want      []string
+	}{
+		{visitorID: "v-7f3a", firstUse: time.Date(2026, 9, 30, 23, 59, 0, 0, jst), want: []string{gift}},
+		{visitorID: "v-2c9d", firstUse: time.Date(2026, 10, 1, 0, 0, 0, 0, jst), want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.visitorID, func(t *testing.T) {
+			recordEvents(t, pool, []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: tt.firstUse, ReceivedAt: tt.firstUse}})
+			events := []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideTakesTheFirstUseFromThePeriodsOfTheUser(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
+	guide := registerPopup(t, pool, Popup{
+		Headline:      "How to find recipes",
+		ButtonLabel:   "Read the guide",
+		ButtonURL:     "/guide",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		FirstUsedFrom: &firstUsedFrom,
+	})
+	// u-1001 started on v-7f3a in 2026 and logged out of it on 2027-01-09. On 2027-01-08, u-1001 started using v-5e21.
+	recordEvents(t, pool, []collect.Event{
+		{VisitorID: "v-7f3a", UserID: "u-1001", Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: time.Date(2026, 12, 1, 9, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, jst)},
+		{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: time.Date(2027, 1, 9, 9, 0, 0, 0, jst), ReceivedAt: time.Date(2027, 1, 9, 9, 0, 0, 0, jst)},
+		{VisitorID: "v-5e21", UserID: "u-1001", Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: time.Date(2027, 1, 8, 9, 0, 0, 0, jst), ReceivedAt: time.Date(2027, 1, 8, 9, 0, 0, 0, jst)},
+	})
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name      string
+		visitorID string
+		userID    string
+		want      []string
+	}{
+		{name: "user_id_on_a_new_browser", visitorID: "v-5e21", userID: "u-1001", want: nil},
+		{name: "after_logout", visitorID: "v-7f3a", want: []string{guide}},
+	}
+	decider := NewDecider(pool)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := []collect.Event{{VisitorID: tt.visitorID, UserID: tt.userID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
 // pageViewID is the event ID of the page view passed to Decide.
 const pageViewID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
 

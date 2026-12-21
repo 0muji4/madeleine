@@ -39,6 +39,9 @@ type Popup struct {
 	ConversionEventName string `db:"conversion_event_name"`
 	// ConversionWindowDays is the number of days after matching the delivery conditions in which a conversion counts.
 	ConversionWindowDays int `db:"conversion_window_days"`
+	// FirstUsedFrom and FirstUsedBefore are the range of the first-use times of the users to whom the popup is shown. nil means no limit.
+	FirstUsedFrom   *time.Time `db:"first_used_from"`
+	FirstUsedBefore *time.Time `db:"first_used_before"`
 }
 
 // BehaviorCondition is a condition on the number of events.
@@ -130,6 +133,15 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		return Popup{}, &formError{field: "ends_at", message: "The end of the delivery period must be after its start."}
 	}
 	p.StartsAt, p.EndsAt = startsAt, endsAt
+	if p.FirstUsedFrom, err = parseOptionalTime(form.Get("first_used_from"), location); err != nil {
+		return Popup{}, &formError{field: "first_used_from", message: "Enter the start of the first-use range as a date and time, or leave it empty."}
+	}
+	if p.FirstUsedBefore, err = parseOptionalTime(form.Get("first_used_before"), location); err != nil {
+		return Popup{}, &formError{field: "first_used_before", message: "Enter the end of the first-use range as a date and time, or leave it empty."}
+	}
+	if p.FirstUsedFrom != nil && p.FirstUsedBefore != nil && !p.FirstUsedBefore.After(*p.FirstUsedFrom) {
+		return Popup{}, &formError{field: "first_used_before", message: "The end of the first-use range must be after its start."}
+	}
 	p.BehaviorMatch = form.Get("behavior_match")
 	if p.BehaviorMatch != "all" && p.BehaviorMatch != "any" {
 		return Popup{}, &formError{field: "behavior_match", message: "Choose how to combine the behavior conditions."}
@@ -161,6 +173,18 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		return Popup{}, &formError{field: "conversion_window_days", message: "Enter an integer from 1 to 30 as the days of the conversion window."}
 	}
 	return p, nil
+}
+
+// parseOptionalTime returns the time of value, a value of an input element with type="datetime-local", in location, or nil if value is empty.
+func parseOptionalTime(value string, location *time.Location) (*time.Time, error) {
+	if value == "" {
+		return nil, nil
+	}
+	t, err := time.ParseInLocation(datetimeLayout, value, location)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
 }
 
 // behaviorConditionsInForm returns the non-empty behavior condition rows of the form. It does not validate the values.

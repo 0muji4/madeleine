@@ -36,6 +36,8 @@ func validForm() url.Values {
 		"holdout_percent":        {"0"},
 		"conversion_event_name":  {""},
 		"conversion_window_days": {""},
+		"first_used_from":        {""},
+		"first_used_before":      {""},
 	}
 }
 
@@ -63,7 +65,10 @@ func TestParseForm(t *testing.T) {
 		"holdout_percent":        {"20"},
 		"conversion_event_name":  {" purchase "},
 		"conversion_window_days": {"1"},
+		"first_used_from":        {"2027-01-01T00:00"},
+		"first_used_before":      {""},
 	}
+	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
 	want := Popup{
 		Headline:      "Year-end sale now on",
 		Body:          "10% off everything. Until December 31.",
@@ -82,6 +87,7 @@ func TestParseForm(t *testing.T) {
 		HoldoutPercent:       20,
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 1,
+		FirstUsedFrom:        &firstUsedFrom,
 	}
 
 	got, err := parseForm(form, jst)
@@ -307,6 +313,36 @@ func TestParseFormChecksConversionEvents(t *testing.T) {
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("parseForm(form with the conversion event %q within %q days) error = %v, wantErr %v", tt.event, tt.days, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestParseFormChecksFirstUseRanges(t *testing.T) {
+	tests := []struct {
+		name    string
+		from    string
+		before  string
+		wantErr bool
+	}{
+		{name: "no_range", from: "", before: "", wantErr: false},
+		{name: "only_from", from: "2027-01-01T00:00", before: "", wantErr: false},
+		{name: "only_before", from: "", before: "2026-10-01T00:00", wantErr: false},
+		{name: "from_and_before", from: "2026-01-01T00:00", before: "2026-10-01T00:00", wantErr: false},
+		{name: "same_from_and_before", from: "2026-10-01T00:00", before: "2026-10-01T00:00", wantErr: true},
+		{name: "before_earlier_than_from", from: "2026-10-01T00:00", before: "2026-01-01T00:00", wantErr: true},
+		{name: "from_without_a_time", from: "2027-01-01", before: "", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form.Set("first_used_from", tt.from)
+			form.Set("first_used_before", tt.before)
+
+			_, err := parseForm(form, jst)
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("parseForm(form with the first-use range %q to %q) error = %v, wantErr %v", tt.from, tt.before, err, tt.wantErr)
 			}
 		})
 	}

@@ -100,6 +100,12 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 <p><label>Delivery period start <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required></label>
 <p><label>Delivery period end <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
 <fieldset>
+<legend>First-use time</legend>
+<p>The popup is shown only to users who started using the website or the app in this range. The first-use time is the time of the user's earliest event that the delivery server recorded. Leave an end empty for no limit on that side.
+<p><label>At or after <input type="datetime-local" name="first_used_from" value="{{with .Popup.FirstUsedFrom}}{{inputDatetime . $.Location}}{{end}}"></label>
+<label>Before <input type="datetime-local" name="first_used_before" value="{{with .Popup.FirstUsedBefore}}{{inputDatetime . $.Location}}{{end}}"></label>
+</fieldset>
+<fieldset>
 <legend>Behavior conditions</legend>
 <p>Conditions on the number of events. In each row, enter either an event name or a page view path. A row without days counts the events in this session, and a row with days counts the events in that many past days. Empty rows are not registered.
 <p><label>Combination <select name="behavior_match">
@@ -375,6 +381,8 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
+	popup.FirstUsedFrom, _ = parseOptionalTime(form.Get("first_used_from"), p.location)
+	popup.FirstUsedBefore, _ = parseOptionalTime(form.Get("first_used_before"), p.location)
 	render(w, http.StatusBadRequest, formTemplate, formData{
 		Popup: popup, Platforms: form["platform"], Message: message,
 		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, Location: p.location,

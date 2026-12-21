@@ -88,6 +88,34 @@ func TestPagesShowRegisteredBehaviorConditions(t *testing.T) {
 	}
 }
 
+func TestPagesShowARegisteredFirstUseRange(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	want := validForm()
+	want.Set("first_used_from", "2026-01-01T00:00")
+	want.Set("first_used_before", "2026-10-01T00:00")
+	rec := httptest.NewRecorder()
+	pages.Create(rec, formRequest("/popups", want))
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("POST /popups: status = %d, want %d\n%s", rec.Code, http.StatusSeeOther, rec.Body)
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	id := popups[0].ID
+	req := httptest.NewRequest(http.MethodGet, "/popups/"+id, nil)
+	req.SetPathValue("id", id)
+	rec = httptest.NewRecorder()
+
+	pages.Edit(rec, req)
+
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
+	}
+}
+
 func TestPagesChangeBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)

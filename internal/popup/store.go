@@ -14,6 +14,21 @@ import (
 
 var errNotFound = errors.New("not found")
 
+// popupColumns selects the columns of popups as the fields of Popup.
+const popupColumns = `
+			popup_id::text AS popup_id, headline, body,
+			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
+			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
+			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
+			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
+			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
+			first_used_from, first_used_before,
+			(
+				SELECT json_agg(c ORDER BY c.ordinal)
+				FROM popup_behavior_conditions AS c
+				WHERE c.popup_id = popups.popup_id
+			) AS behavior_conditions`
+
 // insertPopup registers p as a new popup with its behavior conditions and returns the ID that the delivery server assigned.
 // If img is given, it stores it as the image that p.ImageHash refers to.
 func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) (string, error) {
@@ -26,16 +41,17 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
 				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-				conversion_event_name, conversion_window_days
+				conversion_event_name, conversion_window_days, first_used_from, first_used_before
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
-				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13, $14, nullif($15, ''), nullif($16, 0)
+				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13, $14, nullif($15, ''), nullif($16, 0),
+				$17, $18
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
 			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.ConversionEventName, p.ConversionWindowDays).Scan(&id)
+			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -56,11 +72,12 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
 				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
-				behavior_match = $14, holdout_percent = $15, conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0)
+				behavior_match = $14, holdout_percent = $15, conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0),
+				first_used_from = $18, first_used_before = $19
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.ConversionEventName, p.ConversionWindowDays)
+			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore)
 		if err != nil {
 			return err
 		}
@@ -104,18 +121,7 @@ func insertImage(ctx context.Context, tx pgx.Tx, img *uploadedImage) error {
 // getPopup returns the popup whose ID is id. If there is no such popup, it returns errNotFound.
 func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT
-			popup_id::text AS popup_id, headline, body,
-			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
-			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
-			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
-			(
-				SELECT json_agg(c ORDER BY c.ordinal)
-				FROM popup_behavior_conditions AS c
-				WHERE c.popup_id = popups.popup_id
-			) AS behavior_conditions
+		SELECT`+popupColumns+`
 		FROM popups
 		WHERE popup_id = $1`, id)
 	if err != nil {
@@ -131,18 +137,7 @@ func getPopup(ctx context.Context, pool *pgxpool.Pool, id string) (Popup, error)
 // listPopups returns all popups, newest first.
 func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT
-			popup_id::text AS popup_id, headline, body,
-			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
-			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
-			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
-			(
-				SELECT json_agg(c ORDER BY c.ordinal)
-				FROM popup_behavior_conditions AS c
-				WHERE c.popup_id = popups.popup_id
-			) AS behavior_conditions
+		SELECT`+popupColumns+`
 		FROM popups
 		ORDER BY registered_at DESC, popup_id`)
 	if err != nil {
@@ -173,19 +168,13 @@ const userRanges = `
 func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, string, error) {
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	rows, err := pool.Query(ctx, `
-		WITH`+userRanges+`
-		SELECT
-			popup_id::text AS popup_id, headline, body,
-			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
-			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
-			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
-			(
-				SELECT json_agg(c ORDER BY c.ordinal)
-				FROM popup_behavior_conditions AS c
-				WHERE c.popup_id = popups.popup_id
-			) AS behavior_conditions,
+		WITH`+userRanges+`,
+		first_use AS (
+			-- The first period of a visitor ID starts at -infinity and begins at the visitor's first use. Every other period begins at its start.
+			SELECT min(CASE WHEN ranges.started_at = '-infinity' THEN f.first_used_at ELSE ranges.started_at END) AS first_used_at
+			FROM ranges LEFT JOIN visitor_first_uses AS f USING (visitor_id)
+		)
+		SELECT`+popupColumns+`,
 			coalesce((SELECT user_id FROM latest), '') AS user_id
 		FROM popups
 		LEFT JOIN LATERAL (
@@ -201,6 +190,8 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 			LIMIT 1
 		) AS impression ON true
 		WHERE starts_at <= $2 AND $2 < ends_at + interval '1 minute' AND impression.shown IS NULL
+			AND (first_used_from IS NULL OR (SELECT first_used_at FROM first_use) >= first_used_from)
+			AND (first_used_before IS NULL OR (SELECT first_used_at FROM first_use) < first_used_before)
 		ORDER BY registered_at DESC, popup_id`, visitorID, at)
 	if err != nil {
 		return nil, "", err

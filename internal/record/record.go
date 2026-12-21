@@ -27,7 +27,8 @@ const (
 )
 
 // recordSQL records the events whose IDs it could add to recent_event_ids and, if they arrived later than lateAfter, that their visitor has not recorded.
-// For each recorded popup_impression and popup_holdout, it also adds a row to shown_popups in the same statement.
+// For each recorded popup_impression and popup_holdout, it also adds a row to shown_popups in the same statement,
+// and it stores the earliest occurrence time of each visitor in visitor_first_uses unless an earlier one is stored.
 // It returns the input positions of the recorded events.
 // When one request has two events with the same event ID, it records the first one, as it does when they arrive in separate requests.
 const recordSQL = `
@@ -55,6 +56,17 @@ WITH input AS (
 	INSERT INTO shown_popups (visitor_id, popup_id, shown_at)
 	SELECT visitor_id, params ->> 'popup_id', occurred_at FROM recorded
 	WHERE name IN ('popup_impression', 'popup_holdout') AND params ->> 'popup_id' IS NOT NULL
+), earliest AS (
+	SELECT visitor_id, min(occurred_at) AS occurred_at FROM recorded GROUP BY visitor_id
+), first_inserted AS (
+	-- Most requests come from visitors who already have a row, and this INSERT writes nothing for them.
+	INSERT INTO visitor_first_uses (visitor_id, first_used_at)
+	SELECT visitor_id, occurred_at FROM earliest
+	ON CONFLICT (visitor_id) DO NOTHING
+), first_updated AS (
+	UPDATE visitor_first_uses SET first_used_at = earliest.occurred_at
+	FROM earliest
+	WHERE visitor_first_uses.visitor_id = earliest.visitor_id AND visitor_first_uses.first_used_at > earliest.occurred_at
 )
 SELECT min(position) FROM input JOIN recorded USING (event_id) GROUP BY event_id ORDER BY 1`
 

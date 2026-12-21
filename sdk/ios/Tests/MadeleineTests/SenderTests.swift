@@ -144,11 +144,13 @@ final class SenderTests: XCTestCase {
     XCTAssertEqual(transport.requests.map(\.events), want)
   }
 
-  func testSendsTheVisitorIDAndThePlatform() throws {
+  func testSendsTheFieldsOtherThanTheEvents() throws {
     let queue = DispatchQueue(label: #function)
     let store = EventStore(file: try temporaryDirectory().appendingPathComponent("events"))
     let transport = FakeTransport()
-    let sender = Sender(queue: queue, store: store, transport: transport, visitorID: visitorID, now: { self.sentAt })
+    let sender = Sender(
+      queue: queue, store: store, transport: transport, visitorID: visitorID,
+      language: { "ja-JP" }, appVersion: "3.2.1", now: { self.sentAt })
     let screenView = Madeleine_V1_Event.with {
       $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
       $0.name = "screen_view"
@@ -159,6 +161,8 @@ final class SenderTests: XCTestCase {
       $0.events = [screenView]
       $0.visitorID = "QH4X7KD2MZB6JW3RNT5YPVLC2E"
       $0.platform = .ios
+      $0.language = "ja-JP"
+      $0.appVersion = "3.2.1"
     }
     store.append(screenView)
 

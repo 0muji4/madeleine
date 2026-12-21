@@ -179,6 +179,46 @@ public final class Collect {
      * @return The platform.
      */
     madeleine.v1.Collect.Platform getPlatform();
+
+    /**
+     * <pre>
+     * The language tag of the language that the user prefers most, such as ja-JP.
+     * </pre>
+     *
+     * <code>string language = 5 [json_name = "language"];</code>
+     * @return The language.
+     */
+    java.lang.String getLanguage();
+    /**
+     * <pre>
+     * The language tag of the language that the user prefers most, such as ja-JP.
+     * </pre>
+     *
+     * <code>string language = 5 [json_name = "language"];</code>
+     * @return The bytes for language.
+     */
+    com.google.protobuf.ByteString
+        getLanguageBytes();
+
+    /**
+     * <pre>
+     * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+     * </pre>
+     *
+     * <code>string app_version = 6 [json_name = "appVersion"];</code>
+     * @return The appVersion.
+     */
+    java.lang.String getAppVersion();
+    /**
+     * <pre>
+     * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+     * </pre>
+     *
+     * <code>string app_version = 6 [json_name = "appVersion"];</code>
+     * @return The bytes for appVersion.
+     */
+    com.google.protobuf.ByteString
+        getAppVersionBytes();
   }
   /**
    * <pre>
@@ -195,6 +235,8 @@ public final class Collect {
     private CollectRequest() {
       events_ = emptyProtobufList();
       visitorId_ = "";
+      language_ = "";
+      appVersion_ = "";
     }
     public static final int SENT_AT_MS_FIELD_NUMBER = 1;
     private long sentAtMs_;
@@ -436,6 +478,140 @@ public final class Collect {
     private void clearPlatform() {
 
       platform_ = 0;
+    }
+
+    public static final int LANGUAGE_FIELD_NUMBER = 5;
+    private java.lang.String language_;
+    /**
+     * <pre>
+     * The language tag of the language that the user prefers most, such as ja-JP.
+     * </pre>
+     *
+     * <code>string language = 5 [json_name = "language"];</code>
+     * @return The language.
+     */
+    @java.lang.Override
+    public java.lang.String getLanguage() {
+      return language_;
+    }
+    /**
+     * <pre>
+     * The language tag of the language that the user prefers most, such as ja-JP.
+     * </pre>
+     *
+     * <code>string language = 5 [json_name = "language"];</code>
+     * @return The bytes for language.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getLanguageBytes() {
+      return com.google.protobuf.ByteString.copyFromUtf8(language_);
+    }
+    /**
+     * <pre>
+     * The language tag of the language that the user prefers most, such as ja-JP.
+     * </pre>
+     *
+     * <code>string language = 5 [json_name = "language"];</code>
+     * @param value The language to set.
+     */
+    private void setLanguage(
+        java.lang.String value) {
+      java.util.Objects.requireNonNull(value);
+
+      language_ = value;
+    }
+    /**
+     * <pre>
+     * The language tag of the language that the user prefers most, such as ja-JP.
+     * </pre>
+     *
+     * <code>string language = 5 [json_name = "language"];</code>
+     */
+    private void clearLanguage() {
+
+      language_ = getDefaultInstance().getLanguage();
+    }
+    /**
+     * <pre>
+     * The language tag of the language that the user prefers most, such as ja-JP.
+     * </pre>
+     *
+     * <code>string language = 5 [json_name = "language"];</code>
+     * @param value The bytes for language to set.
+     */
+    private void setLanguageBytes(
+        com.google.protobuf.ByteString value) {
+      checkByteStringIsUtf8(value);
+      language_ = value.toStringUtf8();
+
+    }
+
+    public static final int APP_VERSION_FIELD_NUMBER = 6;
+    private java.lang.String appVersion_;
+    /**
+     * <pre>
+     * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+     * </pre>
+     *
+     * <code>string app_version = 6 [json_name = "appVersion"];</code>
+     * @return The appVersion.
+     */
+    @java.lang.Override
+    public java.lang.String getAppVersion() {
+      return appVersion_;
+    }
+    /**
+     * <pre>
+     * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+     * </pre>
+     *
+     * <code>string app_version = 6 [json_name = "appVersion"];</code>
+     * @return The bytes for appVersion.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getAppVersionBytes() {
+      return com.google.protobuf.ByteString.copyFromUtf8(appVersion_);
+    }
+    /**
+     * <pre>
+     * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+     * </pre>
+     *
+     * <code>string app_version = 6 [json_name = "appVersion"];</code>
+     * @param value The appVersion to set.
+     */
+    private void setAppVersion(
+        java.lang.String value) {
+      java.util.Objects.requireNonNull(value);
+
+      appVersion_ = value;
+    }
+    /**
+     * <pre>
+     * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+     * </pre>
+     *
+     * <code>string app_version = 6 [json_name = "appVersion"];</code>
+     */
+    private void clearAppVersion() {
+
+      appVersion_ = getDefaultInstance().getAppVersion();
+    }
+    /**
+     * <pre>
+     * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+     * </pre>
+     *
+     * <code>string app_version = 6 [json_name = "appVersion"];</code>
+     * @param value The bytes for appVersion to set.
+     */
+    private void setAppVersionBytes(
+        com.google.protobuf.ByteString value) {
+      checkByteStringIsUtf8(value);
+      appVersion_ = value.toStringUtf8();
+
     }
 
     public static madeleine.v1.Collect.CollectRequest parseFrom(
@@ -797,6 +973,144 @@ public final class Collect {
         return this;
       }
 
+      /**
+       * <pre>
+       * The language tag of the language that the user prefers most, such as ja-JP.
+       * </pre>
+       *
+       * <code>string language = 5 [json_name = "language"];</code>
+       * @return The language.
+       */
+      @java.lang.Override
+      public java.lang.String getLanguage() {
+        return instance.getLanguage();
+      }
+      /**
+       * <pre>
+       * The language tag of the language that the user prefers most, such as ja-JP.
+       * </pre>
+       *
+       * <code>string language = 5 [json_name = "language"];</code>
+       * @return The bytes for language.
+       */
+      @java.lang.Override
+      public com.google.protobuf.ByteString
+          getLanguageBytes() {
+        return instance.getLanguageBytes();
+      }
+      /**
+       * <pre>
+       * The language tag of the language that the user prefers most, such as ja-JP.
+       * </pre>
+       *
+       * <code>string language = 5 [json_name = "language"];</code>
+       * @param value The language to set.
+       * @return This builder for chaining.
+       */
+      public Builder setLanguage(
+          java.lang.String value) {
+        copyOnWrite();
+        instance.setLanguage(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * The language tag of the language that the user prefers most, such as ja-JP.
+       * </pre>
+       *
+       * <code>string language = 5 [json_name = "language"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearLanguage() {
+        copyOnWrite();
+        instance.clearLanguage();
+        return this;
+      }
+      /**
+       * <pre>
+       * The language tag of the language that the user prefers most, such as ja-JP.
+       * </pre>
+       *
+       * <code>string language = 5 [json_name = "language"];</code>
+       * @param value The bytes for language to set.
+       * @return This builder for chaining.
+       */
+      public Builder setLanguageBytes(
+          com.google.protobuf.ByteString value) {
+        copyOnWrite();
+        instance.setLanguageBytes(value);
+        return this;
+      }
+
+      /**
+       * <pre>
+       * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+       * </pre>
+       *
+       * <code>string app_version = 6 [json_name = "appVersion"];</code>
+       * @return The appVersion.
+       */
+      @java.lang.Override
+      public java.lang.String getAppVersion() {
+        return instance.getAppVersion();
+      }
+      /**
+       * <pre>
+       * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+       * </pre>
+       *
+       * <code>string app_version = 6 [json_name = "appVersion"];</code>
+       * @return The bytes for appVersion.
+       */
+      @java.lang.Override
+      public com.google.protobuf.ByteString
+          getAppVersionBytes() {
+        return instance.getAppVersionBytes();
+      }
+      /**
+       * <pre>
+       * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+       * </pre>
+       *
+       * <code>string app_version = 6 [json_name = "appVersion"];</code>
+       * @param value The appVersion to set.
+       * @return This builder for chaining.
+       */
+      public Builder setAppVersion(
+          java.lang.String value) {
+        copyOnWrite();
+        instance.setAppVersion(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+       * </pre>
+       *
+       * <code>string app_version = 6 [json_name = "appVersion"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearAppVersion() {
+        copyOnWrite();
+        instance.clearAppVersion();
+        return this;
+      }
+      /**
+       * <pre>
+       * The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+       * </pre>
+       *
+       * <code>string app_version = 6 [json_name = "appVersion"];</code>
+       * @param value The bytes for appVersion to set.
+       * @return This builder for chaining.
+       */
+      public Builder setAppVersionBytes(
+          com.google.protobuf.ByteString value) {
+        copyOnWrite();
+        instance.setAppVersionBytes(value);
+        return this;
+      }
+
       // @@protoc_insertion_point(builder_scope:madeleine.v1.CollectRequest)
     }
     @java.lang.Override
@@ -818,10 +1132,12 @@ public final class Collect {
               madeleine.v1.Collect.Event.class,
               "visitorId_",
               "platform_",
+              "language_",
+              "appVersion_",
             };
             java.lang.String info =
-                "\u0000\u0004\u0000\u0000\u0001\u0004\u0004\u0000\u0001\u0000\u0001\u0002\u0002\u001b" +
-                "\u0003\u0208\u0004\f";
+                "\u0000\u0006\u0000\u0000\u0001\u0006\u0006\u0000\u0001\u0000\u0001\u0002\u0002\u001b" +
+                "\u0003\u0208\u0004\f\u0005\u0208\u0006\u0208";
             return newMessageInfo(DEFAULT_INSTANCE, info, objects);
         }
         case GET_DEFAULT_INSTANCE: {

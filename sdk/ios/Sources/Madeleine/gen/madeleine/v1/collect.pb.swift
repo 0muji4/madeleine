@@ -77,6 +77,12 @@ nonisolated struct Madeleine_V1_CollectRequest: Sendable {
 
   var platform: Madeleine_V1_Platform = .unspecified
 
+  /// The language tag of the language that the user prefers most, such as ja-JP.
+  var language: String = String()
+
+  /// The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+  var appVersion: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -249,7 +255,7 @@ nonisolated extension Madeleine_V1_Platform: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".CollectRequest"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sent_at_ms\0\u{1}events\0\u{3}visitor_id\0\u{1}platform\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sent_at_ms\0\u{1}events\0\u{3}visitor_id\0\u{1}platform\0\u{1}language\0\u{3}app_version\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -261,6 +267,8 @@ nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftP
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.events) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.visitorID) }()
       case 4: try { try decoder.decodeSingularEnumField(value: &self.platform) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.language) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.appVersion) }()
       default: break
       }
     }
@@ -279,6 +287,12 @@ nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftP
     if self.platform != .unspecified {
       try visitor.visitSingularEnumField(value: self.platform, fieldNumber: 4)
     }
+    if !self.language.isEmpty {
+      try visitor.visitSingularStringField(value: self.language, fieldNumber: 5)
+    }
+    if !self.appVersion.isEmpty {
+      try visitor.visitSingularStringField(value: self.appVersion, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -287,6 +301,8 @@ nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftP
     if lhs.events != rhs.events {return false}
     if lhs.visitorID != rhs.visitorID {return false}
     if lhs.platform != rhs.platform {return false}
+    if lhs.language != rhs.language {return false}
+    if lhs.appVersion != rhs.appVersion {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

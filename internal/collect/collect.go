@@ -37,12 +37,20 @@ type Event struct {
 	Params     map[string]any
 	URL        string
 	ScreenName string
-	// Platform is the platform of the SDK that sent the event. The zero value is the website.
-	Platform   madeleinev1.Platform
 	OccurredAt time.Time
 	ReceivedAt time.Time
 	// UserID is the user ID of the member who was logged in when the event occurred. It is empty if no one was logged in.
 	UserID string
+}
+
+// Client is what the SDK reported about the browser or the app that sent a request.
+type Client struct {
+	// Platform is the platform of the SDK. The zero value is the website.
+	Platform madeleinev1.Platform
+	// Language is the language tag of the language that the user prefers most. It is empty if the SDK did not send one.
+	Language string
+	// AppVersion is the version of the app. It is empty for the website.
+	AppVersion string
 }
 
 // Recorder records the received events.
@@ -52,9 +60,9 @@ type Recorder interface {
 
 // Decider decides the popups to show a visitor, triggered by events.
 type Decider interface {
-	// Decide returns the popups to show, triggered by the events of the visitor visitorID, and the event names used in behavior conditions,
+	// Decide returns the popups to show in client, triggered by the events of the visitor visitorID, and the event names used in behavior conditions,
 	// which the SDK should send without waiting. at is the time when the request was accepted.
-	Decide(ctx context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error)
+	Decide(ctx context.Context, visitorID string, client Client, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error)
 }
 
 // Handler receives a CollectRequest that the website's SDK POSTs, passes it to the Recorder, and returns a CollectResponse.
@@ -151,7 +159,6 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 			Params:     params(e.GetParams()),
 			URL:        e.GetUrl(),
 			ScreenName: e.GetScreenName(),
-			Platform:   req.GetPlatform(),
 			OccurredAt: occurredAt,
 			ReceivedAt: receivedAt,
 			UserID:     e.GetUserId(),
@@ -165,7 +172,8 @@ func recordAndRespond(w http.ResponseWriter, r *http.Request, recorder Recorder,
 		return
 	}
 	// Decide after recording, so that a popup_impression in the same request counts as already shown.
-	decisions, names, err := decider.Decide(r.Context(), visitor, events, receivedAt)
+	client := Client{Platform: req.GetPlatform(), Language: req.GetLanguage(), AppVersion: req.GetAppVersion()}
+	decisions, names, err := decider.Decide(r.Context(), visitor, client, events, receivedAt)
 	if err != nil {
 		log.Printf("collect: deciding popups: %v", err)
 		http.Error(w, "deciding popups failed", http.StatusServiceUnavailable)

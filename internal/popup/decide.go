@@ -42,11 +42,11 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 	return &Decider{pool: pool, bucket: holdoutBucket}
 }
 
-// Decide returns the popups to show the user of the visitor visitorID's latest period, each triggered by a page or screen view or by an event whose name is used in a behavior condition among events,
+// Decide returns the popups to show in client the user of the visitor visitorID's latest period, each triggered by a page or screen view or by an event whose name is used in a behavior condition among events,
 // and the event names of the conditions of the popups not yet shown to that user.
-func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
+func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.Client, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
 	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
-	popups, userID, err := popupsNotShown(ctx, d.pool, visitorID, at)
+	popups, userID, err := popupsNotShown(ctx, d.pool, visitorID, client, at)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -61,7 +61,7 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect
 		if e.Name != pageView && e.Name != screenView && !slices.Contains(names, e.Name) {
 			continue
 		}
-		decision, err := d.decide(ctx, visitorID, userKey, popups, e)
+		decision, err := d.decide(ctx, visitorID, userKey, client.Platform, popups, e)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -72,22 +72,22 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, events []collect
 	return decisions, names, nil
 }
 
-// decide returns the first popup in popups that is shown on the page or screen of trigger and meets its delivery conditions at the time of trigger.
+// decide returns the first popup in popups that is shown on the page or screen of trigger on platform and meets its delivery conditions at the time of trigger.
 // It holds the popup out if the user whose key is userKey is in its control group. It returns nil if there is none.
-func (d *Decider) decide(ctx context.Context, visitorID, userKey string, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
+func (d *Decider) decide(ctx context.Context, visitorID, userKey string, platform madeleinev1.Platform, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
 	u, err := url.Parse(trigger.URL)
 	if err != nil {
 		return nil, nil
 	}
 	// view is the event that opens a page on the website, or a screen in an app.
 	view := pageView
-	if trigger.Platform != madeleinev1.Platform_PLATFORM_UNSPECIFIED {
+	if platform != madeleinev1.Platform_PLATFORM_UNSPECIFIED {
 		view = screenView
 	}
 	var candidates []Popup
 	for _, p := range popups {
 		var shown bool
-		switch trigger.Platform {
+		switch platform {
 		case madeleinev1.Platform_PLATFORM_IOS:
 			shown = p.IOSScreen != "" && p.IOSScreen == trigger.ScreenName
 		case madeleinev1.Platform_PLATFORM_ANDROID:

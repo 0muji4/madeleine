@@ -39,7 +39,7 @@ class SenderTest {
         val store = EventStore(File(folder.newFolder(), "events"))
         val transport = FakeTransport()
         var now = sentAt
-        val sender = Sender(executor, store, transport, visitorId) { now }
+        val sender = Sender(executor, store, transport, visitorId, { "" }, "") { now }
         val screenView = Event.newBuilder()
             .setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c")
             .setName("screen_view")
@@ -93,7 +93,7 @@ class SenderTest {
             val executor = Executors.newSingleThreadScheduledExecutor()
             val store = EventStore(File(folder.newFolder(), "events"))
             val transport = FakeTransport()
-            val sender = Sender(executor, store, transport, visitorId) { sentAt }
+            val sender = Sender(executor, store, transport, visitorId, { "" }, "") { sentAt }
             store.append(screenView)
 
             executor.submit(Runnable { sender.send() }).get()
@@ -109,7 +109,7 @@ class SenderTest {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val store = EventStore(File(folder.newFolder(), "events"))
         val transport = FakeTransport()
-        val sender = Sender(executor, store, transport, visitorId) { sentAt }
+        val sender = Sender(executor, store, transport, visitorId, { "" }, "") { sentAt }
         val tooOld = Event.newBuilder()
             .setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c")
             .setName("screen_view")
@@ -135,7 +135,7 @@ class SenderTest {
         val store = EventStore(File(folder.newFolder(), "events"))
         val transport = FakeTransport()
         var now = sentAt
-        val sender = Sender(executor, store, transport, visitorId) { now }
+        val sender = Sender(executor, store, transport, visitorId, { "" }, "") { now }
         val tooLarge = Event.newBuilder()
             .setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c")
             .setName("search")
@@ -163,11 +163,11 @@ class SenderTest {
     }
 
     @Test
-    fun sendsTheVisitorIdAndThePlatform() {
+    fun sendsTheFieldsOtherThanTheEvents() {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val store = EventStore(File(folder.newFolder(), "events"))
         val transport = FakeTransport()
-        val sender = Sender(executor, store, transport, visitorId) { sentAt }
+        val sender = Sender(executor, store, transport, visitorId, { "ja-JP" }, "3.2.1") { sentAt }
         val screenView = Event.newBuilder()
             .setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c")
             .setName("screen_view")
@@ -178,6 +178,8 @@ class SenderTest {
             .addEvents(screenView)
             .setVisitorId("QH4X7KD2MZB6JW3RNT5YPVLC2E")
             .setPlatform(Platform.PLATFORM_ANDROID)
+            .setLanguage("ja-JP")
+            .setAppVersion("3.2.1")
             .build()
         store.append(screenView)
 

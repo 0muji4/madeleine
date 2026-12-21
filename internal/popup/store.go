@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/0muji4/madeleine/internal/collect"
+	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 	"github.com/0muji4/madeleine/internal/retention"
 )
 
@@ -22,7 +25,7 @@ const popupColumns = `
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
 			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
-			first_used_from, first_used_before,
+			first_used_from, first_used_before, languages, app_version_from, app_version_before,
 			(
 				SELECT json_agg(c ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
@@ -41,17 +44,17 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
 				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-				conversion_event_name, conversion_window_days, first_used_from, first_used_before
+				conversion_event_name, conversion_window_days, first_used_from, first_used_before, languages, app_version_from, app_version_before
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
 				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13, $14, nullif($15, ''), nullif($16, 0),
-				$17, $18
+				$17, $18, $19, $20, $21
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
 			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore).Scan(&id)
+			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore, p.Languages, p.AppVersionFrom, p.AppVersionBefore).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -73,11 +76,11 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
 				behavior_match = $14, holdout_percent = $15, conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0),
-				first_used_from = $18, first_used_before = $19
+				first_used_from = $18, first_used_before = $19, languages = $20, app_version_from = $21, app_version_before = $22
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore)
+			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore, p.Languages, p.AppVersionFrom, p.AppVersionBefore)
 		if err != nil {
 			return err
 		}
@@ -163,9 +166,12 @@ const userRanges = `
 		SELECT $1, '-infinity', NULL WHERE NOT EXISTS (SELECT FROM latest)
 	)`
 
-// popupsNotShown returns, newest first, the popups whose delivery period includes at and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID.
+// popupsNotShown returns, newest first, the popups whose delivery period includes at, whose language and app version conditions client meets,
+// and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID.
 // It also returns the user ID of that period, which is empty without a login.
-func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, string, error) {
+func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, client collect.Client, at time.Time) ([]Popup, string, error) {
+	// version is nil for a version such as 3.2.0-beta, which meets no range: the app may or may not include the features of a given version.
+	version, _ := parseVersion(client.AppVersion)
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	rows, err := pool.Query(ctx, `
 		WITH`+userRanges+`,
@@ -192,7 +198,11 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, a
 		WHERE starts_at <= $2 AND $2 < ends_at + interval '1 minute' AND impression.shown IS NULL
 			AND (first_used_from IS NULL OR (SELECT first_used_at FROM first_use) >= first_used_from)
 			AND (first_used_before IS NULL OR (SELECT first_used_at FROM first_use) < first_used_before)
-		ORDER BY registered_at DESC, popup_id`, visitorID, at)
+			-- A registered language matches the same language and the language with any region or other subtag, such as ja and ja-JP.
+			AND (languages IS NULL OR EXISTS (SELECT FROM unnest(languages) AS l WHERE l = $3 OR starts_with($3, l || '-')))
+			-- The website has no app version.
+			AND ($4 OR ((app_version_from IS NULL OR $5::int[] >= app_version_from) AND (app_version_before IS NULL OR $5::int[] < app_version_before)))
+		ORDER BY registered_at DESC, popup_id`, visitorID, at, strings.ToLower(client.Language), client.Platform == madeleinev1.Platform_PLATFORM_UNSPECIFIED, version)
 	if err != nil {
 		return nil, "", err
 	}

@@ -79,14 +79,15 @@ type fakeDecider struct {
 	decisions []*madeleinev1.PopupDecision
 	names     []string
 	err       error
-	// visitorID, events and at are the values that Decide received.
+	// visitorID, client, events and at are the values that Decide received.
 	visitorID string
+	client    Client
 	events    []Event
 	at        time.Time
 }
 
-func (f *fakeDecider) Decide(_ context.Context, visitorID string, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
-	f.visitorID, f.events, f.at = visitorID, events, at
+func (f *fakeDecider) Decide(_ context.Context, visitorID string, client Client, events []Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
+	f.visitorID, f.client, f.events, f.at = visitorID, client, events, at
 	return f.decisions, f.names, f.err
 }
 
@@ -208,6 +209,7 @@ func TestHandlerReturnsTheDecisionsForTheEvents(t *testing.T) {
 	const sentAtMs = 1797160920000
 	body, err := proto.Marshal(&madeleinev1.CollectRequest{
 		SentAtMs: sentAtMs,
+		Language: "ja-JP",
 		Events: []*madeleinev1.Event{
 			{EventId: "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a", Name: "page_view", Url: "/items/123", OccurredAtMs: sentAtMs - 1000},
 			{EventId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", Name: "add_to_cart", Url: "/items/123", OccurredAtMs: sentAtMs - 500},
@@ -229,6 +231,7 @@ func TestHandlerReturnsTheDecisionsForTheEvents(t *testing.T) {
 		Decisions:           []*madeleinev1.PopupDecision{decision},
 		ConditionEventNames: []string{"add_to_cart"},
 	}
+	wantClient := Client{Language: "ja-JP"}
 	wantEventIDs := []string{"4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a", "7c9e6679-7425-40de-944b-e07fc1f90ae7"}
 	const wantContentType = "application/protobuf"
 	rec := httptest.NewRecorder()
@@ -252,6 +255,9 @@ func TestHandlerReturnsTheDecisionsForTheEvents(t *testing.T) {
 	}
 	if decider.visitorID != visitor {
 		t.Errorf("Decide() got visitor ID %q, want %q", decider.visitorID, visitor)
+	}
+	if decider.client != wantClient {
+		t.Errorf("Decide() got client %+v, want %+v", decider.client, wantClient)
 	}
 	var gotEventIDs []string
 	for _, e := range decider.events {
@@ -389,7 +395,6 @@ func TestAppHandler(t *testing.T) {
 		Name:       "screen_view",
 		Params:     map[string]any{},
 		ScreenName: "HomeViewController",
-		Platform:   madeleinev1.Platform_PLATFORM_IOS,
 		UserID:     "u-1001",
 	}}
 
@@ -492,6 +497,29 @@ func TestAppHandler(t *testing.T) {
 				t.Errorf("recorded %+v, want %+v", recorder.events, tt.wantEvents)
 			}
 		})
+	}
+}
+
+func TestAppHandlerPassesTheClientToDecide(t *testing.T) {
+	body, err := proto.Marshal(&madeleinev1.CollectRequest{
+		SentAtMs:   1797160920000,
+		VisitorId:  "QH4X7KD2MZB6JW3RNT5YPVLC2E",
+		Platform:   madeleinev1.Platform_PLATFORM_ANDROID,
+		Language:   "ja-JP",
+		AppVersion: "3.2.1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/madeleine/app/v1/events", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/protobuf")
+	decider := &fakeDecider{}
+	want := Client{Platform: madeleinev1.Platform_PLATFORM_ANDROID, Language: "ja-JP", AppVersion: "3.2.1"}
+
+	(&AppHandler{Recorder: &fakeRecorder{}, Decider: decider}).ServeHTTP(httptest.NewRecorder(), req)
+
+	if decider.client != want {
+		t.Errorf("Decide() got client %+v, want %+v", decider.client, want)
 	}
 }
 

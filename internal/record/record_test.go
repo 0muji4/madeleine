@@ -53,9 +53,9 @@ func TestRecorderRecordsEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Recorder records user IDs in user_periods, not in events, and does not record the platform.
+	// Recorder records user IDs in user_periods, not in events.
 	rows, err := recorder.Pool.Query(t.Context(), `
-		SELECT event_id::text, visitor_id, name, params, url, screen_name, 0 AS platform, occurred_at, received_at, '' AS user_id
+		SELECT event_id::text, visitor_id, name, params, url, screen_name, occurred_at, received_at, '' AS user_id
 		FROM events ORDER BY occurred_at`)
 	if err != nil {
 		t.Fatal(err)

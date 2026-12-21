@@ -3,6 +3,7 @@ package popup
 
 import (
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,6 +43,11 @@ type Popup struct {
 	// FirstUsedFrom and FirstUsedBefore are the range of the first-use times of the users to whom the popup is shown. nil means no limit.
 	FirstUsedFrom   *time.Time `db:"first_used_from"`
 	FirstUsedBefore *time.Time `db:"first_used_before"`
+	// Languages are the lowercase language tags of the users to whom the popup is shown. nil means every language.
+	Languages []string `db:"languages"`
+	// AppVersionFrom and AppVersionBefore are the range of the app versions in which the popup is shown, as returned by parseVersion. nil means no limit.
+	AppVersionFrom   []int32 `db:"app_version_from"`
+	AppVersionBefore []int32 `db:"app_version_before"`
 }
 
 // BehaviorCondition is a condition on the number of events.
@@ -142,6 +148,25 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if p.FirstUsedFrom != nil && p.FirstUsedBefore != nil && !p.FirstUsedBefore.After(*p.FirstUsedFrom) {
 		return Popup{}, &formError{field: "first_used_before", message: "The end of the first-use range must be after its start."}
 	}
+	for tag := range strings.SplitSeq(form.Get("languages"), ",") {
+		tag = strings.ToLower(strings.TrimSpace(tag))
+		if tag == "" {
+			continue
+		}
+		if !languageTagPattern.MatchString(tag) {
+			return Popup{}, &formError{field: "languages", message: "Enter language tags such as ja or en-US, separated by commas."}
+		}
+		p.Languages = append(p.Languages, tag)
+	}
+	if p.AppVersionFrom, err = parseOptionalVersion(form.Get("app_version_from")); err != nil {
+		return Popup{}, err
+	}
+	if p.AppVersionBefore, err = parseOptionalVersion(form.Get("app_version_before")); err != nil {
+		return Popup{}, err
+	}
+	if p.AppVersionFrom != nil && p.AppVersionBefore != nil && slices.Compare(p.AppVersionBefore, p.AppVersionFrom) <= 0 {
+		return Popup{}, &formError{field: "app_version_before", message: "The upper app version must be greater than the lower one."}
+	}
 	p.BehaviorMatch = form.Get("behavior_match")
 	if p.BehaviorMatch != "all" && p.BehaviorMatch != "any" {
 		return Popup{}, &formError{field: "behavior_match", message: "Choose how to combine the behavior conditions."}
@@ -185,6 +210,39 @@ func parseOptionalTime(value string, location *time.Location) (*time.Time, error
 		return nil, err
 	}
 	return &t, nil
+}
+
+// languageTagPattern matches a language tag in which letters and digits are joined by hyphens.
+var languageTagPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// parseVersion returns the numbers of a version such as 3.10.0, without trailing zeros after the first number, so that 3.2 and 3.2.0 are the same version.
+// It returns false if s has other characters than numbers separated by dots.
+func parseVersion(s string) ([]int32, bool) {
+	var numbers []int32
+	for part := range strings.SplitSeq(s, ".") {
+		n, err := strconv.ParseUint(part, 10, 31)
+		if err != nil {
+			return nil, false
+		}
+		numbers = append(numbers, int32(n))
+	}
+	for len(numbers) > 1 && numbers[len(numbers)-1] == 0 {
+		numbers = numbers[:len(numbers)-1]
+	}
+	return numbers, true
+}
+
+// parseOptionalVersion returns the numbers of the version value that a marketer entered, or nil if value is empty.
+func parseOptionalVersion(value string) ([]int32, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	numbers, ok := parseVersion(value)
+	if !ok {
+		return nil, &formError{field: "app_version", message: "Enter app versions as numbers separated by dots, such as 3.2.0."}
+	}
+	return numbers, nil
 }
 
 // behaviorConditionsInForm returns the non-empty behavior condition rows of the form. It does not validate the values.

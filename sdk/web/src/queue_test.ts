@@ -5,6 +5,7 @@ import {createEvent} from './event.js';
 import {
   CollectRequestSchema,
   CollectResponseSchema,
+  EventSchema,
 } from './gen/madeleine/v1/collect_pb.js';
 import {EventQueue} from './queue.js';
 import {loadEvents, saveEvents} from './storage.js';
@@ -345,6 +346,42 @@ describe('EventQueue', () => {
     }
     expect(fetch.mock.calls.length).toBeGreaterThan(1);
     expect(sentNames().flat()).toEqual(names);
+  });
+
+  it('sends the language that the user prefers most', async () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('ja-JP');
+    const queue = new EventQueue();
+    queue.add(createEvent('page_view', {}, '/items/123'));
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const sent = fromBinary(
+      CollectRequestSchema,
+      fetch.mock.calls[0][1]?.body as Uint8Array,
+    );
+    expect(sent.language).toBe('ja-JP');
+  });
+
+  it('counts the language in the 64 KiB of a request', async () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('ja-JP');
+    // 11 bytes of sent_at_ms and this event fill 64 KiB less 3 bytes, so the 7 bytes of the language field do not fit.
+    let note = 'x'.repeat(64 * 1024 - 200);
+    // The field of an event takes 1 byte of tag and 3 bytes of length in addition to the event.
+    const fieldBytes = (n: string) => {
+      const length = toBinary(
+        EventSchema,
+        createEvent('too_large', {note: n}, '/items/123'),
+      ).length;
+      return 1 + 3 + length;
+    };
+    note += 'x'.repeat(64 * 1024 - 11 - 3 - fieldBytes(note));
+    const queue = new EventQueue();
+    queue.add(createEvent('too_large', {note}, '/items/123'));
+    queue.add(createEvent('add_to_cart', {}, '/items/123'));
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentNames()).toEqual([['add_to_cart']]);
   });
 
   it('drops an event that alone exceeds 64 KiB', async () => {

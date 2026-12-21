@@ -4,7 +4,10 @@ import android.app.Activity
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -41,7 +44,14 @@ object Madeleine {
         val directory = File(application.noBackupFilesDir, "madeleine").apply { mkdirs() }
         executor = Executors.newSingleThreadScheduledExecutor()
         val store = EventStore(File(directory, "events"))
-        val sender = Sender(executor, store, HttpTransport(serverUrl), VisitorId.load(directory))
+        val sender = Sender(
+            executor,
+            store,
+            HttpTransport(serverUrl),
+            VisitorId.load(directory),
+            language = { LocaleList.getDefault().get(0).toLanguageTag() },
+            appVersion = appVersion(application),
+        )
         val screens = ScreenTracker(measuresScreenViews) { screenName ->
             val now = System.currentTimeMillis()
             executor.execute { this.client?.recordScreenView(screenName, now) }
@@ -172,4 +182,16 @@ private class ScreenTracker(
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
 
     override fun onActivityDestroyed(activity: Activity) {}
+}
+
+/** Returns the versionName of the app, such as 3.2.1. */
+private fun appVersion(application: Application): String {
+    val packageManager = application.packageManager
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.getPackageInfo(application.packageName, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(application.packageName, 0)
+    }
+    return info.versionName ?: ""
 }

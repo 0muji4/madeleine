@@ -88,13 +88,16 @@ func TestPagesShowRegisteredBehaviorConditions(t *testing.T) {
 	}
 }
 
-func TestPagesShowARegisteredFirstUseRange(t *testing.T) {
+func TestPagesShowRegisteredAttributeConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
 	want := validForm()
 	want.Set("first_used_from", "2026-01-01T00:00")
 	want.Set("first_used_before", "2026-10-01T00:00")
+	want.Set("languages", "ja, en-us")
+	want.Set("app_version_from", "3.2")
+	want.Set("app_version_before", "4")
 	rec := httptest.NewRecorder()
 	pages.Create(rec, formRequest("/popups", want))
 	if rec.Code != http.StatusSeeOther {

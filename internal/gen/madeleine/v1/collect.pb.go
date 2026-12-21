@@ -79,8 +79,12 @@ type CollectRequest struct {
 	SentAtMs int64    `protobuf:"varint,1,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`
 	Events   []*Event `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"`
 	// The visitor ID that the app's SDK generated. The website's SDK leaves it empty, and the delivery server uses the visitor ID in the cookie.
-	VisitorId     string   `protobuf:"bytes,3,opt,name=visitor_id,json=visitorId,proto3" json:"visitor_id,omitempty"`
-	Platform      Platform `protobuf:"varint,4,opt,name=platform,proto3,enum=madeleine.v1.Platform" json:"platform,omitempty"`
+	VisitorId string   `protobuf:"bytes,3,opt,name=visitor_id,json=visitorId,proto3" json:"visitor_id,omitempty"`
+	Platform  Platform `protobuf:"varint,4,opt,name=platform,proto3,enum=madeleine.v1.Platform" json:"platform,omitempty"`
+	// The language tag of the language that the user prefers most, such as ja-JP.
+	Language string `protobuf:"bytes,5,opt,name=language,proto3" json:"language,omitempty"`
+	// The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+	AppVersion    string `protobuf:"bytes,6,opt,name=app_version,json=appVersion,proto3" json:"app_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -141,6 +145,20 @@ func (x *CollectRequest) GetPlatform() Platform {
 		return x.Platform
 	}
 	return Platform_PLATFORM_UNSPECIFIED
+}
+
+func (x *CollectRequest) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *CollectRequest) GetAppVersion() string {
+	if x != nil {
+		return x.AppVersion
+	}
+	return ""
 }
 
 // One event that the SDK measured.
@@ -575,14 +593,17 @@ var File_madeleine_v1_collect_proto protoreflect.FileDescriptor
 
 const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\n" +
-	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"\xae\x01\n" +
+	"\x1amadeleine/v1/collect.proto\x12\fmadeleine.v1\"\xeb\x01\n" +
 	"\x0eCollectRequest\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x01 \x01(\x03R\bsentAtMs\x12+\n" +
 	"\x06events\x18\x02 \x03(\v2\x13.madeleine.v1.EventR\x06events\x12\x1d\n" +
 	"\n" +
 	"visitor_id\x18\x03 \x01(\tR\tvisitorId\x122\n" +
-	"\bplatform\x18\x04 \x01(\x0e2\x16.madeleine.v1.PlatformR\bplatform\"\xb1\x02\n" +
+	"\bplatform\x18\x04 \x01(\x0e2\x16.madeleine.v1.PlatformR\bplatform\x12\x1a\n" +
+	"\blanguage\x18\x05 \x01(\tR\blanguage\x12\x1f\n" +
+	"\vapp_version\x18\x06 \x01(\tR\n" +
+	"appVersion\"\xb1\x02\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x127\n" +

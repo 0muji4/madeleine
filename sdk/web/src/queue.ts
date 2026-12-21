@@ -93,7 +93,8 @@ export class EventQueue {
     const batch: Event[] = [];
     const dropped: Event[] = [];
     const oldest = Date.now() - maxEventAgeMs;
-    let bodyBytes = sentAtBytes;
+    const baseBytes = sentAtBytes + languageFieldBytes(navigator.language);
+    let bodyBytes = baseBytes;
     for (const event of this.events) {
       if (this.sending.has(event.eventId)) {
         continue;
@@ -104,7 +105,7 @@ export class EventQueue {
       }
       const bytes = eventFieldBytes(event);
       // An event that exceeds the limit by itself can never be sent.
-      if (sentAtBytes + bytes > keepaliveBytes) {
+      if (baseBytes + bytes > keepaliveBytes) {
         dropped.push(event);
         continue;
       }
@@ -145,6 +146,8 @@ export class EventQueue {
       create(CollectRequestSchema, {
         sentAtMs: BigInt(Date.now()),
         events: batch,
+        // The delivery server matches the language that the user prefers most with the languages of popups.
+        language: navigator.language,
       }),
     );
     for (const event of batch) {
@@ -242,6 +245,12 @@ function retryAfterMs(response: Response | undefined): number {
 function eventFieldBytes(event: Event): number {
   const length = toBinary(EventSchema, event).length;
   return 1 + varintBytes(length) + length;
+}
+
+/** The number of bytes of the language field of a CollectRequest. An empty string is not serialized. */
+function languageFieldBytes(language: string): number {
+  const length = new TextEncoder().encode(language).length;
+  return length === 0 ? 0 : 1 + varintBytes(length) + length;
 }
 
 function varintBytes(value: number): number {

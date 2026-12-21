@@ -27,9 +27,8 @@ final class Sender {
   static let maxEventAge: TimeInterval = 72 * 60 * 60
   /// The delivery server rejects request bodies larger than 64 KiB.
   static let maxBodyBytes = 64 * 1024
-  /// The bytes of the fields of a request other than its events: sent_at_ms (a tag and at most 10 bytes of varint),
-  /// visitor_id (a tag, a length and 26 characters) and platform (a tag and a value).
-  static let requestBytes = 11 + 28 + 2
+  /// The bytes of sent_at_ms (a tag and at most 10 bytes of varint), visitor_id (a tag, a length and 26 characters) and platform (a tag and a value).
+  static let fixedRequestBytes = 11 + 28 + 2
   static let firstRetryDelay: TimeInterval = 1
   static let maxRetryDelay: TimeInterval = 60
 
@@ -37,6 +36,9 @@ final class Sender {
   private let store: EventStore
   private let transport: Transport
   private let visitorID: String
+  /// Returns the language tag of the language that the user prefers most.
+  private let language: () -> String
+  private let appVersion: String
   private let now: () -> Date
   /// Receives the `CollectResponse` of each request whose events the delivery server accepted.
   var onResponse: (Madeleine_V1_CollectResponse) -> Void = { _ in }
@@ -52,12 +54,16 @@ final class Sender {
     store: EventStore,
     transport: Transport,
     visitorID: String,
+    language: @escaping () -> String = { Locale.preferredLanguages.first ?? "" },
+    appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
     now: @escaping () -> Date = { Date() }
   ) {
     self.queue = queue
     self.store = store
     self.transport = transport
     self.visitorID = visitorID
+    self.language = language
+    self.appVersion = appVersion
     self.now = now
   }
 
@@ -95,6 +101,8 @@ final class Sender {
       return
     }
 
+    let language = self.language()
+    let requestBytes = Self.fixedRequestBytes + stringFieldBytes(language) + stringFieldBytes(appVersion)
     let oldest = now().addingTimeInterval(-Self.maxEventAge)
     var dropped = Set<String>()
     var batch: [Madeleine_V1_Event] = []
@@ -105,11 +113,11 @@ final class Sender {
         continue
       }
       let bytes = fieldBytes(event)
-      if Self.requestBytes + bytes > Self.maxBodyBytes {
+      if requestBytes + bytes > Self.maxBodyBytes {
         dropped.insert(event.eventID)
         continue
       }
-      if Self.requestBytes + bodyBytes + bytes > Self.maxBodyBytes {
+      if requestBytes + bodyBytes + bytes > Self.maxBodyBytes {
         break
       }
       batch.append(event)
@@ -120,15 +128,18 @@ final class Sender {
       finish()
       return
     }
-    post(batch)
+    post(batch, language: language)
   }
 
-  private func post(_ batch: [Madeleine_V1_Event]) {
+  private func post(_ batch: [Madeleine_V1_Event], language: String) {
     var request = Madeleine_V1_CollectRequest()
     request.sentAtMs = now().milliseconds
     request.events = batch
     request.visitorID = visitorID
     request.platform = .ios
+    // The delivery server matches them with the languages and the app versions of popups.
+    request.language = language
+    request.appVersion = appVersion
     // Proto3 messages have no required fields, so serializing them does not fail.
     let body: Data = try! request.serializedBytes()
     sending = true
@@ -198,6 +209,12 @@ final class Sender {
 private func fieldBytes(_ event: Madeleine_V1_Event) -> Int {
   let length = (try! event.serializedBytes() as Data).count
   return 1 + varintBytes(length) + length
+}
+
+/// The number of bytes of a string field of a `CollectRequest`. An empty string is not serialized.
+private func stringFieldBytes(_ value: String) -> Int {
+  let length = value.utf8.count
+  return length == 0 ? 0 : 1 + varintBytes(length) + length
 }
 
 private func varintBytes(_ value: Int) -> Int {

@@ -12,6 +12,10 @@ message CollectRequest {
   // The visitor ID that the app's SDK generated. The website's SDK leaves it empty, and the delivery server uses the visitor ID in the cookie.
   string visitor_id = 3;
   Platform platform = 4;
+  // The language tag of the language that the user prefers most, such as ja-JP.
+  string language = 5;
+  // The version of the app, such as 3.2.1. The website's SDK leaves it empty.
+  string app_version = 6;
 }
 
 // The platform of the SDK that sent a request.

@@ -35,6 +35,9 @@ internal class Sender(
     private val store: EventStore,
     private val transport: Transport,
     private val visitorId: String,
+    /** Returns the language tag of the language that the user prefers most. */
+    private val language: () -> String,
+    private val appVersion: String,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** Receives the [CollectResponse] of each request whose events the delivery server accepted. */
@@ -81,6 +84,8 @@ internal class Sender(
             return
         }
 
+        val language = this.language()
+        val requestBytes = FIXED_REQUEST_BYTES + stringFieldBytes(language) + stringFieldBytes(appVersion)
         val oldest = now() - MAX_EVENT_AGE_MILLIS
         val dropped = mutableSetOf<String>()
         val batch = mutableListOf<Event>()
@@ -91,11 +96,11 @@ internal class Sender(
                 continue
             }
             val bytes = fieldBytes(event)
-            if (REQUEST_BYTES + bytes > MAX_BODY_BYTES) {
+            if (requestBytes + bytes > MAX_BODY_BYTES) {
                 dropped.add(event.eventId)
                 continue
             }
-            if (REQUEST_BYTES + bodyBytes + bytes > MAX_BODY_BYTES) {
+            if (requestBytes + bodyBytes + bytes > MAX_BODY_BYTES) {
                 break
             }
             batch.add(event)
@@ -106,15 +111,18 @@ internal class Sender(
             finish()
             return
         }
-        post(batch)
+        post(batch, language)
     }
 
-    private fun post(batch: List<Event>) {
+    private fun post(batch: List<Event>, language: String) {
         val body = CollectRequest.newBuilder()
             .setSentAtMs(now())
             .addAllEvents(batch)
             .setVisitorId(visitorId)
             .setPlatform(Platform.PLATFORM_ANDROID)
+            // The delivery server matches them with the languages and the app versions of popups.
+            .setLanguage(language)
+            .setAppVersion(appVersion)
             .build()
             .toByteArray()
         sending = true
@@ -193,10 +201,10 @@ internal class Sender(
         const val MAX_BODY_BYTES = 64 * 1024
 
         /**
-         * The bytes of the fields of a request other than its events: sent_at_ms (a tag and at most 10 bytes of varint),
-         * visitor_id (a tag, a length and 26 characters) and platform (a tag and a value).
+         * The bytes of sent_at_ms (a tag and at most 10 bytes of varint), visitor_id (a tag, a length and 26 characters)
+         * and platform (a tag and a value).
          */
-        const val REQUEST_BYTES = 11 + 28 + 2
+        const val FIXED_REQUEST_BYTES = 11 + 28 + 2
         const val FIRST_RETRY_DELAY_MILLIS = 1_000L
         const val MAX_RETRY_DELAY_MILLIS = 60_000L
     }
@@ -207,6 +215,10 @@ private fun fieldBytes(event: Event): Int {
     val length = event.serializedSize
     return 1 + CodedOutputStream.computeUInt32SizeNoTag(length) + length
 }
+
+/** The number of bytes of a string field of a [CollectRequest]. An empty string is not serialized. */
+private fun stringFieldBytes(value: String): Int =
+    if (value.isEmpty()) 0 else CodedOutputStream.computeStringSize(1, value)
 
 /** Reports whether the status code means that the request was temporarily not accepted. */
 private fun isRetryable(status: Int): Boolean = status == 408 || status == 429 || status >= 500

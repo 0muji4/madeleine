@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,6 +38,15 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.In(location).Format(datetimeLayout)
 	},
+	// version formats the numbers of a version that parseVersion returned.
+	"version": func(numbers []int32) string {
+		parts := make([]string, len(numbers))
+		for i, n := range numbers {
+			parts[i] = strconv.Itoa(int(n))
+		}
+		return strings.Join(parts, ".")
+	},
+	"join": strings.Join,
 	"datetime": func(t time.Time, location *time.Location) string {
 		return t.In(location).Format("2006-01-02 15:04")
 	},
@@ -104,6 +114,14 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 <p>The popup is shown only to users who started using the website or the app in this range. The first-use time is the time of the user's earliest event that the delivery server recorded. Leave an end empty for no limit on that side.
 <p><label>At or after <input type="datetime-local" name="first_used_from" value="{{with .Popup.FirstUsedFrom}}{{inputDatetime . $.Location}}{{end}}"></label>
 <label>Before <input type="datetime-local" name="first_used_before" value="{{with .Popup.FirstUsedBefore}}{{inputDatetime . $.Location}}{{end}}"></label>
+</fieldset>
+<fieldset>
+<legend>Language and app version</legend>
+<p><label>Languages <input name="languages" value="{{join .Popup.Languages ", "}}" placeholder="ja, en-US"></label>
+The popup is shown only to users whose most preferred language matches one of these language tags. A tag without a region, such as en, matches every region of that language. Leave it empty for every language.
+<p><label>App version from <input name="app_version_from" value="{{version .Popup.AppVersionFrom}}" placeholder="3.2.0"></label>
+<label>before <input name="app_version_before" value="{{version .Popup.AppVersionBefore}}" placeholder="4.0.0"></label>
+In the app, the popup is shown only in versions at or above the first and below the second. Leave either empty for no limit on that side. The website has no app version, so these do not apply to it.
 </fieldset>
 <fieldset>
 <legend>Behavior conditions</legend>
@@ -383,6 +401,10 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
 	popup.FirstUsedFrom, _ = parseOptionalTime(form.Get("first_used_from"), p.location)
 	popup.FirstUsedBefore, _ = parseOptionalTime(form.Get("first_used_before"), p.location)
+	// Show the languages as the marketer entered them.
+	popup.Languages = []string{form.Get("languages")}
+	popup.AppVersionFrom, _ = parseOptionalVersion(form.Get("app_version_from"))
+	popup.AppVersionBefore, _ = parseOptionalVersion(form.Get("app_version_before"))
 	render(w, http.StatusBadRequest, formTemplate, formData{
 		Popup: popup, Platforms: form["platform"], Message: message,
 		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, Location: p.location,

@@ -59,7 +59,7 @@ func TestDecideFollowsTheExampleInThePRD(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: tt.path, OccurredAt: tt.at, ReceivedAt: tt.at}}
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, tt.at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, tt.at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q, page view of %q at %v) failed: %v", tt.visitorID, tt.path, tt.at, err)
@@ -113,7 +113,7 @@ func TestDecideMatchesPaths(t *testing.T) {
 		t.Run(tt.path, func(t *testing.T) {
 			events := []collect.Event{{ID: pageViewID, VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: tt.path, OccurredAt: at, ReceivedAt: at}}
 
-			decisions, _, err := decider.Decide(t.Context(), "v-7f3a", events, at)
+			decisions, _, err := decider.Decide(t.Context(), "v-7f3a", collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(page view of %q) failed: %v", tt.path, err)
@@ -184,9 +184,9 @@ func TestDecideMatchesScreens(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			events := []collect.Event{{ID: pageViewID, VisitorID: visitor, Name: tt.event, Params: map[string]any{}, URL: tt.url, ScreenName: tt.screen, Platform: tt.platform, OccurredAt: at, ReceivedAt: at}}
+			events := []collect.Event{{ID: pageViewID, VisitorID: visitor, Name: tt.event, Params: map[string]any{}, URL: tt.url, ScreenName: tt.screen, OccurredAt: at, ReceivedAt: at}}
 
-			decisions, _, err := decider.Decide(t.Context(), visitor, events, at)
+			decisions, _, err := decider.Decide(t.Context(), visitor, collect.Client{Platform: tt.platform}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%s %s of %q%q) failed: %v", tt.platform, tt.event, tt.url, tt.screen, err)
@@ -260,7 +260,7 @@ func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 			recordEvents(t, pool, tt.impressions)
 			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -306,7 +306,7 @@ func TestDecideReturnsTheTemplateValues(t *testing.T) {
 				DelayMs: 5000,
 			}}
 
-			got, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", events, at)
+			got, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide() failed: %v", err)
@@ -355,7 +355,7 @@ func TestDecideFollowsTheInSessionExampleInThePRD(t *testing.T) {
 		events := []collect.Event{{VisitorID: s.visitorID, Name: s.name, Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at}}
 		recordEvents(t, pool, events)
 
-		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+		decisions, _, err := decider.Decide(t.Context(), s.visitorID, collect.Client{}, events, s.at)
 
 		if err != nil {
 			t.Fatalf("Decide(%q, %s at %v) failed: %v", s.visitorID, s.name, s.at, err)
@@ -398,7 +398,7 @@ func TestDecideCountsEventsInTheSession(t *testing.T) {
 		events := []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: s.at, ReceivedAt: s.at}}
 		recordEvents(t, pool, events)
 
-		decisions, _, err := decider.Decide(t.Context(), "v-7f3a", events, s.at)
+		decisions, _, err := decider.Decide(t.Context(), "v-7f3a", collect.Client{}, events, s.at)
 
 		if err != nil {
 			t.Fatalf("Decide(page view at %v) failed: %v", s.at, err)
@@ -463,7 +463,7 @@ func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			trigger := events[triggers[tt.visitorID]]
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, []collect.Event{trigger}, trigger.OccurredAt)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, []collect.Event{trigger}, trigger.OccurredAt)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -557,7 +557,7 @@ func TestDecideCountsEventsInThePastNDays(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			trigger := events[triggers[tt.visitorID]]
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, []collect.Event{trigger}, at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, []collect.Event{trigger}, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -636,7 +636,7 @@ func TestDecideCombinesThisSessionAndThePastNDays(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			trigger := events[triggers[tt.visitorID]]
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, []collect.Event{trigger}, at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, []collect.Event{trigger}, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -737,7 +737,7 @@ func TestDecideJudgesBehaviorConditions(t *testing.T) {
 				want = []string{popup}
 			}
 
-			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", []collect.Event{trigger}, at)
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{}, []collect.Event{trigger}, at)
 
 			if err != nil {
 				t.Fatalf("Decide() failed: %v", err)
@@ -782,7 +782,7 @@ func TestDecideWaitsOnlyForPopupsWithoutBehaviorConditions(t *testing.T) {
 			events := []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at, ReceivedAt: at}}
 			recordEvents(t, pool, events)
 
-			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", events, at)
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide() failed: %v", err)
@@ -830,7 +830,7 @@ func TestDecideJudgesOnEventsUsedInBehaviorConditions(t *testing.T) {
 	// The year-end sale popup is newer, but it has no behavior conditions, so a custom event does not trigger its evaluation.
 	want := []string{coupon}
 
-	decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", events, at)
+	decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{}, events, at)
 
 	if err != nil {
 		t.Fatalf("Decide() failed: %v", err)
@@ -869,7 +869,7 @@ func TestDecideReturnsConditionEventNamesOfPopupsNotShown(t *testing.T) {
 	recordEvents(t, pool, []collect.Event{impression("v-7f3a", shown, at.Add(-time.Hour))})
 	want := []string{"add_to_cart", "view_item"}
 
-	_, got, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", nil, at)
+	_, got, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{}, nil, at)
 
 	if err != nil {
 		t.Fatalf("Decide() failed: %v", err)
@@ -997,7 +997,7 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 			decider := &Decider{pool: pool, bucket: func(string, string) int { return tt.bucket }}
 			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
-			got, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+			got, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -1056,7 +1056,7 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 			}
 			recordEvents(t, pool, events)
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -1096,7 +1096,7 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
 	decider := &Decider{pool: pool, bucket: func(string, string) int { return 0 }}
 
-	decisions, _, err := decider.Decide(t.Context(), visitorID, events, at)
+	decisions, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
 
 	if err != nil {
 		t.Fatalf("Decide(%q) failed: %v", visitorID, err)
@@ -1127,7 +1127,7 @@ func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
-	decisions, _, err := NewDecider(pool).Decide(t.Context(), visitorID, events, at)
+	decisions, _, err := NewDecider(pool).Decide(t.Context(), visitorID, collect.Client{}, events, at)
 
 	if err != nil {
 		t.Fatalf("Decide(%q) failed: %v", visitorID, err)
@@ -1176,7 +1176,7 @@ func TestDecideFollowsTheFirstUseExampleInThePRD(t *testing.T) {
 			events := []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
 			recordEvents(t, pool, events)
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -1219,7 +1219,7 @@ func TestDecideShowsAPopupOnlyToUsersWhoStartedBeforeTheEnd(t *testing.T) {
 			events := []collect.Event{{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
 			recordEvents(t, pool, events)
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
@@ -1268,13 +1268,121 @@ func TestDecideTakesTheFirstUseFromThePeriodsOfTheUser(t *testing.T) {
 			events := []collect.Event{{VisitorID: tt.visitorID, UserID: tt.userID, Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at}}
 			recordEvents(t, pool, events)
 
-			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, events, at)
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
 			}
 			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
 				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideFollowsTheLanguageAndVersionExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// This is the popup of Table 1 in PRD: Delivery conditions on language and app version.
+	saving := registerPopup(t, pool, Popup{
+		Headline:       "Save recipes to cook later",
+		ButtonLabel:    "Try it",
+		ButtonURL:      "/saved",
+		IOSScreen:      "home",
+		AndroidScreen:  "home",
+		StartsAt:       time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:         time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:  "all",
+		Languages:      []string{"ja"},
+		AppVersionFrom: []int32{3, 2},
+	})
+	decider := NewDecider(pool)
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	tests := []struct {
+		visitorID string
+		client    collect.Client
+		want      []string
+	}{
+		{visitorID: "v-7f3a", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "ja-JP", AppVersion: "3.2.1"}, want: []string{saving}},
+		{visitorID: "v-2c9d", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_ANDROID, Language: "ja-JP", AppVersion: "3.1.4"}, want: nil},
+		{visitorID: "v-91be", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "en-US", AppVersion: "3.2.1"}, want: nil},
+		{visitorID: "v-4d6e", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "JA", AppVersion: "3.2"}, want: []string{saving}},
+		{visitorID: "v-5e21", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "jav", AppVersion: "3.2.1"}, want: nil},
+		{visitorID: "v-8f1a", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "ja", AppVersion: "3.10"}, want: []string{saving}},
+		{visitorID: "v-0a1b", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "ja", AppVersion: "3.2.1-beta"}, want: nil},
+		{visitorID: "v-3c4d", client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, AppVersion: "3.2.1"}, want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.visitorID, func(t *testing.T) {
+			events := []collect.Event{{VisitorID: tt.visitorID, Name: "screen_view", Params: map[string]any{}, ScreenName: "home", OccurredAt: at, ReceivedAt: at}}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, tt.client, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q, %+v) failed: %v", tt.visitorID, tt.client, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q, %+v) popup IDs mismatch (-want +got):\n%s", tt.visitorID, tt.client, diff)
+			}
+		})
+	}
+}
+
+func TestDecideChecksAppVersionsOnlyInApps(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	update := registerPopup(t, pool, Popup{
+		Headline:         "A new version is available",
+		ButtonLabel:      "Update",
+		ButtonURL:        "/update",
+		Path:             "/",
+		PathMatch:        "prefix",
+		IOSScreen:        "home",
+		StartsAt:         time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:           time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:    "all",
+		AppVersionBefore: []int32{4},
+	})
+	decider := NewDecider(pool)
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name   string
+		client collect.Client
+		event  collect.Event
+		want   []string
+	}{
+		{
+			name:   "website",
+			client: collect.Client{Language: "ja"},
+			event:  collect.Event{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/recipes", OccurredAt: at, ReceivedAt: at},
+			want:   []string{update},
+		},
+		{
+			name:   "app_below_the_upper_version",
+			client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "ja", AppVersion: "3.99"},
+			event:  collect.Event{VisitorID: "v-2c9d", Name: "screen_view", Params: map[string]any{}, ScreenName: "home", OccurredAt: at, ReceivedAt: at},
+			want:   []string{update},
+		},
+		{
+			name:   "app_at_the_upper_version",
+			client: collect.Client{Platform: madeleinev1.Platform_PLATFORM_IOS, Language: "ja", AppVersion: "4.0.0"},
+			event:  collect.Event{VisitorID: "v-91be", Name: "screen_view", Params: map[string]any{}, ScreenName: "home", OccurredAt: at, ReceivedAt: at},
+			want:   nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := []collect.Event{tt.event}
+			recordEvents(t, pool, events)
+
+			decisions, _, err := decider.Decide(t.Context(), tt.event.VisitorID, tt.client, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%+v) failed: %v", tt.client, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%+v) popup IDs mismatch (-want +got):\n%s", tt.client, diff)
 			}
 		})
 	}
@@ -1365,7 +1473,7 @@ func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
 		events := []collect.Event{{VisitorID: s.visitorID, Name: s.name, Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at, UserID: s.userID}}
 		recordEvents(t, pool, events)
 
-		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+		decisions, _, err := decider.Decide(t.Context(), s.visitorID, collect.Client{}, events, s.at)
 
 		if err != nil {
 			t.Fatalf("Decide(%q, %s at %v) failed: %v", s.visitorID, s.name, s.at, err)
@@ -1418,7 +1526,7 @@ func TestDecideCountsEventsAfterLogoutAsAnotherUser(t *testing.T) {
 		events := []collect.Event{{VisitorID: "v-7f3a", Name: s.name, Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at, UserID: s.userID}}
 		recordEvents(t, pool, events)
 
-		decisions, _, err := decider.Decide(t.Context(), "v-7f3a", events, s.at)
+		decisions, _, err := decider.Decide(t.Context(), "v-7f3a", collect.Client{}, events, s.at)
 
 		if err != nil {
 			t.Fatalf("Decide(%s of %q at %v) failed: %v", s.name, s.userID, s.at, err)
@@ -1469,7 +1577,7 @@ func TestDecideCountsASessionAcrossBrowsers(t *testing.T) {
 			trigger := []collect.Event{{VisitorID: tt.phone, Name: "page_view", Params: map[string]any{}, URL: "/cart", OccurredAt: tt.at, ReceivedAt: tt.at, UserID: tt.userID}}
 			recordEvents(t, pool, trigger)
 
-			decisions, _, err := decider.Decide(t.Context(), tt.phone, trigger, tt.at)
+			decisions, _, err := decider.Decide(t.Context(), tt.phone, collect.Client{}, trigger, tt.at)
 
 			if err != nil {
 				t.Fatalf("Decide(%q) failed: %v", tt.phone, err)
@@ -1513,7 +1621,7 @@ func TestDecideCountsPageViewsAcrossBrowsers(t *testing.T) {
 		events := []collect.Event{{VisitorID: s.visitorID, Name: "page_view", Params: map[string]any{}, URL: s.url, OccurredAt: s.at, ReceivedAt: s.at, UserID: "u-1001"}}
 		recordEvents(t, pool, events)
 
-		decisions, _, err := decider.Decide(t.Context(), s.visitorID, events, s.at)
+		decisions, _, err := decider.Decide(t.Context(), s.visitorID, collect.Client{}, events, s.at)
 
 		if err != nil {
 			t.Fatalf("Decide(%q, page view of %q) failed: %v", s.visitorID, s.url, err)

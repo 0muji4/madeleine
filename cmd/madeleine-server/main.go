@@ -16,6 +16,7 @@ import (
 
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/country"
+	"github.com/0muji4/madeleine/internal/export"
 	"github.com/0muji4/madeleine/internal/live"
 	"github.com/0muji4/madeleine/internal/migration"
 	"github.com/0muji4/madeleine/internal/operator"
@@ -74,6 +75,22 @@ func main() {
 			}
 		}
 	}()
+
+	// Without object storage, the delivery server keeps every month of events in PostgreSQL, so that no event is lost.
+	if bucket := os.Getenv("EXPORT_BUCKET"); bucket != "" {
+		storage, err := export.NewS3(ctx, bucket, os.Getenv("EXPORT_ENDPOINT"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		exporter := &export.Exporter{Pool: pool, Storage: storage}
+		go func() {
+			for now := time.Now(); ; now = <-time.After(24 * time.Hour) {
+				if err := exporter.Run(ctx, now); err != nil {
+					log.Printf("exporting events: %v", err)
+				}
+			}
+		}()
+	}
 
 	// The operator updates the database of countries by replacing its file.
 	countries := country.Open(os.Getenv("COUNTRY_DATABASE"))

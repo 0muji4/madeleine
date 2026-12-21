@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/0muji4/madeleine/internal/retention"
 )
 
 var errNotFound = errors.New("not found")
@@ -341,10 +343,10 @@ type exposedUser struct {
 	converted bool
 }
 
-// listExposedUsers returns the users who matched the delivery conditions of p, in the order in which they matched them,
+// listExposedUsers returns the users who matched the delivery conditions of p within the months of retention before now, in the order in which they matched them,
 // with whether each caused p's conversion event within p.ConversionWindowDays after.
-// A user is a user ID, or a visitor ID's period without a login, and counts from the user's earliest popup_impression or popup_holdout.
-func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup) ([]exposedUser, error) {
+// A user is a user ID, or a visitor ID's period without a login, and counts from the user's earliest popup_impression or popup_holdout in those months.
+func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup, now time.Time) ([]exposedUser, error) {
 	rows, err := pool.Query(ctx, `
 		WITH exposures AS (
 			SELECT
@@ -358,7 +360,8 @@ func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup) ([]expos
 				ORDER BY started_at DESC
 				LIMIT 1
 			) AS period ON true
-			WHERE e.name IN ('popup_impression', 'popup_holdout') AND e.params ->> 'popup_id' = $1 AND e.occurred_at >= $2
+			WHERE e.name IN ('popup_impression', 'popup_holdout') AND e.params ->> 'popup_id' = $1
+				AND e.occurred_at >= greatest($2::timestamptz, $5::timestamptz)
 		),
 		users AS (
 			SELECT DISTINCT ON (user_id, anonymous_visitor_id, anonymous_started_at) *
@@ -390,7 +393,7 @@ func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup) ([]expos
 				) AS conversion
 			) AS converted
 		) AS result
-		ORDER BY users.occurred_at`, p.ID, p.StartsAt, p.ConversionEventName, p.ConversionWindowDays)
+		ORDER BY users.occurred_at`, p.ID, p.StartsAt, p.ConversionEventName, p.ConversionWindowDays, retention.Oldest(now))
 	if err != nil {
 		return nil, err
 	}

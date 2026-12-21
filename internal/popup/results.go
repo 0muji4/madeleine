@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/retention"
 )
 
 var resultsTemplate = template.Must(template.New("results").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
@@ -17,7 +18,8 @@ var resultsTemplate = template.Must(template.New("results").Funcs(templateFuncs)
 <title>Results: {{.Popup.Headline}}</title>
 <h1>Results: {{.Popup.Headline}}</h1>
 {{with .ControlShare}}<p role="alert">The control group is {{.}} of the users, while {{$.Popup.HoldoutPercent}}% is registered. Find the cause, such as an SDK that fails to count one of the groups, before you use the verdict.
-{{end}}{{with .Popup.ConversionEventName}}<p>Conversion event: {{.}} within {{$.Popup.ConversionWindowDays}} {{if eq $.Popup.ConversionWindowDays 1}}day{{else}}days{{end}} after matching the delivery conditions
+{{end}}<p>The table counts the users who matched the delivery conditions in the last {{.Months}} months.
+{{with .Popup.ConversionEventName}}<p>Conversion event: {{.}} within {{$.Popup.ConversionWindowDays}} {{if eq $.Popup.ConversionWindowDays 1}}day{{else}}days{{end}} after matching the delivery conditions
 {{else}}<p>The popup has no conversion event. Register one on the <a href="/popups/{{.Popup.ID}}">edit page</a> to see conversion rates.
 {{end}}<table>
 <tr><th>Group</th><th>Users who matched the delivery conditions</th>{{if .Popup.ConversionEventName}}<th>Users who converted</th><th>Conversion rate</th>{{end}}</tr>
@@ -39,6 +41,7 @@ type resultsData struct {
 	JudgedAt time.Time
 	Verdict  string
 	Location *time.Location
+	Months   int
 }
 
 type resultRow struct {
@@ -55,7 +58,7 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	users, err := listExposedUsers(r.Context(), p.pool, popup)
+	users, err := listExposedUsers(r.Context(), p.pool, popup, p.now())
 	if err != nil {
 		log.Printf("popup: listing the users who matched: %v", err)
 		http.Error(w, "counting conversions failed", http.StatusInternalServerError)
@@ -72,7 +75,7 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 			c.converted++
 		}
 	}
-	data := resultsData{Popup: popup, Rows: []resultRow{groupRow("Shown group", shown)}, Location: p.location}
+	data := resultsData{Popup: popup, Rows: []resultRow{groupRow("Shown group", shown)}, Location: p.location, Months: retention.Months}
 	if popup.HoldoutPercent > 0 || control.users > 0 {
 		data.Rows = append(data.Rows, groupRow("Control group", control))
 	}

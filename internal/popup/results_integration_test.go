@@ -61,17 +61,19 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 		{holdout: true, converted: false},
 	}
 	wantPage := []string{
+		"The table counts the users who matched the delivery conditions in the last 2 months.",
 		"<tr><td>Shown group</td><td>3</td><td>1</td><td>33.3%</td></tr>",
 		"<tr><td>Control group</td><td>2</td><td>1</td><td>50.0%</td></tr>",
 		"Difference: -16.7 points.",
 		"The verdict appears at 2027-01-05 00:00,",
 	}
-	pages.now = func() time.Time { return time.Date(2026, 12, 22, 9, 0, 0, 0, jst) }
+	now := time.Date(2026, 12, 22, 9, 0, 0, 0, jst)
+	pages.now = func() time.Time { return now }
 	req := httptest.NewRequest(http.MethodGet, "/popups/"+coupon.ID+"/results", nil)
 	req.SetPathValue("id", coupon.ID)
 	rec := httptest.NewRecorder()
 
-	users, err := listExposedUsers(t.Context(), pool, coupon)
+	users, err := listExposedUsers(t.Context(), pool, coupon, now)
 	pages.Results(rec, req)
 
 	if err != nil {
@@ -84,6 +86,53 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("GET /popups/%s/results: body does not contain %q:\n%s", coupon.ID, want, rec.Body)
 		}
+	}
+}
+
+func TestResultsCountOnlyUsersWhoMatchedWithin2Months(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	coupon := Popup{
+		Headline:             "A coupon for the items in your cart",
+		ButtonLabel:          "Get the coupon",
+		ButtonURL:            "/coupons/cart",
+		Path:                 "/",
+		PathMatch:            "prefix",
+		StartsAt:             time.Date(2026, 9, 1, 0, 0, 0, 0, jst),
+		EndsAt:               time.Date(2027, 3, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch:        "all",
+		HoldoutPercent:       20,
+		ConversionEventName:  "purchase",
+		ConversionWindowDays: 1,
+	}
+	coupon.ID = registerPopup(t, pool, coupon)
+	popupID := map[string]any{"popup_id": coupon.ID}
+	// 2 months before now is 2026-10-21 10:00.
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	recordEvents(t, pool, []collect.Event{
+		// v-7f3a matched a second before the 2 months and purchased.
+		{VisitorID: "v-7f3a", Name: "popup_impression", Params: popupID, URL: "/cart", OccurredAt: time.Date(2026, 10, 21, 9, 59, 59, 0, jst), ReceivedAt: time.Date(2026, 10, 21, 9, 59, 59, 0, jst)},
+		{VisitorID: "v-7f3a", Name: "purchase", Params: map[string]any{}, URL: "/cart", OccurredAt: time.Date(2026, 10, 21, 12, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 10, 21, 12, 0, 0, 0, jst)},
+		// v-2c9d was held out at the start of the 2 months.
+		{VisitorID: "v-2c9d", Name: "popup_holdout", Params: popupID, URL: "/cart", OccurredAt: time.Date(2026, 10, 21, 10, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 10, 21, 10, 0, 0, 0, jst)},
+		// v-2b8c saw the popup before and within the 2 months, and purchased within 1 day of the second time.
+		{VisitorID: "v-2b8c", Name: "popup_impression", Params: popupID, URL: "/cart", OccurredAt: time.Date(2026, 10, 10, 10, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 10, 10, 10, 0, 0, 0, jst)},
+		{VisitorID: "v-2b8c", Name: "popup_impression", Params: popupID, URL: "/cart", OccurredAt: time.Date(2026, 11, 1, 10, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 11, 1, 10, 0, 0, 0, jst)},
+		{VisitorID: "v-2b8c", Name: "purchase", Params: map[string]any{}, URL: "/cart", OccurredAt: time.Date(2026, 11, 1, 20, 0, 0, 0, jst), ReceivedAt: time.Date(2026, 11, 1, 20, 0, 0, 0, jst)},
+	})
+	// In the order of matching: v-2c9d and v-2b8c.
+	want := []exposedUser{
+		{holdout: true, converted: false},
+		{holdout: false, converted: true},
+	}
+
+	users, err := listExposedUsers(t.Context(), pool, coupon, now)
+
+	if err != nil {
+		t.Fatalf("listExposedUsers() failed: %v", err)
+	}
+	if !slices.Equal(users, want) {
+		t.Errorf("listExposedUsers() = %+v, want %+v", users, want)
 	}
 }
 

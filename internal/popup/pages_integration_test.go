@@ -268,6 +268,59 @@ func TestPagesChangeTheDaysBeforeShowingAgain(t *testing.T) {
 	}
 }
 
+func TestPagesOfferTheMediumPriorityForANewPopup(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	const want = "2"
+	rec := httptest.NewRecorder()
+
+	pages.NewForm(rec, httptest.NewRequest(http.MethodGet, "/popups/new", nil))
+
+	if got := submittedValues(t, rec.Body).Get("priority"); got != want {
+		t.Errorf("GET /popups/new: submitted priority = %q, want %q", got, want)
+	}
+}
+
+func TestPagesChangeThePriority(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	registered := validForm()
+	registered.Set("priority", "3")
+	want := validForm()
+	want.Set("priority", "1")
+	const wantRegisteredListed, wantListed = "<td>High</td>", "<td>Low</td>"
+	pages.Create(httptest.NewRecorder(), formRequest("/popups", registered))
+	registeredList := httptest.NewRecorder()
+	pages.List(registeredList, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil || len(popups) != 1 {
+		t.Fatalf("listing popups after POST /popups: %v, %d popups", err, len(popups))
+	}
+	target := "/popups/" + popups[0].ID
+	update := formRequest(target, want)
+	update.SetPathValue("id", popups[0].ID)
+	edit := httptest.NewRequest(http.MethodGet, target, nil)
+	edit.SetPathValue("id", popups[0].ID)
+	rec := httptest.NewRecorder()
+	list := httptest.NewRecorder()
+
+	pages.Update(httptest.NewRecorder(), update)
+	pages.Edit(rec, edit)
+	pages.List(list, httptest.NewRequest(http.MethodGet, "/popups", nil))
+
+	if !strings.Contains(registeredList.Body.String(), wantRegisteredListed) {
+		t.Errorf("GET /popups after registering: body does not contain %q:\n%s", wantRegisteredListed, registeredList.Body)
+	}
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
+	}
+	if !strings.Contains(list.Body.String(), wantListed) {
+		t.Errorf("GET /popups after changing: body does not contain %q:\n%s", wantListed, list.Body)
+	}
+}
+
 func TestPagesRejectInvalidDaysBeforeShowingAgain(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1095,6 +1148,7 @@ func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string)
 		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		BehaviorMatch: "all",
+		Priority:      2,
 	}
 	var img *uploadedImage
 	if image != nil {

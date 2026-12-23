@@ -53,6 +53,10 @@ func TestPopupConstraints(t *testing.T) {
 		{name: "shown_again_every_year", set: "redisplay_days = 365", wantErr: false},
 		{name: "shown_again_after_no_days", set: "redisplay_days = 0", wantErr: true},
 		{name: "shown_again_after_366_days", set: "redisplay_days = 366", wantErr: true},
+		{name: "low_priority", set: "priority = 1", wantErr: false},
+		{name: "high_priority", set: "priority = 3", wantErr: false},
+		{name: "priority_0", set: "priority = 0", wantErr: true},
+		{name: "priority_4", set: "priority = 4", wantErr: true},
 		{name: "app_screens", set: "ios_screen = 'HomeViewController', android_screen = 'HomeActivity'", wantErr: false},
 		{name: "apps_only", set: "path = NULL, path_match = NULL, ios_screen = 'HomeViewController'", wantErr: false},
 		{name: "path_without_match", set: "path_match = NULL", wantErr: true},
@@ -74,5 +78,27 @@ func TestPopupConstraints(t *testing.T) {
 				t.Errorf("UPDATE popups SET %s: error = %v, wantErr %v", tt.set, err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestPopupsRegisteredWithoutAPriorityHaveTheMediumPriority(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	const want = 2
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO popups VALUES (
+			'4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', 'Year-end sale now on', '10% off everything.', NULL, NULL,
+			'Shop the sale', '/sale', '/items/', 'prefix',
+			'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09')`); err != nil {
+		t.Fatalf("storing a popup: %v", err)
+	}
+
+	var got int
+	if err := pool.QueryRow(t.Context(), "SELECT priority FROM popups").Scan(&got); err != nil {
+		t.Fatalf("reading the priority: %v", err)
+	}
+
+	if got != want {
+		t.Errorf("priority of a popup registered without one = %d, want %d", got, want)
 	}
 }

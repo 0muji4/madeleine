@@ -1367,6 +1367,80 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	}
 }
 
+func TestDecideFollowsThePriorityExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// These are the popups of Table 2 in PRD: Popup priority, registered in this order.
+	coupon := registerPopup(t, pool, Popup{
+		Headline:      "A coupon for your cart",
+		ButtonLabel:   "Use the coupon",
+		ButtonURL:     "/cart",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 11, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Priority:      3,
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
+			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
+		},
+	})
+	sale := registerPopup(t, pool, Popup{
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
+		ButtonURL:     "/sale",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Priority:      2,
+		BehaviorMatch: "all",
+	})
+	shipping := registerPopup(t, pool, Popup{
+		Headline:      "Free shipping this month",
+		ButtonLabel:   "See the details",
+		ButtonURL:     "/shipping",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 10, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Priority:      2,
+		BehaviorMatch: "all",
+	})
+	const withCart, withoutCart, shownShipping = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG", "H4N8WQ2RTZ6KJ3MXVB9PDCY7SE", "T6YBX3QK9PWM2HJR8DVZ4CNE7G"
+	at := time.Date(2026, 12, 15, 10, 0, 0, 0, jst)
+	addedAt := time.Date(2026, 12, 15, 9, 0, 0, 0, jst)
+	recordEvents(t, pool, []collect.Event{
+		{VisitorID: withCart, Name: "add_to_cart", Params: map[string]any{}, URL: "/items/123", OccurredAt: addedAt, ReceivedAt: addedAt},
+		impression(shownShipping, shipping, addedAt),
+	})
+	tests := []struct {
+		name      string
+		visitorID string
+		want      []string
+	}{
+		{name: "items_in_the_cart", visitorID: withCart, want: []string{coupon}},
+		{name: "no_items_in_the_cart", visitorID: withoutCart, want: []string{shipping}},
+		{name: "next_page_after_free_shipping", visitorID: shownShipping, want: []string{sale}},
+	}
+	decider := NewDecider(pool)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/", OccurredAt: at, ReceivedAt: at}}
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
 func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1882,6 +1956,10 @@ func popupIDs(decisions []*madeleinev1.PopupDecision) []string {
 
 func registerPopup(t *testing.T, pool *pgxpool.Pool, p Popup) string {
 	t.Helper()
+	// The form gives a popup the default priority unless the marketer chooses another.
+	if p.Priority == 0 {
+		p.Priority = defaultPriority
+	}
 	id, err := insertPopup(t.Context(), pool, p, nil)
 	if err != nil {
 		t.Fatalf("registering a popup: %v", err)

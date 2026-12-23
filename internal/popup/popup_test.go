@@ -28,6 +28,7 @@ func validForm() url.Values {
 		"ends_at":                {"2026-12-31T23:59"},
 		"redisplay":              {"once"},
 		"redisplay_days":         {""},
+		"priority":               {"2"},
 		"behavior_match":         {"all"},
 		"condition_event_name":   {"", "", "", "", ""},
 		"condition_path":         {"", "", "", "", ""},
@@ -70,6 +71,7 @@ func TestParseForm(t *testing.T) {
 		"ends_at":                {"2026-12-31T23:59"},
 		"redisplay":              {"again"},
 		"redisplay_days":         {" 7 "},
+		"priority":               {"3"},
 		"behavior_match":         {"all"},
 		"condition_event_name":   {"", "", " add_to_cart ", "", ""},
 		"condition_path":         {" /items/ ", "", "", "", ""},
@@ -108,6 +110,7 @@ func TestParseForm(t *testing.T) {
 		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		RedisplayDays: 7,
+		Priority:      3,
 		BehaviorMatch: "all",
 		BehaviorConditions: []BehaviorCondition{
 			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
@@ -164,6 +167,17 @@ func TestParseFormReadsTheDaysBeforeShowingAgain(t *testing.T) {
 		}
 		if got.RedisplayDays != tt.want {
 			t.Errorf("parseForm(form with redisplay=%q, redisplay_days=%q).RedisplayDays = %d, want %d", tt.redisplay, tt.days, got.RedisplayDays, tt.want)
+		}
+	}
+}
+
+func TestParseFormRejectsInvalidPriorities(t *testing.T) {
+	for _, value := range []string{"", "0", "4", "High"} {
+		form := validForm()
+		form.Set("priority", value)
+
+		if _, err := parseForm(form, jst); err == nil {
+			t.Errorf("parseForm(form with priority=%q) succeeded, want an error", value)
 		}
 	}
 }

@@ -42,7 +42,13 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.In(location).Format(datetimeLayout)
 	},
-	"join": strings.Join,
+	"join":       strings.Join,
+	"priorities": func() []priority { return priorities },
+	// priorityName returns the Name of the priority whose Value is value.
+	"priorityName": func(value int) string {
+		i := slices.IndexFunc(priorities, func(l priority) bool { return l.Value == value })
+		return priorities[i].Name
+	},
 	// propertyValue formats the value of a user property condition as the marketer enters it. A number that could not be parsed is empty.
 	"propertyValue": func(c UserPropertyCondition) string {
 		switch {
@@ -95,11 +101,12 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <h1>Popups</h1>
 <p><a href="/popups/new">Register a popup</a></p>
 <table>
-<tr><th>Headline</th><th>Where to show</th><th>Delivery period</th><th>Behavior conditions</th><th>Control group</th><th>Registered at</th><th>Results</th></tr>
+<tr><th>Headline</th><th>Where to show</th><th>Delivery period</th><th>Priority</th><th>Behavior conditions</th><th>Control group</th><th>Registered at</th><th>Results</th></tr>
 {{range .Popups}}<tr>
 <td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
 <td>{{if .Path}}Website: {{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})<br>{{end}}{{with .IOSScreen}}iOS app: {{.}}<br>{{end}}{{with .AndroidScreen}}Android app: {{.}}{{end}}</td>
 <td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}{{with .RedisplayDays}}<br>Shown again every {{.}} {{if eq . 1}}day{{else}}days{{end}}{{end}}</td>
+<td>{{priorityName .Priority}}</td>
 <td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}Match all{{else}}Match any{{end}}
 <ul>
 {{range .BehaviorConditions}}<li>{{with .Days}}In the past {{.}} {{if eq . 1}}day{{else}}days{{end}}, {{end}}{{if .EventName}}{{.EventName}}{{with .ParameterConditions}} ({{range $i, $c := .}}{{if $i}}, {{end}}{{parameterText $c}}{{end}}){{end}}{{else}}page views of {{if eq .PathMatch "exact"}}{{.Path}}{{else}}paths starting with {{.Path}}{{end}}{{end}} {{if eq .Comparison "at_least"}}at least{{else}}fewer than{{end}} {{.Times}} {{if eq .Times 1}}time{{else}}times{{end}}
@@ -108,7 +115,7 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <td>{{datetime .RegisteredAt $.Location}}</td>
 <td><a href="/popups/{{.ID}}/results">Results</a></td>
 </tr>
-{{else}}<tr><td colspan="7">No popups are registered.</td></tr>
+{{else}}<tr><td colspan="8">No popups are registered.</td></tr>
 {{end}}</table>
 `))
 
@@ -151,6 +158,9 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 <p><label><input type="radio" name="redisplay" value="again"{{if .ShowsAgain}} checked{{end}}> Show again</label>
 <label><input type="number" name="redisplay_days" value="{{with .Popup.RedisplayDays}}{{.}}{{end}}" min="1" max="365"> days after the last display</label>
 </fieldset>
+<p><label>Priority <select name="priority">
+{{range priorities}}<option value="{{.Value}}"{{if eq .Value $.Popup.Priority}} selected{{end}}>{{.Name}}</option>
+{{end}}</select></label>
 <fieldset>
 <legend>First-use time</legend>
 <p>The popup is shown only to users who started using the website or the app in this range. The first-use time is the time of the user's earliest event that the delivery server recorded. Leave an end empty for no limit on that side.
@@ -343,7 +353,7 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 
 // NewForm shows the form for registering a popup.
 func (p *Pages) NewForm(w http.ResponseWriter, r *http.Request) {
-	p.renderForm(w, r, http.StatusOK, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all"}, Platforms: []string{"web"}, Location: p.location})
+	p.renderForm(w, r, http.StatusOK, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all", Priority: defaultPriority}, Platforms: []string{"web"}, Location: p.location})
 }
 
 // Create registers the popup in the form and moves to the list.
@@ -535,6 +545,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.ConversionEventName = form.Get("conversion_event_name")
 	popup.ConversionWindowDays, _ = strconv.Atoi(form.Get("conversion_window_days"))
 	popup.RedisplayDays, _ = strconv.Atoi(form.Get("redisplay_days"))
+	popup.Priority, _ = strconv.Atoi(form.Get("priority"))
 	// The read-only fields show the registered values, which the marketer cannot edit back.
 	holdoutLocked, conversionLocked := p.started(current), p.conversionLocked(current)
 	if holdoutLocked {

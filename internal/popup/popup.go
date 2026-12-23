@@ -11,6 +11,19 @@ import (
 	"time"
 )
 
+// priority is a level that the marketer chooses for a popup.
+// Among the candidates, the delivery server chooses the popup with the highest Value.
+type priority struct {
+	Value int
+	Name  string
+}
+
+// priorities lists the levels of priority from the highest.
+var priorities = []priority{{Value: 3, Name: "High"}, {Value: 2, Name: "Medium"}, {Value: 1, Name: "Low"}}
+
+// defaultPriority is the Value of the priority that a popup has unless the marketer chooses another.
+const defaultPriority = 2
+
 // Popup is a popup that a marketer registered.
 type Popup struct {
 	ID       string `db:"popup_id"`
@@ -44,6 +57,8 @@ type Popup struct {
 	// RedisplayDays is the number of days after the last display until the popup can be shown again to the same user.
 	// 0 means that the popup is shown to the same user only once.
 	RedisplayDays int `db:"redisplay_days"`
+	// Priority is the Value of one of priorities.
+	Priority int `db:"priority"`
 	// FirstUsedFrom and FirstUsedBefore are the range of the first-use times of the users to whom the popup is shown. nil means no limit.
 	FirstUsedFrom   *time.Time `db:"first_used_from"`
 	FirstUsedBefore *time.Time `db:"first_used_before"`
@@ -172,6 +187,10 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		return Popup{}, &formError{field: "ends_at", message: "The end of the delivery period must be after its start."}
 	}
 	p.StartsAt, p.EndsAt = startsAt, endsAt
+	p.Priority, err = strconv.Atoi(form.Get("priority"))
+	if err != nil || !slices.ContainsFunc(priorities, func(l priority) bool { return l.Value == p.Priority }) {
+		return Popup{}, &formError{field: "priority", message: "Choose high, medium or low as the priority."}
+	}
 	switch form.Get("redisplay") {
 	case "once":
 	case "again":

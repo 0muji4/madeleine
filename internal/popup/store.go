@@ -26,7 +26,7 @@ const popupColumns = `
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
 			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
-			coalesce(redisplay_days, 0) AS redisplay_days, first_used_from, first_used_before, languages, countries,
+			coalesce(redisplay_days, 0) AS redisplay_days, priority, first_used_from, first_used_before, languages, countries,
 			array_to_string(app_version_from, '.') AS app_version_from, array_to_string(app_version_before, '.') AS app_version_before,
 			(
 				SELECT json_agg(to_jsonb(c) || jsonb_build_object('parameter_conditions', (
@@ -56,18 +56,18 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
 				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
 				conversion_event_name, conversion_window_days, first_used_from, first_used_before, languages, app_version_from, app_version_before,
-				countries, redisplay_days
+				countries, redisplay_days, priority
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
 				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13, $14, nullif($15, ''), nullif($16, 0),
-				$17, $18, $19, $20, $21, $22, nullif($23, 0)
+				$17, $18, $19, $20, $21, $22, nullif($23, 0), $24
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
 			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
 			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore, p.Languages, p.AppVersionFrom, p.AppVersionBefore,
-			p.Countries, p.RedisplayDays).Scan(&id)
+			p.Countries, p.RedisplayDays, p.Priority).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -93,12 +93,12 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploaded
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
 				behavior_match = $14, holdout_percent = $15, conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0),
 				first_used_from = $18, first_used_before = $19, languages = $20, app_version_from = $21, app_version_before = $22,
-				countries = $23, redisplay_days = nullif($24, 0)
+				countries = $23, redisplay_days = nullif($24, 0), priority = $25
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
 			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore, p.Languages, p.AppVersionFrom, p.AppVersionBefore,
-			p.Countries, p.RedisplayDays)
+			p.Countries, p.RedisplayDays, p.Priority)
 		if err != nil {
 			return err
 		}
@@ -230,7 +230,7 @@ const userRanges = `
 		SELECT $1, '-infinity', NULL WHERE NOT EXISTS (SELECT FROM latest)
 	)`
 
-// popupsNotShown returns, newest first, the popups whose delivery period includes at, whose language, app version and country conditions client meets,
+// popupsNotShown returns, highest priority first and newest first among the same priority, the popups whose delivery period includes at, whose language, app version and country conditions client meets,
 // and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID, and whose other conditions on users that user meets.
 // A popup with RedisplayDays counts only the displays and holdouts within RedisplayDays × 24 hours before at.
 // It also returns the key of that user: u: and the user ID while logged in, and v: and the visitor ID otherwise.
@@ -289,7 +289,7 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, c
 					WHEN 'less_than' THEN p.number_value < c.number
 				END, false)
 			)
-		ORDER BY registered_at DESC, popup_id`, visitorID, at, strings.ToLower(client.Language), client.Platform == madeleinev1.Platform_PLATFORM_UNSPECIFIED, version, client.Country)
+		ORDER BY priority DESC, registered_at DESC, popup_id`, visitorID, at, strings.ToLower(client.Language), client.Platform == madeleinev1.Platform_PLATFORM_UNSPECIFIED, version, client.Country)
 	if err != nil {
 		return nil, "", err
 	}

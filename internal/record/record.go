@@ -173,15 +173,27 @@ func (r *Recorder) DeleteExpiredEventIDs(ctx context.Context, now time.Time) err
 	return err
 }
 
-// CreateEventPartitions creates the partitions of events for the month of now and the next month if they do not exist.
-func (r *Recorder) CreateEventPartitions(ctx context.Context, now time.Time) error {
+// partitionVacuumInsertThreshold is the number of inserted rows after which autovacuum runs on a partition of events.
+// Vacuum marks the pages visible to all, so that searches that read only an index skip the table for all but the latest rows.
+const partitionVacuumInsertThreshold = 1_000_000
+
+// PrepareEventPartitions creates the partitions of events for the month of now and the next month if they do not exist,
+// and sets their autovacuum to run after every partitionVacuumInsertThreshold inserted rows.
+func (r *Recorder) PrepareEventPartitions(ctx context.Context, now time.Time) error {
 	// Split at the start of UTC months, so that changing the time zone setting does not move the boundaries.
 	now = now.UTC()
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, from := range []time.Time{month, month.AddDate(0, 1, 0)} {
-		sql := fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s PARTITION OF events FOR VALUES FROM ('%s') TO ('%s')",
-			pgx.Identifier{from.Format("events_2006_01")}.Sanitize(), from.Format(time.RFC3339), from.AddDate(0, 1, 0).Format(time.RFC3339))
-		if _, err := r.Pool.Exec(ctx, sql); err != nil {
+		table := pgx.Identifier{from.Format("events_2006_01")}.Sanitize()
+		create := fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s PARTITION OF events FOR VALUES FROM ('%s') TO ('%s')",
+			table, from.Format(time.RFC3339), from.AddDate(0, 1, 0).Format(time.RFC3339))
+		if _, err := r.Pool.Exec(ctx, create); err != nil {
+			return err
+		}
+		// ALTER also sets it on a partition that already exists.
+		vacuum := fmt.Sprintf("ALTER TABLE %s SET (autovacuum_vacuum_insert_scale_factor = 0, autovacuum_vacuum_insert_threshold = %d)",
+			table, partitionVacuumInsertThreshold)
+		if _, err := r.Pool.Exec(ctx, vacuum); err != nil {
 			return err
 		}
 	}

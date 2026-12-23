@@ -14,7 +14,7 @@ import (
 func TestLoadRebuildsTheAggregation(t *testing.T) {
 	t.Parallel()
 	recorder := &record.Recorder{Pool: pgtest.NewPool(t)}
-	if err := recorder.CreateEventPartitions(t.Context(), exampleNow); err != nil {
+	if err := recorder.PrepareEventPartitions(t.Context(), exampleNow); err != nil {
 		t.Fatal(err)
 	}
 	if err := recorder.Record(t.Context(), exampleEvents); err != nil {

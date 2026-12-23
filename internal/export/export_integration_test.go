@@ -47,7 +47,7 @@ func newPool(t *testing.T, events []collect.Event) *pgxpool.Pool {
 	t.Helper()
 	pool := pgtest.NewPool(t)
 	recorder := &record.Recorder{Pool: pool}
-	if err := recorder.CreateEventPartitions(t.Context(), time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)); err != nil {
+	if err := recorder.PrepareEventPartitions(t.Context(), time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	if err := recorder.Record(t.Context(), events); err != nil {

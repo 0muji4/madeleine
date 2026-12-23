@@ -58,13 +58,13 @@ func main() {
 		}
 	}()
 	recorder := &record.Recorder{Pool: pool, Recorded: aggregation.Add}
-	if err := recorder.CreateEventPartitions(ctx, time.Now()); err != nil {
+	if err := recorder.PrepareEventPartitions(ctx, time.Now()); err != nil {
 		log.Fatal(err)
 	}
 	go func() {
 		for now := range time.Tick(24 * time.Hour) {
-			if err := recorder.CreateEventPartitions(ctx, now); err != nil {
-				log.Printf("creating event partitions: %v", err)
+			if err := recorder.PrepareEventPartitions(ctx, now); err != nil {
+				log.Printf("preparing event partitions: %v", err)
 			}
 		}
 	}()

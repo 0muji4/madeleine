@@ -238,7 +238,7 @@ func newHandler(t *testing.T, events []collect.Event) http.Handler {
 	pool := pgtest.NewPool(t)
 	recorder := &record.Recorder{Pool: pool}
 	for _, month := range []time.Time{time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)} {
-		if err := recorder.CreateEventPartitions(t.Context(), month); err != nil {
+		if err := recorder.PrepareEventPartitions(t.Context(), month); err != nil {
 			t.Fatal(err)
 		}
 	}

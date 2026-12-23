@@ -216,6 +216,7 @@ The design documents in `docs/` record the requirements and the design decisions
    - [PRD: Displaying popups](docs/popup/prd-display.md), [DD: Displaying popups](docs/popup/dd-display.md)
    - [PRD: Showing popups again](docs/popup/prd-redisplay.md), [DD: Showing popups again](docs/popup/dd-redisplay.md)
    - [PRD: Popup priority](docs/popup/prd-priority.md), [DD: Popup priority](docs/popup/dd-priority.md)
+   - [PRD: Suppressing popup display](docs/popup/prd-suppression.md), [DD: Suppressing popup display](docs/popup/dd-suppression.md)
 6. Delivery conditions
    - [PRD: In-session delivery conditions](docs/delivery-conditions/prd-in-session.md), [DD: In-session delivery conditions](docs/delivery-conditions/dd-in-session.md)
    - [PRD: Cross-session delivery conditions](docs/delivery-conditions/prd-cross-session.md), [DD: Cross-session delivery conditions](docs/delivery-conditions/dd-cross-session.md)

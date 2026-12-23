@@ -132,6 +132,47 @@ class PopupSchedulerTest {
     }
 
     @Test
+    fun leavesAShownPopupToTheDeliveryServerAfter24Hours() {
+        val shownAt = viewedAt + 5_000
+        val tests = listOf(
+            Triple("a millisecond before 24 hours", 24 * 60 * 60 * 1000L - 1, listOf(sale)),
+            Triple("exactly 24 hours", 24 * 60 * 60 * 1000L, listOf(sale, sale)),
+        )
+        for ((name, elapsedMs, want) in tests) {
+            val executor = Executors.newSingleThreadScheduledExecutor()
+            var clock = shownAt
+            val shown = mutableListOf<Popup>()
+            val scheduler = PopupScheduler(executor, { clock }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+                shown.add(popup)
+            }
+            val first = CollectResponse.newBuilder()
+                .addDecisions(
+                    PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+                )
+                .build()
+            val second = CollectResponse.newBuilder()
+                .addDecisions(
+                    PopupDecision.newBuilder().setEventId("5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d").setPopup(sale).setDelayMs(5_000),
+                )
+                .build()
+
+            executor.submit(
+                Runnable {
+                    scheduler.screenChanged()
+                    scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                    scheduler.receive(first)
+                    clock = shownAt + elapsedMs
+                    scheduler.screenChanged()
+                    scheduler.eventOccurred("5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", clock - 5_000)
+                    scheduler.receive(second)
+                },
+            ).get()
+
+            assertEquals(name, want, shown)
+        }
+    }
+
+    @Test
     fun measuresAHeldOutPopupWithoutShowingIt() {
         val executor = Executors.newSingleThreadScheduledExecutor()
         val shown = mutableListOf<Popup>()

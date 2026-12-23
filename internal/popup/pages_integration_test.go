@@ -226,6 +226,83 @@ func TestPagesChangeBehaviorConditions(t *testing.T) {
 	}
 }
 
+func TestPagesChangeTheDaysBeforeShowingAgain(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	registered := validForm()
+	registered.Set("redisplay", "again")
+	registered.Set("redisplay_days", "1")
+	want := validForm()
+	want.Set("redisplay", "again")
+	want.Set("redisplay_days", "7")
+	// The end of the cell follows the text, so that "1 days" does not count as "1 day".
+	const wantRegisteredListed, wantListed = "Shown again every 1 day</td>", "Shown again every 7 days</td>"
+	pages.Create(httptest.NewRecorder(), formRequest("/popups", registered))
+	registeredList := httptest.NewRecorder()
+	pages.List(registeredList, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil || len(popups) != 1 {
+		t.Fatalf("listing popups after POST /popups: %v, %d popups", err, len(popups))
+	}
+	target := "/popups/" + popups[0].ID
+	update := formRequest(target, want)
+	update.SetPathValue("id", popups[0].ID)
+	edit := httptest.NewRequest(http.MethodGet, target, nil)
+	edit.SetPathValue("id", popups[0].ID)
+	rec := httptest.NewRecorder()
+	list := httptest.NewRecorder()
+
+	pages.Update(httptest.NewRecorder(), update)
+	pages.Edit(rec, edit)
+	pages.List(list, httptest.NewRequest(http.MethodGet, "/popups", nil))
+
+	if !strings.Contains(registeredList.Body.String(), wantRegisteredListed) {
+		t.Errorf("GET /popups after registering: body does not contain %q:\n%s", wantRegisteredListed, registeredList.Body)
+	}
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
+	}
+	if !strings.Contains(list.Body.String(), wantListed) {
+		t.Errorf("GET /popups after changing: body does not contain %q:\n%s", wantListed, list.Body)
+	}
+}
+
+func TestPagesRejectInvalidDaysBeforeShowingAgain(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	const wantMessage = "Enter an integer from 1 to 365 as the days before showing the popup again."
+	tests := []struct {
+		name string
+		days string
+	}{
+		{name: "no_days", days: ""},
+		{name: "366_days", days: "366"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form.Set("redisplay", "again")
+			form.Set("redisplay_days", tt.days)
+			rec := httptest.NewRecorder()
+
+			pages.Create(rec, formRequest("/popups", form))
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("POST /popups with %s: status = %d, want %d", tt.name, rec.Code, http.StatusBadRequest)
+			}
+			if !strings.Contains(rec.Body.String(), wantMessage) {
+				t.Errorf("POST /popups with %s: body does not contain %q:\n%s", tt.name, wantMessage, rec.Body)
+			}
+			// The form keeps the choice of showing the popup again and the days entered, so that the marketer only needs to correct the days.
+			if diff := cmp.Diff(form, submittedValues(t, rec.Body)); diff != "" {
+				t.Errorf("POST /popups with %s: submitted form mismatch (-want +got):\n%s", tt.name, diff)
+			}
+		})
+	}
+}
+
 func TestPagesListBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1055,7 +1132,7 @@ func submittedValues(t *testing.T, body io.Reader) url.Values {
 			if kind == "file" {
 				continue
 			}
-			if _, checked := attribute(n, "checked"); kind == "checkbox" && !checked {
+			if _, checked := attribute(n, "checked"); (kind == "checkbox" || kind == "radio") && !checked {
 				continue
 			}
 			value, _ := attribute(n, "value")

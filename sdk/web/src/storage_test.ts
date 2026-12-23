@@ -4,10 +4,10 @@ import {createEvent} from './event.js';
 import {
   loadConditionEventNames,
   loadEvents,
-  loadShownPopupIDs,
+  loadShownPopups,
   saveConditionEventNames,
   saveEvents,
-  saveShownPopupIDs,
+  saveShownPopups,
 } from './storage.js';
 
 describe('storage', () => {
@@ -72,32 +72,34 @@ describe('storage', () => {
     expect(loadEvents()).toEqual([saved]);
   });
 
-  it('loads the IDs of the popups shown in this tab', () => {
-    const ids = ['0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21'];
+  it('loads the display times of the popups shown in this tab', () => {
+    const shown = {'0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21': 1796094000000};
 
-    saveShownPopupIDs(ids);
+    saveShownPopups(shown);
 
-    expect(loadShownPopupIDs()).toEqual(ids);
+    expect(loadShownPopups()).toEqual(shown);
   });
 
   it.each([
     {name: 'nothing is saved', saved: null},
     {name: 'the saved value is not JSON', saved: '[{'},
-  ])('loads no popup IDs when $name', ({saved}) => {
+  ])('loads no shown popups when $name', ({saved}) => {
     if (saved !== null) {
-      sessionStorage.setItem('madeleine_shown_popups', saved);
+      sessionStorage.setItem('madeleine_shown_popup_times', saved);
     }
 
-    expect(loadShownPopupIDs()).toEqual([]);
+    expect(loadShownPopups()).toEqual({});
   });
 
-  it('loads no popup IDs and saves nothing when sessionStorage is unavailable', () => {
+  it('loads no shown popups and saves nothing when sessionStorage is unavailable', () => {
     vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
       throw new DOMException('The operation is insecure.', 'SecurityError');
     });
 
-    expect(loadShownPopupIDs()).toEqual([]);
-    expect(() => saveShownPopupIDs(['0193b6e2'])).not.toThrow();
+    expect(loadShownPopups()).toEqual({});
+    expect(() =>
+      saveShownPopups({'0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21': 1796094000000}),
+    ).not.toThrow();
   });
 
   it('loads the condition event names saved in another tab', () => {

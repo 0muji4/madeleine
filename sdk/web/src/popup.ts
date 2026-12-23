@@ -4,7 +4,7 @@ import type {
   Event,
   Popup,
 } from './gen/madeleine/v1/collect_pb.js';
-import {loadShownPopupIDs, saveShownPopupIDs} from './storage.js';
+import {loadShownPopups, saveShownPopups} from './storage.js';
 
 const style = `
 .popup {
@@ -67,6 +67,9 @@ dialog::backdrop {
 }
 `;
 
+// A popup is shown again after 1 day at the earliest, so after 24 hours the records of the delivery server decide whether to show it again.
+const shownPopupMemoryMs = 24 * 60 * 60 * 1000;
+
 /**
  * Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred.
  * A page shows at most one popup.
@@ -76,8 +79,9 @@ export class PopupScheduler {
   private pageEvents = new Map<string, number>();
   private shownOnPage = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  // The same popup can arrive on the next page of the same tab before the delivery server records the popup_impression or popup_holdout, so remember the shown IDs per tab.
-  private readonly shown = new Set(loadShownPopupIDs());
+  // The same popup can arrive on the next page of the same tab before the delivery server records the popup_impression or popup_holdout,
+  // so remember per tab when each popup was shown.
+  private readonly shown = new Map(Object.entries(loadShownPopups()));
 
   /** track sends displaying, clicking and closing a popup as events. */
   constructor(private readonly track: (name: string, params: Params) => void) {}
@@ -103,7 +107,7 @@ export class PopupScheduler {
         this.shownOnPage ||
         occurredAtMs === undefined ||
         popup === undefined ||
-        this.shown.has(popup.popupId)
+        this.shownRecently(popup.popupId)
       ) {
         continue;
       }
@@ -115,10 +119,18 @@ export class PopupScheduler {
     }
   }
 
+  /** Reports whether this tab showed the popup whose ID is popupId within the past 24 hours. */
+  private shownRecently(popupId: string): boolean {
+    const shownAtMs = this.shown.get(popupId);
+    return (
+      shownAtMs !== undefined && Date.now() - shownAtMs < shownPopupMemoryMs
+    );
+  }
+
   private show(popup: Popup, holdout: boolean): void {
     this.shownOnPage = true;
-    this.shown.add(popup.popupId);
-    saveShownPopupIDs([...this.shown]);
+    this.shown.set(popup.popupId, Date.now());
+    saveShownPopups(Object.fromEntries(this.shown));
     const track = (name: string) => this.track(name, {popup_id: popup.popupId});
     // Treat a held-out popup like a shown one up to this point, so that the control group differs only in not seeing it.
     if (holdout) {

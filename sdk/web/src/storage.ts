@@ -96,23 +96,27 @@ export function saveLastSentAtMs(ms: number): void {
   }
 }
 
-const shownPopupsKey = 'madeleine_shown_popups';
+const shownPopupsKey = 'madeleine_shown_popup_times';
 
-/** Loads from sessionStorage the IDs of the popups shown in this tab, or returns an empty array if it cannot. */
-export function loadShownPopupIDs(): string[] {
+/**
+ * Loads from sessionStorage the display times (Unix time in milliseconds) of the popups shown in this tab, keyed by popup ID,
+ * or returns an empty object if it cannot.
+ */
+export function loadShownPopups(): Record<string, number> {
   try {
-    return JSON.parse(
-      sessionStorage.getItem(shownPopupsKey) ?? '[]',
-    ) as string[];
+    return JSON.parse(sessionStorage.getItem(shownPopupsKey) ?? '{}') as Record<
+      string,
+      number
+    >;
   } catch {
-    return [];
+    return {};
   }
 }
 
-/** Saves to sessionStorage the IDs of the popups shown in this tab. Does not throw even if it cannot save them. */
-export function saveShownPopupIDs(ids: readonly string[]): void {
+/** Saves to sessionStorage the display times of the popups shown in this tab. Does not throw even if it cannot save them. */
+export function saveShownPopups(shown: Readonly<Record<string, number>>): void {
   try {
-    sessionStorage.setItem(shownPopupsKey, JSON.stringify(ids));
+    sessionStorage.setItem(shownPopupsKey, JSON.stringify(shown));
   } catch {
     // When sessionStorage is unavailable, keep the IDs of the shown popups only in memory.
   }

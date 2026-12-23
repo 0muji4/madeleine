@@ -635,6 +635,61 @@ func TestDecideFollowsTheEventParameterExampleInThePRD(t *testing.T) {
 	}
 }
 
+func TestDecideFollowsTheRedisplayExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// This is the popup of Table 1 in PRD: Showing popups again.
+	weekly := registerPopup(t, pool, Popup{
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
+		ButtonURL:     "/sale",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		RedisplayDays: 7,
+		BehaviorMatch: "all",
+	})
+	// This newer popup is shown only once, so it would replace weekly if it were shown again.
+	once := registerPopup(t, pool, Popup{
+		Headline:      "Free shipping this month",
+		ButtonLabel:   "See the details",
+		ButtonURL:     "/shipping",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+	})
+	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
+	shownAt := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
+	recordEvents(t, pool, []collect.Event{impression(visitorID, weekly, shownAt), impression(visitorID, once, shownAt)})
+	tests := []struct {
+		name string
+		at   time.Time
+		want []string
+	}{
+		{name: "table_2_after_4_days", at: time.Date(2026, 12, 5, 10, 0, 0, 0, jst), want: nil},
+		{name: "table_2_a_minute_before_7_days", at: time.Date(2026, 12, 8, 9, 59, 0, 0, jst), want: nil},
+		{name: "table_2_exactly_7_days", at: time.Date(2026, 12, 8, 10, 0, 0, 0, jst), want: []string{weekly}},
+	}
+	decider := NewDecider(pool)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/", OccurredAt: tt.at, ReceivedAt: tt.at}}
+
+			decisions, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, tt.at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) at %v failed: %v", visitorID, tt.at, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) at %v popup IDs mismatch (-want +got):\n%s", visitorID, tt.at, diff)
+			}
+		})
+	}
+}
+
 func TestDecideComparesEventParameters(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1309,6 +1364,46 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	}
 	if len(decisions) != 0 {
 		t.Errorf("Decide(%q) after popup_holdout = %v, want no decisions", visitorID, decisions)
+	}
+}
+
+func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	sale := registerPopup(t, pool, Popup{
+		Headline:       "Year-end sale now on",
+		ButtonLabel:    "Shop the sale",
+		ButtonURL:      "/sale",
+		Path:           "/items/",
+		PathMatch:      "prefix",
+		StartsAt:       time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		RedisplayDays:  7,
+		BehaviorMatch:  "all",
+		HoldoutPercent: 20,
+	})
+	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
+	heldOutAt := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
+	recordEvents(t, pool, []collect.Event{{
+		VisitorID:  visitorID,
+		Name:       "popup_holdout",
+		Params:     map[string]any{"popup_id": sale},
+		URL:        "/items/123",
+		OccurredAt: heldOutAt,
+		ReceivedAt: heldOutAt,
+	}})
+	at := time.Date(2026, 12, 8, 10, 0, 0, 0, jst)
+	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
+	want := []*madeleinev1.PopupDecision{{EventId: pageViewID, Popup: &madeleinev1.Popup{PopupId: sale}, DelayMs: 5000, Holdout: true}}
+	decider := &Decider{pool: pool, bucket: func(string, string) int { return 0 }}
+
+	got, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
+
+	if err != nil {
+		t.Fatalf("Decide(%q) failed: %v", visitorID, err)
+	}
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+		t.Errorf("Decide(%q) decisions mismatch (-want +got):\n%s", visitorID, diff)
 	}
 }
 

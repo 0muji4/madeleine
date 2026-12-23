@@ -129,6 +129,48 @@ final class PopupSchedulerTests: XCTestCase {
     XCTAssertEqual(shown, [sale])
   }
 
+  func testLeavesAShownPopupToTheDeliveryServerAfter24Hours() {
+    let shownAt = viewedAt.addingTimeInterval(5)
+    let tests: [(name: String, elapsed: TimeInterval, want: [Madeleine_V1_Popup])] = [
+      (name: "a second before 24 hours", elapsed: 24 * 60 * 60 - 1, want: [sale]),
+      (name: "exactly 24 hours", elapsed: 24 * 60 * 60, want: [sale, sale]),
+    ]
+    for tt in tests {
+      let queue = DispatchQueue(label: #function)
+      var clock = shownAt
+      var shown: [Madeleine_V1_Popup] = []
+      let scheduler = PopupScheduler(
+        queue: queue, now: { clock }, load: { _, loaded in loaded(nil) },
+        show: { popup, _, _ in shown.append(popup) })
+      let first = Madeleine_V1_CollectResponse.with {
+        $0.decisions = [Madeleine_V1_PopupDecision.with {
+          $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+          $0.popup = sale
+          $0.delayMs = 5000
+        }]
+      }
+      let second = Madeleine_V1_CollectResponse.with {
+        $0.decisions = [Madeleine_V1_PopupDecision.with {
+          $0.eventID = "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d"
+          $0.popup = sale
+          $0.delayMs = 5000
+        }]
+      }
+
+      queue.sync {
+        scheduler.screenChanged()
+        scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+        scheduler.receive(first)
+        clock = shownAt.addingTimeInterval(tt.elapsed)
+        scheduler.screenChanged()
+        scheduler.eventOccurred(id: "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", at: clock.addingTimeInterval(-5))
+        scheduler.receive(second)
+      }
+
+      XCTAssertEqual(shown, tt.want, tt.name)
+    }
+  }
+
   func testMeasuresAHeldOutPopupWithoutShowingIt() {
     let queue = DispatchQueue(label: #function)
     var shown: [Madeleine_V1_Popup] = []

@@ -26,6 +26,8 @@ func validForm() url.Values {
 		"android_screen":         {""},
 		"starts_at":              {"2026-12-20T00:00"},
 		"ends_at":                {"2026-12-31T23:59"},
+		"redisplay":              {"once"},
+		"redisplay_days":         {""},
 		"behavior_match":         {"all"},
 		"condition_event_name":   {"", "", "", "", ""},
 		"condition_path":         {"", "", "", "", ""},
@@ -66,6 +68,8 @@ func TestParseForm(t *testing.T) {
 		"android_screen":         {""},
 		"starts_at":              {"2026-12-20T00:00"},
 		"ends_at":                {"2026-12-31T23:59"},
+		"redisplay":              {"again"},
+		"redisplay_days":         {" 7 "},
 		"behavior_match":         {"all"},
 		"condition_event_name":   {"", "", " add_to_cart ", "", ""},
 		"condition_path":         {" /items/ ", "", "", "", ""},
@@ -103,6 +107,7 @@ func TestParseForm(t *testing.T) {
 		IOSScreen:     "HomeViewController",
 		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		RedisplayDays: 7,
 		BehaviorMatch: "all",
 		BehaviorConditions: []BehaviorCondition{
 			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
@@ -132,6 +137,56 @@ func TestParseForm(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got, cmp.Comparer(func(v, w Version) bool { return v.Compare(w) == 0 })); diff != "" {
 		t.Errorf("parseForm(%v) returned unexpected difference (-want +got):\n%s", form, diff)
+	}
+}
+
+func TestParseFormReadsTheDaysBeforeShowingAgain(t *testing.T) {
+	tests := []struct {
+		redisplay string
+		days      string
+		want      int
+	}{
+		{redisplay: "once", days: "", want: 0},
+		// A browser sends the days that the marketer entered before choosing to show the popup only once.
+		{redisplay: "once", days: "7", want: 0},
+		{redisplay: "again", days: "1", want: 1},
+		{redisplay: "again", days: "365", want: 365},
+	}
+	for _, tt := range tests {
+		form := validForm()
+		form.Set("redisplay", tt.redisplay)
+		form.Set("redisplay_days", tt.days)
+
+		got, err := parseForm(form, jst)
+
+		if err != nil {
+			t.Fatalf("parseForm(form with redisplay=%q, redisplay_days=%q) error = %v", tt.redisplay, tt.days, err)
+		}
+		if got.RedisplayDays != tt.want {
+			t.Errorf("parseForm(form with redisplay=%q, redisplay_days=%q).RedisplayDays = %d, want %d", tt.redisplay, tt.days, got.RedisplayDays, tt.want)
+		}
+	}
+}
+
+func TestParseFormRejectsInvalidDaysBeforeShowingAgain(t *testing.T) {
+	tests := []struct {
+		redisplay string
+		days      string
+	}{
+		{redisplay: "again", days: ""},
+		{redisplay: "again", days: "0"},
+		{redisplay: "again", days: "366"},
+		{redisplay: "again", days: "7.5"},
+		{redisplay: "", days: "7"},
+	}
+	for _, tt := range tests {
+		form := validForm()
+		form.Set("redisplay", tt.redisplay)
+		form.Set("redisplay_days", tt.days)
+
+		if _, err := parseForm(form, jst); err == nil {
+			t.Errorf("parseForm(form with redisplay=%q, redisplay_days=%q) succeeded, want an error", tt.redisplay, tt.days)
+		}
 	}
 }
 

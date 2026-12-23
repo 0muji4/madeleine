@@ -99,7 +99,7 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 {{range .Popups}}<tr>
 <td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
 <td>{{if .Path}}Website: {{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})<br>{{end}}{{with .IOSScreen}}iOS app: {{.}}<br>{{end}}{{with .AndroidScreen}}Android app: {{.}}{{end}}</td>
-<td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}</td>
+<td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}{{with .RedisplayDays}}<br>Shown again every {{.}} {{if eq . 1}}day{{else}}days{{end}}{{end}}</td>
 <td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}Match all{{else}}Match any{{end}}
 <ul>
 {{range .BehaviorConditions}}<li>{{with .Days}}In the past {{.}} {{if eq . 1}}day{{else}}days{{end}}, {{end}}{{if .EventName}}{{.EventName}}{{with .ParameterConditions}} ({{range $i, $c := .}}{{if $i}}, {{end}}{{parameterText $c}}{{end}}){{end}}{{else}}page views of {{if eq .PathMatch "exact"}}{{.Path}}{{else}}paths starting with {{.Path}}{{end}}{{end}} {{if eq .Comparison "at_least"}}at least{{else}}fewer than{{end}} {{.Times}} {{if eq .Times 1}}time{{else}}times{{end}}
@@ -145,6 +145,12 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 </fieldset>
 <p><label>Delivery period start <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required></label>
 <p><label>Delivery period end <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
+<fieldset>
+<legend>Showing again</legend>
+<p><label><input type="radio" name="redisplay" value="once"{{if not .ShowsAgain}} checked{{end}}> Show to the same user only once</label>
+<p><label><input type="radio" name="redisplay" value="again"{{if .ShowsAgain}} checked{{end}}> Show again</label>
+<label><input type="number" name="redisplay_days" value="{{with .Popup.RedisplayDays}}{{.}}{{end}}" min="1" max="365"> days after the last display</label>
+</fieldset>
 <fieldset>
 <legend>First-use time</legend>
 <p>The popup is shown only to users who started using the website or the app in this range. The first-use time is the time of the user's earliest event that the delivery server recorded. Leave an end empty for no limit on that side.
@@ -243,6 +249,8 @@ type formData struct {
 	Popup Popup
 	// Platforms are the checked platforms: "web", "ios" and "android".
 	Platforms []string
+	// ShowsAgain is whether the marketer chose to show the popup again to the same user.
+	ShowsAgain bool
 	// Message is the reason why the values that the marketer entered were rejected.
 	Message string
 	// HoldoutLocked is whether the control group percentage can no longer change.
@@ -370,7 +378,8 @@ func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 		platforms = append(platforms, "android")
 	}
 	p.renderForm(w, r, http.StatusOK, formData{
-		Popup: popup, Platforms: platforms, HoldoutLocked: p.started(popup), ConversionLocked: p.conversionLocked(popup), Location: p.location,
+		Popup: popup, Platforms: platforms, ShowsAgain: popup.RedisplayDays > 0,
+		HoldoutLocked: p.started(popup), ConversionLocked: p.conversionLocked(popup), Location: p.location,
 	})
 }
 
@@ -525,6 +534,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.HoldoutPercent, _ = strconv.Atoi(form.Get("holdout_percent"))
 	popup.ConversionEventName = form.Get("conversion_event_name")
 	popup.ConversionWindowDays, _ = strconv.Atoi(form.Get("conversion_window_days"))
+	popup.RedisplayDays, _ = strconv.Atoi(form.Get("redisplay_days"))
 	// The read-only fields show the registered values, which the marketer cannot edit back.
 	holdoutLocked, conversionLocked := p.started(current), p.conversionLocked(current)
 	if holdoutLocked {
@@ -544,7 +554,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.AppVersionFrom, _ = parseOptionalVersion(form.Get("app_version_from"))
 	popup.AppVersionBefore, _ = parseOptionalVersion(form.Get("app_version_before"))
 	p.renderForm(w, r, http.StatusBadRequest, formData{
-		Popup: popup, Platforms: form["platform"], Message: message,
+		Popup: popup, Platforms: form["platform"], ShowsAgain: form.Get("redisplay") == "again", Message: message,
 		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, Location: p.location,
 	})
 }

@@ -41,6 +41,9 @@ type Popup struct {
 	ConversionEventName string `db:"conversion_event_name"`
 	// ConversionWindowDays is the number of days after matching the delivery conditions in which a conversion counts.
 	ConversionWindowDays int `db:"conversion_window_days"`
+	// RedisplayDays is the number of days after the last display until the popup can be shown again to the same user.
+	// 0 means that the popup is shown to the same user only once.
+	RedisplayDays int `db:"redisplay_days"`
 	// FirstUsedFrom and FirstUsedBefore are the range of the first-use times of the users to whom the popup is shown. nil means no limit.
 	FirstUsedFrom   *time.Time `db:"first_used_from"`
 	FirstUsedBefore *time.Time `db:"first_used_before"`
@@ -169,6 +172,16 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 		return Popup{}, &formError{field: "ends_at", message: "The end of the delivery period must be after its start."}
 	}
 	p.StartsAt, p.EndsAt = startsAt, endsAt
+	switch form.Get("redisplay") {
+	case "once":
+	case "again":
+		p.RedisplayDays, err = strconv.Atoi(strings.TrimSpace(form.Get("redisplay_days")))
+		if err != nil || p.RedisplayDays < 1 || p.RedisplayDays > 365 {
+			return Popup{}, &formError{field: "redisplay_days", message: "Enter an integer from 1 to 365 as the days before showing the popup again."}
+		}
+	default:
+		return Popup{}, &formError{field: "redisplay", message: "Choose whether to show the popup again to the same user."}
+	}
 	if p.FirstUsedFrom, err = parseOptionalTime(form.Get("first_used_from"), location); err != nil {
 		return Popup{}, &formError{field: "first_used_from", message: "Enter the start of the first-use range as a date and time, or leave it empty."}
 	}

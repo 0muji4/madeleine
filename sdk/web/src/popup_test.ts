@@ -407,4 +407,32 @@ describe('PopupScheduler', () => {
       expect(shownPopups()).toHaveLength(0);
     },
   );
+
+  it.each([
+    {
+      name: 'a millisecond before 24 hours',
+      waitMs: 24 * 60 * 60 * 1000 - 1,
+      want: 0,
+    },
+    {name: 'exactly 24 hours', waitMs: 24 * 60 * 60 * 1000, want: 1},
+  ])(
+    'leaves a popup shown in the same tab to the delivery server after $name',
+    async ({waitMs, want}) => {
+      const first = new PopupScheduler(vi.fn());
+      const pageView = createEvent('page_view', {}, '/items/123');
+      first.eventOccurred(pageView);
+      first.receive(responseFor(pageView));
+      await vi.advanceTimersByTimeAsync(5000);
+      shownPopups()[0].querySelector('button')!.click();
+      await vi.advanceTimersByTimeAsync(waitMs);
+
+      const next = new PopupScheduler(vi.fn());
+      const nextPageView = createEvent('page_view', {}, '/items/456');
+      next.eventOccurred(nextPageView);
+      next.receive(responseFor(nextPageView));
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(shownPopups()).toHaveLength(want);
+    },
+  );
 });

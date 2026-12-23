@@ -39,8 +39,10 @@ final class PopupScheduler {
   private var waiting: Waiting?
   private var timer: DispatchWorkItem?
   // The same popup can arrive on the next screen before the delivery server records the popup_impression or popup_holdout,
-  // so remember the shown IDs while the app runs.
-  private var shown: Set<String> = []
+  // so remember when each popup was shown while the app runs.
+  private var shown: [String: Date] = [:]
+  // A popup is shown again after 1 day at the earliest, so after 24 hours the records of the delivery server decide whether to show it again.
+  private static let shownPopupMemory: TimeInterval = 24 * 60 * 60
 
   init(queue: DispatchQueue, now: @escaping () -> Date = { Date() }, load: @escaping Load, show: @escaping Show) {
     self.queue = queue
@@ -71,7 +73,7 @@ final class PopupScheduler {
       guard !shownOnScreen,
         let occurredAt = screenEvents[decision.eventID],
         decision.hasPopup,
-        !shown.contains(decision.popup.popupID)
+        !shownRecently(decision.popup.popupID)
       else {
         continue
       }
@@ -98,6 +100,14 @@ final class PopupScheduler {
     }
   }
 
+  /// Reports whether the app showed the popup whose ID is `popupID` within the past 24 hours.
+  private func shownRecently(_ popupID: String) -> Bool {
+    guard let shownAt = shown[popupID] else {
+      return false
+    }
+    return now().timeIntervalSince(shownAt) < Self.shownPopupMemory
+  }
+
   /// Displays `candidate` if it still waits on the screen in front, its delay has passed and its image has loaded.
   private func displayIfReady(_ candidate: Waiting) {
     guard waiting === candidate, candidate.due, candidate.loaded else {
@@ -107,7 +117,7 @@ final class PopupScheduler {
     timer = nil
     shownOnScreen = true
     let popup = candidate.popup
-    shown.insert(popup.popupID)
+    shown[popup.popupID] = now()
     // Treat a held-out popup like a shown one up to this point, so that the control group differs only in not seeing it.
     if candidate.holdout {
       track("popup_holdout", popup.popupID)

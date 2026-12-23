@@ -6,6 +6,9 @@ import java.util.concurrent.TimeUnit
 import madeleine.v1.Collect.CollectResponse
 import madeleine.v1.Collect.Popup
 
+// A popup is shown again after 1 day at the earliest, so after 24 hours the records of the delivery server decide whether to show it again.
+private const val SHOWN_POPUP_MEMORY_MS = 24 * 60 * 60 * 1000L
+
 /**
  * Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred
  * and its image has loaded, if no screen view has occurred since the event. A screen shows at most one popup.
@@ -43,8 +46,8 @@ internal class PopupScheduler(
     private var timer: ScheduledFuture<*>? = null
 
     // The same popup can arrive on the next screen before the delivery server records the popup_impression or popup_holdout,
-    // so remember the shown IDs while the app runs.
-    private val shown = mutableSetOf<String>()
+    // so remember when each popup was shown (Unix time in milliseconds) while the app runs.
+    private val shown = mutableMapOf<String, Long>()
 
     /** Discards the popups of the previous screen. Call it before the screen view of the new screen occurs. */
     fun screenChanged() {
@@ -68,7 +71,7 @@ internal class PopupScheduler(
     fun receive(response: CollectResponse) {
         for (decision in response.decisionsList) {
             val occurredAtMs = screenEvents[decision.eventId]
-            if (shownOnScreen || occurredAtMs == null || !decision.hasPopup() || decision.popup.popupId in shown) {
+            if (shownOnScreen || occurredAtMs == null || !decision.hasPopup() || shownRecently(decision.popup.popupId)) {
                 continue
             }
             timer?.cancel(false)
@@ -96,6 +99,12 @@ internal class PopupScheduler(
         }
     }
 
+    /** Reports whether the app showed the popup whose ID is [popupId] within the past 24 hours. */
+    private fun shownRecently(popupId: String): Boolean {
+        val shownAtMs = shown[popupId] ?: return false
+        return now() - shownAtMs < SHOWN_POPUP_MEMORY_MS
+    }
+
     /** Displays [candidate] if it still waits on the screen in front, its delay has passed and its image has loaded. */
     private fun displayIfReady(candidate: Waiting) {
         if (waiting !== candidate || !candidate.due || !candidate.loaded) {
@@ -105,7 +114,7 @@ internal class PopupScheduler(
         timer = null
         shownOnScreen = true
         val popup = candidate.popup
-        shown.add(popup.popupId)
+        shown[popup.popupId] = now()
         // Treat a held-out popup like a shown one up to this point, so that the control group differs only in not seeing it.
         if (candidate.holdout) {
             track("popup_holdout", popup.popupId)

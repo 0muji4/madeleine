@@ -217,6 +217,7 @@ The design documents in `docs/` record the requirements and the design decisions
 6. Delivery conditions
    - [PRD: In-session delivery conditions](docs/delivery-conditions/prd-in-session.md), [DD: In-session delivery conditions](docs/delivery-conditions/dd-in-session.md)
    - [PRD: Cross-session delivery conditions](docs/delivery-conditions/prd-cross-session.md), [DD: Cross-session delivery conditions](docs/delivery-conditions/dd-cross-session.md)
+   - [PRD: Behavior conditions on event parameter values](docs/delivery-conditions/prd-event-parameters.md), [DD: Behavior conditions on event parameter values](docs/delivery-conditions/dd-event-parameters.md)
 7. Live view
    - [PRD: Live view](docs/live-view/prd-live-view.md), [DD: Live view](docs/live-view/dd-live-view.md)
 8. Linking user IDs

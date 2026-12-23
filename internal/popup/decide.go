@@ -25,9 +25,9 @@ const screenView = "screen_view"
 // If a popup covers a page or screen right after it opens, the user cannot see at once the content they came for.
 const displayDelay = 5 * time.Second
 
-// pageViewReadLimit is the maximum number of page views read at a time to evaluate page view conditions.
+// eventReadLimit is the maximum number of events read at a time to evaluate a page view condition or a condition with parameter conditions.
 // It keeps the evaluation time bounded even for a page that is reloaded again and again.
-const pageViewReadLimit = 10000
+const eventReadLimit = 10000
 
 // Decider decides the popups to show a visitor, triggered by events.
 type Decider struct {
@@ -179,7 +179,10 @@ func (k *counter) count(ctx context.Context, c BehaviorCondition) (int, error) {
 		return 0, err
 	}
 	if c.Path == "" {
-		return countEvents(ctx, k.pool, k.visitorID, c.EventName, from, k.end, c.Times)
+		if c.ParameterConditions == nil {
+			return countEvents(ctx, k.pool, k.visitorID, c.EventName, from, k.end, c.Times)
+		}
+		return countMatchingEvents(ctx, k.pool, k.visitorID, c, from, k.end, eventReadLimit)
 	}
 	if !k.pageViewsRead {
 		if err := k.readPageViews(ctx); err != nil {
@@ -228,7 +231,7 @@ func (k *counter) readPageViews(ctx context.Context) error {
 			}
 		}
 	}
-	views, err := pageViewsBetween(ctx, k.pool, k.visitorID, earliest, k.end, pageViewReadLimit)
+	views, err := pageViewsBetween(ctx, k.pool, k.visitorID, earliest, k.end, eventReadLimit)
 	if err != nil {
 		return err
 	}

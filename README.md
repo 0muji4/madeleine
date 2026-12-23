@@ -18,7 +18,7 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 
 - **Event measurement.** The SDKs measure page views on the website, screen views in the apps, and custom events, and send them to the delivery server. The delivery server records each event in PostgreSQL once, even when an SDK sends it again.
 - **Popups without a release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the delivery period and the places to show them on: pages of the website and screens of the iOS and Android apps.
-- **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days.
+- **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days. An event condition can also require values of the event's parameters, such as a category or a price range.
 - **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
 - **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
 - **Control groups and conversion rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the conversion rates of the two groups and, after the delivery period and the conversion window have passed, shows whether the popup raised or lowered the conversion rate. It also tells when the ratio of the two groups drifts from the registered percentage.

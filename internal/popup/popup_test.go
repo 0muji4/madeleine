@@ -11,7 +11,7 @@ import (
 var jst = time.FixedZone("JST", 9*60*60)
 
 // validForm returns a form that passes every check, as a browser sends it.
-// The 5 behavior condition rows are empty, and each select sends the value of its first option.
+// The 5 behavior condition rows and the 5 event parameter condition rows are empty, and each select sends the value of its first option.
 func validForm() url.Values {
 	return url.Values{
 		"headline":               {"Year-end sale now on"},
@@ -45,6 +45,10 @@ func validForm() url.Values {
 		"property_name":          {"", "", ""},
 		"property_comparison":    {"in", "in", "in"},
 		"property_value":         {"", "", ""},
+		"parameter_condition":    {"1", "1", "1", "1", "1"},
+		"parameter_name":         {"", "", "", "", ""},
+		"parameter_comparison":   {"in", "in", "in", "in", "in"},
+		"parameter_value":        {"", "", "", "", ""},
 	}
 }
 
@@ -81,7 +85,12 @@ func TestParseForm(t *testing.T) {
 		"property_name":          {"plan", "", "points"},
 		"property_comparison":    {"in", "in", "at_least"},
 		"property_value":         {" free, trial ", "", " 100 "},
+		"parameter_condition":    {"3", "1", "3", "3", "1"},
+		"parameter_name":         {" category ", "", "price", "gift", ""},
+		"parameter_comparison":   {"in", "in", "at_least", "is", "in"},
+		"parameter_value":        {" sneakers, sandals ", "", " 10000 ", " true ", ""},
 	}
+	gift := true
 	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
 	appVersionFrom, _ := ParseVersion("3.2")
 	want := Popup{
@@ -97,7 +106,11 @@ func TestParseForm(t *testing.T) {
 		BehaviorMatch: "all",
 		BehaviorConditions: []BehaviorCondition{
 			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
-			{EventName: "add_to_cart", Times: 1, Comparison: "less_than", Days: 1},
+			{EventName: "add_to_cart", Times: 1, Comparison: "less_than", Days: 1, ParameterConditions: []ParameterCondition{
+				{Name: "category", Comparison: "in", StringValues: []string{"sneakers", "sandals"}},
+				{Name: "price", Comparison: "at_least", Number: 10000},
+				{Name: "gift", Comparison: "is", Bool: &gift},
+			}},
 		},
 		HoldoutPercent:       20,
 		ConversionEventName:  "purchase",
@@ -436,6 +449,49 @@ func TestParseFormChecksUserPropertyConditions(t *testing.T) {
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("parseForm(form with the condition %q %s %q) error = %v, wantErr %v", tt.property, tt.comparison, tt.value, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestParseFormChecksParameterConditions(t *testing.T) {
+	tests := []struct {
+		name string
+		// condition is the number of the behavior condition row that the parameter condition belongs to.
+		// Row 1 counts add_to_cart, row 2 counts page views, and row 3 is empty.
+		condition  string
+		parameter  string
+		comparison string
+		value      string
+		wantErr    bool
+	}{
+		{name: "strings", condition: "1", parameter: "category", comparison: "in", value: "sneakers", wantErr: false},
+		{name: "number", condition: "1", parameter: "price", comparison: "greater_than", value: "9999.5", wantErr: false},
+		{name: "true", condition: "1", parameter: "gift", comparison: "is", value: "true", wantErr: false},
+		{name: "false", condition: "1", parameter: "gift", comparison: "is", value: "false", wantErr: false},
+		{name: "not_a_boolean", condition: "1", parameter: "gift", comparison: "is", value: "yes", wantErr: true},
+		{name: "no_parameter", condition: "1", parameter: "", comparison: "in", value: "sneakers", wantErr: true},
+		{name: "no_strings", condition: "1", parameter: "category", comparison: "in", value: " , ", wantErr: true},
+		{name: "not_a_number", condition: "1", parameter: "price", comparison: "at_least", value: "10000 yen", wantErr: true},
+		{name: "infinity", condition: "1", parameter: "price", comparison: "at_least", value: "Inf", wantErr: true},
+		{name: "unknown_comparison", condition: "1", parameter: "price", comparison: "equal", value: "10000", wantErr: true},
+		{name: "page_view_condition", condition: "2", parameter: "category", comparison: "in", value: "sneakers", wantErr: true},
+		{name: "empty_condition", condition: "3", parameter: "category", comparison: "in", value: "sneakers", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := validForm()
+			form["condition_event_name"][0], form["condition_times"][0] = "add_to_cart", "1"
+			form["condition_path"][1], form["condition_path_match"][1], form["condition_times"][1] = "/items/", "prefix", "3"
+			form["parameter_condition"][0] = tt.condition
+			form["parameter_name"][0] = tt.parameter
+			form["parameter_comparison"][0] = tt.comparison
+			form["parameter_value"][0] = tt.value
+
+			_, err := parseForm(form, jst)
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("parseForm(form with the condition %q %s %q on row %s) error = %v, wantErr %v", tt.parameter, tt.comparison, tt.value, tt.condition, err, tt.wantErr)
 			}
 		})
 	}

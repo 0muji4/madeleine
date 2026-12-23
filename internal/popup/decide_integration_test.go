@@ -572,6 +572,209 @@ func TestDecideCountsEventsInThePastNDays(t *testing.T) {
 	}
 }
 
+func TestDecideFollowsTheEventParameterExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// This is the popup of Table 2 in PRD: Behavior conditions on event parameter values.
+	coupon := registerPopup(t, pool, Popup{
+		Headline:      "A coupon for sneakers",
+		ButtonLabel:   "Get the coupon",
+		ButtonURL:     "/coupons/sneakers",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 7, ParameterConditions: []ParameterCondition{
+				{Name: "category", Comparison: "in", StringValues: []string{"sneakers"}},
+				{Name: "price", Comparison: "at_least", Number: 10000},
+			}},
+			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 7},
+		},
+	})
+	// Each visitor added an item to the cart at addedAt and opened a page at at.
+	addedAt := time.Date(2026, 12, 18, 15, 0, 0, 0, jst)
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name      string
+		visitorID string
+		params    map[string]any
+		want      []string
+	}{
+		{name: "table_3_exactly_10000", visitorID: "v-7f3a", params: map[string]any{"category": "sneakers", "price": 10000}, want: []string{coupon}},
+		{name: "table_3_8000", visitorID: "v-2c9d", params: map[string]any{"category": "sneakers", "price": 8000}, want: nil},
+		{name: "table_3_tshirts", visitorID: "v-91be", params: map[string]any{"category": "tshirts", "price": 12000}, want: nil},
+		{name: "price_as_a_string", visitorID: "v-4b1e", params: map[string]any{"category": "sneakers", "price": "12000"}, want: nil},
+		{name: "no_price", visitorID: "v-8d02", params: map[string]any{"category": "sneakers"}, want: nil},
+	}
+	var events []collect.Event
+	triggers := make(map[string]int)
+	for _, tt := range tests {
+		events = append(events,
+			collect.Event{VisitorID: tt.visitorID, Name: "add_to_cart", Params: tt.params, URL: "/items/101", OccurredAt: addedAt, ReceivedAt: addedAt},
+			collect.Event{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/", OccurredAt: at, ReceivedAt: at})
+		triggers[tt.visitorID] = len(events) - 1
+	}
+	recordEvents(t, pool, events)
+	decider := NewDecider(pool)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := events[triggers[tt.visitorID]]
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, []collect.Event{trigger}, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideComparesEventParameters(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	gift := true
+	popup := registerPopup(t, pool, Popup{
+		Headline:      "Free gift wrapping",
+		ButtonLabel:   "Wrap your gift",
+		ButtonURL:     "/gift-wrapping",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 7, ParameterConditions: []ParameterCondition{
+				{Name: "category", Comparison: "in", StringValues: []string{"sneakers", "sandals"}},
+				{Name: "gift", Comparison: "is", Bool: &gift},
+				{Name: "price", Comparison: "greater_than", Number: 9999.5},
+				{Name: "price", Comparison: "at_most", Number: 20000},
+				{Name: "quantity", Comparison: "less_than", Number: 3},
+				{Name: "size", Comparison: "in", StringValues: []string{"27"}},
+			}},
+		},
+	})
+	// Each visitor added an item to the cart at addedAt and opened a page at at.
+	addedAt := time.Date(2026, 12, 21, 9, 0, 0, 0, jst)
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	tests := []struct {
+		name      string
+		visitorID string
+		params    map[string]any
+		want      []string
+	}{
+		{name: "all_met", visitorID: "v-7f3a", params: map[string]any{"category": "sneakers", "gift": true, "price": 12000, "quantity": 1, "size": "27"}, want: []string{popup}},
+		{name: "another_listed_category", visitorID: "v-2c9d", params: map[string]any{"category": "sandals", "gift": true, "price": 12000, "quantity": 1, "size": "27"}, want: []string{popup}},
+		{name: "not_a_gift", visitorID: "v-91be", params: map[string]any{"category": "sneakers", "gift": false, "price": 12000, "quantity": 1, "size": "27"}, want: nil},
+		{name: "gift_as_a_string", visitorID: "v-4b1e", params: map[string]any{"category": "sneakers", "gift": "true", "price": 12000, "quantity": 1, "size": "27"}, want: nil},
+		{name: "decimal_just_above", visitorID: "v-8d02", params: map[string]any{"category": "sneakers", "gift": true, "price": 9999.6, "quantity": 1, "size": "27"}, want: []string{popup}},
+		{name: "exactly_greater_than_bound", visitorID: "v-3e5c", params: map[string]any{"category": "sneakers", "gift": true, "price": 9999.5, "quantity": 1, "size": "27"}, want: nil},
+		{name: "exactly_at_most_bound", visitorID: "v-6a9f", params: map[string]any{"category": "sneakers", "gift": true, "price": 20000, "quantity": 1, "size": "27"}, want: []string{popup}},
+		{name: "above_at_most_bound", visitorID: "v-0c7d", params: map[string]any{"category": "sneakers", "gift": true, "price": 20001, "quantity": 1, "size": "27"}, want: nil},
+		{name: "size_as_a_number", visitorID: "v-1d8e", params: map[string]any{"category": "sneakers", "gift": true, "price": 12000, "quantity": 1, "size": 27}, want: nil},
+		{name: "exactly_less_than_bound", visitorID: "v-5f2b", params: map[string]any{"category": "sneakers", "gift": true, "price": 12000, "quantity": 3, "size": "27"}, want: nil},
+	}
+	var events []collect.Event
+	triggers := make(map[string]int)
+	for _, tt := range tests {
+		events = append(events,
+			collect.Event{VisitorID: tt.visitorID, Name: "add_to_cart", Params: tt.params, URL: "/items/101", OccurredAt: addedAt, ReceivedAt: addedAt},
+			collect.Event{VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/", OccurredAt: at, ReceivedAt: at})
+		triggers[tt.visitorID] = len(events) - 1
+	}
+	recordEvents(t, pool, events)
+	decider := NewDecider(pool)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := events[triggers[tt.visitorID]]
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, []collect.Event{trigger}, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
+func TestDecideReadsAtMostTenThousandEventsForParameterConditions(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	popup := registerPopup(t, pool, Popup{
+		Headline:      "A coupon for sneakers",
+		ButtonLabel:   "Get the coupon",
+		ButtonURL:     "/coupons/sneakers",
+		Path:          "/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		BehaviorMatch: "all",
+		BehaviorConditions: []BehaviorCondition{
+			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1, ParameterConditions: []ParameterCondition{
+				{Name: "category", Comparison: "in", StringValues: []string{"sneakers"}},
+			}},
+		},
+	})
+	// Each user added sneakers to the cart on a computer, added other items again and again, half of them on the computer
+	// and the rest on a smartphone, and opened a page on the smartphone. The limit applies to the events of both browsers combined.
+	tests := []struct {
+		name     string
+		userID   string
+		computer string
+		phone    string
+		// others is the number of add_to_cart events of other items after the sneakers.
+		others int
+		want   []string
+	}{
+		{name: "sneakers_are_the_10000th", userID: "u-1001", computer: "v-7f3a", phone: "v-5e21", others: 9999, want: []string{popup}},
+		{name: "sneakers_are_the_10001st", userID: "u-2002", computer: "v-2c9d", phone: "v-8b47", others: 10000, want: nil},
+	}
+	// Each user's events occur every second, and the page view triggers the evaluation.
+	start := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	var events []collect.Event
+	triggers := make(map[string]int)
+	for _, tt := range tests {
+		events = append(events, collect.Event{VisitorID: tt.computer, UserID: tt.userID, Name: "add_to_cart", Params: map[string]any{"category": "sneakers"}, URL: "/items/101", OccurredAt: start, ReceivedAt: start})
+		for i := range tt.others {
+			at := start.Add(time.Duration(i+1) * time.Second)
+			visitorID := tt.computer
+			if i >= 5000 {
+				visitorID = tt.phone
+			}
+			events = append(events, collect.Event{VisitorID: visitorID, UserID: tt.userID, Name: "add_to_cart", Params: map[string]any{"category": "tshirts"}, URL: "/items/202", OccurredAt: at, ReceivedAt: at})
+		}
+		at := start.Add(time.Duration(tt.others+1) * time.Second)
+		events = append(events, collect.Event{VisitorID: tt.phone, UserID: tt.userID, Name: "page_view", Params: map[string]any{}, URL: "/", OccurredAt: at, ReceivedAt: at})
+		triggers[tt.phone] = len(events) - 1
+	}
+	recordEvents(t, pool, events)
+	decider := NewDecider(pool)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := events[triggers[tt.phone]]
+
+			decisions, _, err := decider.Decide(t.Context(), tt.phone, collect.Client{}, []collect.Event{trigger}, trigger.OccurredAt)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.phone, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.phone, diff)
+			}
+		})
+	}
+}
+
 func TestDecideCombinesThisSessionAndThePastNDays(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)

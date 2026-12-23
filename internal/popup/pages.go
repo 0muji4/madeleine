@@ -54,6 +54,35 @@ var templateFuncs = template.FuncMap{
 			return strconv.FormatFloat(c.Number, 'g', -1, 64)
 		}
 	},
+	// parameterValue formats the value of an event parameter condition as the marketer enters it. A number that could not be parsed is empty.
+	"parameterValue": func(c ParameterCondition) string {
+		switch {
+		case c.Comparison == "in":
+			return strings.Join(c.StringValues, ", ")
+		case c.Comparison == "is":
+			if c.Bool == nil {
+				return ""
+			}
+			return strconv.FormatBool(*c.Bool)
+		case math.IsNaN(c.Number):
+			return ""
+		default:
+			return strconv.FormatFloat(c.Number, 'g', -1, 64)
+		}
+	},
+	// parameterText describes an event parameter condition in the list of popups, such as "price is at least 10000".
+	"parameterText": func(c ParameterCondition) string {
+		switch c.Comparison {
+		case "in":
+			return c.Name + " is " + strings.Join(c.StringValues, " or ")
+		case "is":
+			return c.Name + " is " + strconv.FormatBool(*c.Bool)
+		default:
+			return c.Name + " is " + strings.ReplaceAll(c.Comparison, "_", " ") + " " + strconv.FormatFloat(c.Number, 'g', -1, 64)
+		}
+	},
+	// rowNumber is the number of the row at index i, as the form shows it.
+	"rowNumber": func(i int) int { return i + 1 },
 	"datetime": func(t time.Time, location *time.Location) string {
 		return t.In(location).Format("2006-01-02 15:04")
 	},
@@ -73,7 +102,7 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}</td>
 <td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}Match all{{else}}Match any{{end}}
 <ul>
-{{range .BehaviorConditions}}<li>{{with .Days}}In the past {{.}} {{if eq . 1}}day{{else}}days{{end}}, {{end}}{{if .EventName}}{{.EventName}}{{else}}page views of {{if eq .PathMatch "exact"}}{{.Path}}{{else}}paths starting with {{.Path}}{{end}}{{end}} {{if eq .Comparison "at_least"}}at least{{else}}fewer than{{end}} {{.Times}} {{if eq .Times 1}}time{{else}}times{{end}}
+{{range .BehaviorConditions}}<li>{{with .Days}}In the past {{.}} {{if eq . 1}}day{{else}}days{{end}}, {{end}}{{if .EventName}}{{.EventName}}{{with .ParameterConditions}} ({{range $i, $c := .}}{{if $i}}, {{end}}{{parameterText $c}}{{end}}){{end}}{{else}}page views of {{if eq .PathMatch "exact"}}{{.Path}}{{else}}paths starting with {{.Path}}{{end}}{{end}} {{if eq .Comparison "at_least"}}at least{{else}}fewer than{{end}} {{.Times}} {{if eq .Times 1}}time{{else}}times{{end}}
 {{end}}</ul>{{else}}None{{end}}</td>
 <td>{{if .HoldoutPercent}}{{.HoldoutPercent}}%{{else}}None{{end}}</td>
 <td>{{datetime .RegisteredAt $.Location}}</td>
@@ -160,8 +189,9 @@ In the app, the popup is shown only in versions at or above the first and below 
 <option value="any"{{if eq .Popup.BehaviorMatch "any"}} selected{{end}}>Match any</option>
 </select></label>
 <table>
-<tr><th>Period</th><th>Event name</th><th>Page view path</th><th>Path match</th><th>Count</th><th>Comparison</th></tr>
-{{range .ConditionRows}}<tr>
+<tr><th>Row</th><th>Period</th><th>Event name</th><th>Page view path</th><th>Path match</th><th>Count</th><th>Comparison</th></tr>
+{{range $i, $c := .ConditionRows}}<tr>
+<td>{{rowNumber $i}}</td>
 <td>Past <input type="number" name="condition_days" value="{{if gt .Days 0}}{{.Days}}{{end}}" min="1" max="30"> days</td>
 <td><input name="condition_event_name" value="{{.EventName}}" placeholder="add_to_cart"></td>
 <td><input name="condition_path" value="{{.Path}}" placeholder="/items/"></td>
@@ -170,6 +200,27 @@ In the app, the popup is shown only in versions at or above the first and below 
 <td><select name="condition_comparison"><option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>At least</option><option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>Fewer than</option></select></td>
 </tr>
 {{end}}</table>
+</fieldset>
+<fieldset>
+<legend>Event parameter conditions</legend>
+<p>Conditions on the event parameters of the behavior conditions with an event name. A behavior condition counts only the events that meet all of its parameter conditions. An event without the parameter, or with a value of another type, does not meet the condition. Empty rows are not registered.
+<table>
+<tr><th>Behavior condition</th><th>Parameter</th><th>Comparison</th><th>Value</th></tr>
+{{range .ParameterRows}}<tr>
+<td><select name="parameter_condition">{{$row := .Condition}}{{range $i, $c := $.ConditionRows}}<option value="{{rowNumber $i}}"{{if eq (rowNumber $i) $row}} selected{{end}}>Row {{rowNumber $i}}</option>{{end}}</select></td>
+<td><input name="parameter_name" value="{{.Name}}" placeholder="category"></td>
+<td><select name="parameter_comparison">
+<option value="in"{{if eq .Comparison "in"}} selected{{end}}>Is one of</option>
+<option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>At least</option>
+<option value="at_most"{{if eq .Comparison "at_most"}} selected{{end}}>At most</option>
+<option value="greater_than"{{if eq .Comparison "greater_than"}} selected{{end}}>Greater than</option>
+<option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>Less than</option>
+<option value="is"{{if eq .Comparison "is"}} selected{{end}}>Is true or false</option>
+</select></td>
+<td><input name="parameter_value" value="{{parameterValue .ParameterCondition}}" placeholder="sneakers, sandals"></td>
+</tr>
+{{end}}</table>
+<p>For "Is one of", enter the strings separated by commas. For "Is true or false", enter true or false. The other comparisons compare numbers.
 </fieldset>
 <p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required{{if .HoldoutLocked}} readonly{{end}}> %</label>
 The percentage of the users who match the delivery conditions that are not shown the popup, to compare their behavior with the users who see it. 0 shows the popup to every user.
@@ -217,6 +268,30 @@ const conditionRowCount = 5
 func (d formData) ConditionRows() []BehaviorCondition {
 	rows := make([]BehaviorCondition, conditionRowCount)
 	copy(rows, d.Popup.BehaviorConditions)
+	return rows
+}
+
+// parameterRowCount is the number of event parameter condition rows in the form when the popup has fewer conditions.
+const parameterRowCount = 5
+
+// parameterRow is an event parameter condition row of the form, with the number of the behavior condition row it belongs to.
+type parameterRow struct {
+	Condition int
+	ParameterCondition
+}
+
+// ParameterRows returns the event parameter condition rows of the form: the popup's conditions followed by empty rows.
+// An empty row belongs to the first behavior condition row, compares with "in" and shows an empty value.
+func (d formData) ParameterRows() []parameterRow {
+	var rows []parameterRow
+	for i, c := range d.Popup.BehaviorConditions {
+		for _, pc := range c.ParameterConditions {
+			rows = append(rows, parameterRow{Condition: i + 1, ParameterCondition: pc})
+		}
+	}
+	for len(rows) < parameterRowCount {
+		rows = append(rows, parameterRow{Condition: 1, ParameterCondition: ParameterCondition{Comparison: "in"}})
+	}
 	return rows
 }
 

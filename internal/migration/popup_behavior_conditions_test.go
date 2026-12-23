@@ -83,3 +83,49 @@ func TestPopupsRegisteredBeforeBehaviorConditionsMatchAll(t *testing.T) {
 		t.Errorf("popup registered without behavior_match = (%q, %d conditions), want (%q, %d conditions)", gotMatch, gotConditions, wantMatch, wantConditions)
 	}
 }
+
+func TestPopupBehaviorParameterConditionConstraints(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO popups (popup_id, headline, body, button_label, button_url, path, path_match, starts_at, ends_at, registered_at)
+		VALUES ('4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', 'A coupon for sneakers', '', 'Get the coupon', '/coupons/sneakers', '/', 'prefix',
+			'2026-12-20 00:00+09', '2026-12-31 23:59+09', '2026-12-14 12:00+09');
+		INSERT INTO popup_behavior_conditions (popup_id, ordinal, event_name, times, comparison, days)
+		VALUES ('4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', 1, 'add_to_cart', 1, 'at_least', 7)`); err != nil {
+		t.Fatalf("storing a popup with a behavior condition: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		values  string
+		wantErr bool
+	}{
+		{name: "strings", values: "1, 1, 'category', 'in', '{sneakers,sandals}', NULL, NULL", wantErr: false},
+		{name: "number", values: "1, 1, 'price', 'at_least', NULL, 10000, NULL", wantErr: false},
+		{name: "boolean", values: "1, 1, 'gift', 'is', NULL, NULL, true", wantErr: false},
+		{name: "no_behavior_condition", values: "2, 1, 'category', 'in', '{sneakers}', NULL, NULL", wantErr: true},
+		{name: "empty_name", values: "1, 1, '', 'in', '{sneakers}', NULL, NULL", wantErr: true},
+		{name: "unknown_comparison", values: "1, 1, 'price', 'equal', NULL, 10000, NULL", wantErr: true},
+		{name: "strings_without_values", values: "1, 1, 'category', 'in', '{}', NULL, NULL", wantErr: true},
+		{name: "strings_with_a_number", values: "1, 1, 'category', 'in', '{sneakers}', 10000, NULL", wantErr: true},
+		{name: "number_without_a_number", values: "1, 1, 'price', 'at_least', NULL, NULL, NULL", wantErr: true},
+		{name: "number_with_a_boolean", values: "1, 1, 'price', 'at_least', NULL, 10000, true", wantErr: true},
+		{name: "boolean_without_a_boolean", values: "1, 1, 'gift', 'is', NULL, NULL, NULL", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tx, err := pool.Begin(t.Context())
+			if err != nil {
+				t.Fatalf("beginning a transaction: %v", err)
+			}
+			defer tx.Rollback(t.Context())
+
+			_, err = tx.Exec(t.Context(), "INSERT INTO popup_behavior_parameter_conditions VALUES ('4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a', "+tt.values+")")
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("INSERT INTO popup_behavior_parameter_conditions VALUES (..., %s): error = %v, wantErr %v", tt.values, err, tt.wantErr)
+			}
+		})
+	}
+}

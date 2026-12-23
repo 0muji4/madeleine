@@ -78,7 +78,7 @@ The delivery server also includes, as before, the event names of behavior condit
 
 ### Pages for operators
 
-The delivery server adds to the row of an event name behavior condition the inputs for adding event parameter conditions. The marketer chooses the parameter name and the type of the value, and enters, according to the type, a list of values, a comparison and a number, or true or false. The list page shows a condition as a sentence such as "add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days".
+The delivery server adds to the form a table of event parameter conditions, in which each row chooses the behavior condition row it belongs to. The marketer enters the parameter name, chooses a comparison, and enters, according to the comparison, a list of values, a number, or true or false. The comparison determines the type of the value: "Is one of" compares strings, "Is true or false" compares booleans, and the others compare numbers. The list page shows a condition as a sentence such as "add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days".
 
 ## References
 

@@ -3,6 +3,7 @@ package popup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -28,7 +29,11 @@ const popupColumns = `
 			first_used_from, first_used_before, languages, countries,
 			array_to_string(app_version_from, '.') AS app_version_from, array_to_string(app_version_before, '.') AS app_version_before,
 			(
-				SELECT json_agg(c ORDER BY c.ordinal)
+				SELECT json_agg(to_jsonb(c) || jsonb_build_object('parameter_conditions', (
+					SELECT json_agg(pc ORDER BY pc.ordinal)
+					FROM popup_behavior_parameter_conditions AS pc
+					WHERE pc.popup_id = c.popup_id AND pc.condition_ordinal = c.ordinal
+				)) ORDER BY c.ordinal)
 				FROM popup_behavior_conditions AS c
 				WHERE c.popup_id = popups.popup_id
 			) AS behavior_conditions,
@@ -122,6 +127,19 @@ func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, co
 			popupID, i+1, c.EventName, c.Path, c.PathMatch, c.Times, c.Comparison, c.Days)
 		if err != nil {
 			return err
+		}
+		for j, pc := range c.ParameterConditions {
+			var number *float64
+			if pc.Comparison != "in" && pc.Comparison != "is" {
+				number = &pc.Number
+			}
+			_, err := tx.Exec(ctx, `
+				INSERT INTO popup_behavior_parameter_conditions (popup_id, condition_ordinal, ordinal, name, comparison, string_values, number, bool)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				popupID, i+1, j+1, pc.Name, pc.Comparison, pc.StringValues, number, pc.Bool)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -339,6 +357,56 @@ func countEvents(ctx context.Context, pool *pgxpool.Pool, visitorID, name string
 			) AS newest_in_range
 			LIMIT $5
 		) AS newest`, visitorID, name, from, to, limit).Scan(&count)
+	return count, err
+}
+
+// numberOperators are the SQL operators of the comparisons of numbers in parameter conditions.
+var numberOperators = map[string]string{"at_least": ">=", "at_most": "<=", "greater_than": ">", "less_than": "<"}
+
+// countMatchingEvents counts, up to c.Times, the c.EventName events that meet all of c's parameter conditions
+// among the newest readLimit such events that the user of the latest period of the visitor visitorID caused from from to to.
+func countMatchingEvents(ctx context.Context, pool *pgxpool.Pool, visitorID string, c BehaviorCondition, from, to time.Time, readLimit int) (int, error) {
+	args := []any{visitorID, c.EventName, from, to, readLimit, c.Times}
+	filters := make([]string, len(c.ParameterConditions))
+	for i, pc := range c.ParameterConditions {
+		args = append(args, pc.Name)
+		value := fmt.Sprintf("params -> $%d::text", len(args))
+		switch pc.Comparison {
+		case "in":
+			args = append(args, pc.StringValues)
+			filters[i] = fmt.Sprintf("jsonb_typeof(%s) = 'string' AND (%[1]s) #>> '{}' = ANY ($%d::text[])", value, len(args))
+		case "is":
+			args = append(args, *pc.Bool)
+			filters[i] = fmt.Sprintf("%s = to_jsonb($%d::boolean)", value, len(args))
+		default:
+			args = append(args, pc.Number)
+			// The cast of a value that is not a number fails, so the CASE casts only numbers. A NULL result does not match.
+			filters[i] = fmt.Sprintf("CASE WHEN jsonb_typeof(%s) = 'number' THEN (%[1]s)::float8 %s $%d END", value, numberOperators[pc.Comparison], len(args))
+		}
+	}
+	var count int
+	err := pool.QueryRow(ctx, `
+		WITH`+userRanges+`
+		SELECT count(*)
+		FROM (
+			SELECT
+			FROM (
+				SELECT params, occurred_at
+				FROM ranges, LATERAL (
+					SELECT params, occurred_at
+					FROM events
+					WHERE visitor_id = ranges.visitor_id AND name = $2
+						AND occurred_at BETWEEN greatest($3, ranges.started_at) AND $4
+						AND (ranges.ended_at IS NULL OR occurred_at < ranges.ended_at)
+					ORDER BY occurred_at DESC
+					LIMIT $5
+				) AS newest_in_range
+				ORDER BY occurred_at DESC
+				LIMIT $5
+			) AS newest
+			WHERE `+strings.Join(filters, " AND ")+`
+			LIMIT $6
+		) AS matching`, args...).Scan(&count)
 	return count, err
 }
 

@@ -90,6 +90,38 @@ func TestPagesShowRegisteredBehaviorConditions(t *testing.T) {
 	}
 }
 
+func TestPagesShowRegisteredParameterConditions(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	want := validForm()
+	want["condition_path"][0], want["condition_path_match"][0], want["condition_times"][0] = "/items/", "prefix", "3"
+	want["condition_event_name"][1], want["condition_times"][1], want["condition_days"][1] = "add_to_cart", "1", "7"
+	want["parameter_condition"] = []string{"2", "2", "2", "1", "1"}
+	want["parameter_name"] = []string{"category", "price", "gift", "", ""}
+	want["parameter_comparison"] = []string{"in", "at_least", "is", "in", "in"}
+	want["parameter_value"] = []string{"sneakers, sandals", "10000", "true", "", ""}
+	rec := httptest.NewRecorder()
+	pages.Create(rec, formRequest("/popups", want))
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("POST /popups: status = %d, want %d\n%s", rec.Code, http.StatusSeeOther, rec.Body)
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	id := popups[0].ID
+	req := httptest.NewRequest(http.MethodGet, "/popups/"+id, nil)
+	req.SetPathValue("id", id)
+	rec = httptest.NewRecorder()
+
+	pages.Edit(rec, req)
+
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
+	}
+}
+
 func TestPagesShowRegisteredAttributeConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -216,9 +248,20 @@ func TestPagesListBehaviorConditions(t *testing.T) {
 		{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
 		{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
 	}
+	// This is the popup of Table 2 in PRD: Behavior conditions on event parameter values, with a condition on a boolean added.
+	gift := true
+	sneakers := table1
+	sneakers.BehaviorConditions = []BehaviorCondition{
+		{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 7, ParameterConditions: []ParameterCondition{
+			{Name: "category", Comparison: "in", StringValues: []string{"sneakers", "sandals"}},
+			{Name: "price", Comparison: "at_least", Number: 10000},
+			{Name: "gift", Comparison: "is", Bool: &gift},
+		}},
+	}
 	registerPopup(t, pool, table1)
 	registerPopup(t, pool, cart)
 	registerPopup(t, pool, pastDay)
+	registerPopup(t, pool, sneakers)
 	want := []string{
 		"Match all",
 		"page views of paths starting with /items/ at least 3 times",
@@ -227,6 +270,7 @@ func TestPagesListBehaviorConditions(t *testing.T) {
 		"page views of /cart at least 1 time",
 		"In the past 1 day, add_to_cart at least 1 time",
 		"In the past 1 day, purchase fewer than 1 time",
+		"In the past 7 days, add_to_cart (category is sneakers or sandals, price is at least 10000, gift is true) at least 1 time",
 	}
 	rec := httptest.NewRecorder()
 
@@ -260,6 +304,16 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 	zeroDaysShown := validForm()
 	zeroDaysShown["condition_event_name"][0] = "add_to_cart"
 	zeroDaysShown["condition_times"][0] = "1"
+	parameterOnPageView := validForm()
+	parameterOnPageView["condition_path"][0], parameterOnPageView["condition_path_match"][0], parameterOnPageView["condition_times"][0] = "/items/", "prefix", "3"
+	parameterOnPageView["parameter_name"][0], parameterOnPageView["parameter_value"][0] = "category", "sneakers"
+	priceInYen := validForm()
+	priceInYen["condition_event_name"][0], priceInYen["condition_times"][0] = "add_to_cart", "1"
+	priceInYen["parameter_name"][0], priceInYen["parameter_comparison"][0], priceInYen["parameter_value"][0] = "price", "at_least", "10000 yen"
+	// A number that could not be parsed is shown as an empty input.
+	priceInYenShown := validForm()
+	priceInYenShown["condition_event_name"][0], priceInYenShown["condition_times"][0] = "add_to_cart", "1"
+	priceInYenShown["parameter_name"][0], priceInYenShown["parameter_comparison"][0] = "price", "at_least"
 	tests := []struct {
 		name        string
 		form        url.Values
@@ -269,6 +323,8 @@ func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
 		{name: "zero_times", form: zeroTimes, wantMessage: "Enter an integer of 1 or more as the count of the behavior condition.", wantForm: zeroTimesShown},
 		{name: "zero_days", form: zeroDays, wantMessage: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty.", wantForm: zeroDaysShown},
 		{name: "31_days", form: days31, wantMessage: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty.", wantForm: days31},
+		{name: "parameter_on_page_view", form: parameterOnPageView, wantMessage: "Event parameter conditions apply only to behavior conditions with an event name.", wantForm: parameterOnPageView},
+		{name: "price_in_yen", form: priceInYen, wantMessage: "Enter a number in each event parameter condition that compares numbers.", wantForm: priceInYenShown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

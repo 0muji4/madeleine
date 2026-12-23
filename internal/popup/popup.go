@@ -76,6 +76,21 @@ type BehaviorCondition struct {
 	Comparison string `json:"comparison"`
 	// Days is the number of days over which events are counted. 0 means "this session".
 	Days int `json:"days"`
+	// ParameterConditions are the conditions on the event parameters, all of which an event must meet to be counted.
+	// A page view condition has none.
+	ParameterConditions []ParameterCondition `json:"parameter_conditions"`
+}
+
+// ParameterCondition is a condition on the value of an event parameter.
+type ParameterCondition struct {
+	Name string `json:"name"`
+	// Comparison is "in", which matches a string value equal to one of StringValues, "is", which matches a boolean value equal to Bool,
+	// or "at_least", "at_most", "greater_than" or "less_than", which compare a number value with Number.
+	Comparison   string   `json:"comparison"`
+	StringValues []string `json:"string_values"`
+	Number       float64  `json:"number"`
+	// Bool is nil unless Comparison is "is". It is also nil when the entered value is neither true nor false.
+	Bool *bool `json:"bool"`
 }
 
 // formError is the reason why a value that a marketer entered is rejected.
@@ -309,19 +324,22 @@ func checkUserPropertyCondition(c UserPropertyCondition) error {
 	return nil
 }
 
-// behaviorConditionsInForm returns the non-empty behavior condition rows of the form. It does not validate the values.
+// behaviorConditionsInForm returns the non-empty behavior condition rows of the form, with their parameter conditions. It does not validate the values.
 // Browsers send each field of the behavior conditions once per row, in row order.
+// A row that has parameter conditions is not empty, so that checkBehaviorCondition rejects parameter conditions on an empty row.
 func behaviorConditionsInForm(form url.Values) []BehaviorCondition {
+	parameters := parameterConditionsInForm(form)
 	var conditions []BehaviorCondition
 	for i, eventName := range form["condition_event_name"] {
 		c := BehaviorCondition{
-			EventName:  strings.TrimSpace(eventName),
-			Path:       strings.TrimSpace(form["condition_path"][i]),
-			Comparison: form["condition_comparison"][i],
+			EventName:           strings.TrimSpace(eventName),
+			Path:                strings.TrimSpace(form["condition_path"][i]),
+			Comparison:          form["condition_comparison"][i],
+			ParameterConditions: parameters[i+1],
 		}
 		times := strings.TrimSpace(form["condition_times"][i])
 		days := strings.TrimSpace(form["condition_days"][i])
-		if c.EventName == "" && c.Path == "" && times == "" && days == "" {
+		if c.EventName == "" && c.Path == "" && times == "" && days == "" && c.ParameterConditions == nil {
 			continue
 		}
 		// Browsers send the value of the match select also for an event name row, so read it only for a row with a path.
@@ -363,6 +381,75 @@ func checkBehaviorCondition(c BehaviorCondition) error {
 	}
 	if c.Days < 0 || c.Days > 30 {
 		return &formError{field: "behavior_conditions", message: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty."}
+	}
+	if c.Path != "" && c.ParameterConditions != nil {
+		return &formError{field: "parameter_conditions", message: "Event parameter conditions apply only to behavior conditions with an event name."}
+	}
+	for _, pc := range c.ParameterConditions {
+		if err := checkParameterCondition(pc); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parameterConditionsInForm returns the non-empty event parameter condition rows of the form, by the number of the behavior condition row they belong to.
+// It does not validate the values. Browsers send each field of the parameter conditions once per row, in row order.
+// A number that cannot be parsed becomes NaN, and a boolean other than true or false becomes nil, which checkParameterCondition rejects.
+func parameterConditionsInForm(form url.Values) map[int][]ParameterCondition {
+	conditions := map[int][]ParameterCondition{}
+	for i, name := range form["parameter_name"] {
+		name = strings.TrimSpace(name)
+		value := strings.TrimSpace(form["parameter_value"][i])
+		if name == "" && value == "" {
+			continue
+		}
+		c := ParameterCondition{Name: name, Comparison: form["parameter_comparison"][i]}
+		switch c.Comparison {
+		case "in":
+			for v := range strings.SplitSeq(value, ",") {
+				if v = strings.TrimSpace(v); v != "" {
+					c.StringValues = append(c.StringValues, v)
+				}
+			}
+		case "is":
+			if value == "true" || value == "false" {
+				b := value == "true"
+				c.Bool = &b
+			}
+		default:
+			c.Number = math.NaN()
+			if n, err := strconv.ParseFloat(value, 64); err == nil {
+				c.Number = n
+			}
+		}
+		// The select offers the numbers of the behavior condition rows, so an unparsable number attaches the condition to no row.
+		row, _ := strconv.Atoi(form["parameter_condition"][i])
+		conditions[row] = append(conditions[row], c)
+	}
+	return conditions
+}
+
+// checkParameterCondition returns a formError if c cannot be registered.
+func checkParameterCondition(c ParameterCondition) error {
+	if c.Name == "" {
+		return &formError{field: "parameter_name", message: "Enter the parameter name of each event parameter condition."}
+	}
+	switch c.Comparison {
+	case "in":
+		if c.StringValues == nil {
+			return &formError{field: "parameter_value", message: "Enter the values of each event parameter condition, separated by commas."}
+		}
+	case "is":
+		if c.Bool == nil {
+			return &formError{field: "parameter_value", message: "Enter true or false in each event parameter condition that compares booleans."}
+		}
+	case "at_least", "at_most", "greater_than", "less_than":
+		if math.IsNaN(c.Number) || math.IsInf(c.Number, 0) {
+			return &formError{field: "parameter_value", message: "Enter a number in each event parameter condition that compares numbers."}
+		}
+	default:
+		return &formError{field: "parameter_comparison", message: "Choose how to compare in each event parameter condition."}
 	}
 	return nil
 }

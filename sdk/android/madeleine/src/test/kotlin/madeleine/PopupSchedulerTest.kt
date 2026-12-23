@@ -364,4 +364,191 @@ class PopupSchedulerTest {
         assertEquals(emptyList<Popup>(), shownBeforeTheImage)
         assertEquals(listOf(sale), shown)
     }
+
+    @Test
+    fun discardsThePopupWaitingForItsImageWhenTheSuppressionStarts() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        var loading: ((ByteArray?) -> Unit)? = null
+        val shown = mutableListOf<Popup>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loading = loaded }) { popup, _, _ ->
+            shown.add(popup)
+        }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.receive(response)
+                scheduler.startSuppression("checkout_sheet")
+                scheduler.endSuppression("checkout_sheet")
+                loading?.invoke(null)
+            },
+        ).get()
+
+        assertEquals(emptyList<Popup>(), shown)
+    }
+
+    @Test
+    fun showsAPopupDiscardedDuringTheSuppressionOnTheNextScreen() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val shown = mutableListOf<Popup>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 15_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
+        val first = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+        val second = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.startSuppression("checkout_sheet")
+                scheduler.receive(first)
+                scheduler.endSuppression("checkout_sheet")
+                scheduler.screenChanged()
+                scheduler.eventOccurred("5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", viewedAt + 10_000)
+                scheduler.receive(second)
+            },
+        ).get()
+
+        assertEquals(listOf(sale), shown)
+    }
+
+    @Test
+    fun measuresNoHeldOutPopupThatArrivesDuringTheSuppression() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val tracked = mutableListOf<List<String>>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loaded(null) }) { _, _, _ -> }
+        scheduler.track = { name, popupId -> tracked.add(listOf(name, popupId)) }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder()
+                    .setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c")
+                    .setPopup(sale)
+                    .setDelayMs(5_000)
+                    .setHoldout(true),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.startSuppression("checkout_sheet")
+                scheduler.receive(response)
+            },
+        ).get()
+
+        assertEquals(emptyList<List<String>>(), tracked)
+    }
+
+    @Test
+    fun showsAPopupWhenNoIdentifierThatSuppressesPopupsRemains() {
+        data class Case(val name: String, val starts: List<String>, val ends: List<String>, val want: List<Popup>)
+        val tests = listOf(
+            Case("another identifier remains", listOf("tie_up_page", "checkout_sheet"), listOf("checkout_sheet"), emptyList()),
+            Case(
+                "the suppression started twice with one identifier is ended once",
+                listOf("checkout_sheet", "checkout_sheet"),
+                listOf("checkout_sheet"),
+                listOf(sale),
+            ),
+        )
+        for (tt in tests) {
+            val executor = Executors.newSingleThreadScheduledExecutor()
+            val shown = mutableListOf<Popup>()
+            val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+                shown.add(popup)
+            }
+            val response = CollectResponse.newBuilder()
+                .addDecisions(
+                    PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+                )
+                .build()
+
+            executor.submit(
+                Runnable {
+                    tt.starts.forEach(scheduler::startSuppression)
+                    tt.ends.forEach(scheduler::endSuppression)
+                    scheduler.screenChanged()
+                    scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                    scheduler.receive(response)
+                },
+            ).get()
+
+            assertEquals(tt.name, tt.want, shown)
+        }
+    }
+
+    @Test
+    fun keepsSuppressingPopupsOnTheNextScreen() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val shown = mutableListOf<Popup>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, loaded -> loaded(null) }) { popup, _, _ ->
+            shown.add(popup)
+        }
+        val response = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+
+        executor.submit(
+            Runnable {
+                scheduler.startSuppression("checkout_sheet")
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.receive(response)
+            },
+        ).get()
+
+        assertEquals(emptyList<Popup>(), shown)
+    }
+
+    @Test
+    fun logsTheIdentifiersThatSuppressPopupsWhenItDiscardsAPopup() {
+        val executor = Executors.newSingleThreadScheduledExecutor()
+        val logged = mutableListOf<String>()
+        val scheduler = PopupScheduler(executor, { viewedAt + 5_000 }, { _, _ -> }) { _, _, _ -> }
+        scheduler.log = { message -> logged.add(message) }
+        val first = CollectResponse.newBuilder()
+            .addDecisions(
+                PopupDecision.newBuilder().setEventId("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c").setPopup(sale).setDelayMs(5_000),
+            )
+            .build()
+        val second = CollectResponse.newBuilder()
+            .addDecisions(PopupDecision.newBuilder().setEventId("5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d").setPopup(coupon))
+            .build()
+        val want = listOf(
+            "discarded the popup 0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21 because popups are suppressed for tie_up_page",
+            "discarded the popup 7a1f3c5e-9b2d-4e6f-8a0c-1d3e5f7a9b2c because popups are suppressed for checkout_sheet, tie_up_page",
+        )
+
+        executor.submit(
+            Runnable {
+                scheduler.screenChanged()
+                scheduler.eventOccurred("0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", viewedAt)
+                scheduler.eventOccurred("5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", viewedAt + 3_000)
+                scheduler.receive(first)
+                scheduler.startSuppression("tie_up_page")
+                scheduler.startSuppression("checkout_sheet")
+                scheduler.receive(second)
+            },
+        ).get()
+
+        assertEquals(want, logged)
+    }
 }

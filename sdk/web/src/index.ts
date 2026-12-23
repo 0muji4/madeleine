@@ -75,6 +75,23 @@ export function setUserProperty(
 }
 
 /**
+ * Starts suppressing popups, such as while a payment sheet is open. While any suppression continues,
+ * the SDK discards the popups that arrive and sends neither popup_impression nor popup_holdout.
+ * It can be called before init, and the suppression lasts until endPopupSuppression is called with the same id or the page is reloaded.
+ *
+ * @param id An identifier of the suppression, such as checkout_sheet. Include the name of the component,
+ *   so that another component that ends its own suppression does not end this one.
+ */
+export function startPopupSuppression(id: string): void {
+  popups.startSuppression(id);
+}
+
+/** Ends the suppression of popups that startPopupSuppression started with id. */
+export function endPopupSuppression(id: string): void {
+  popups.endSuppression(id);
+}
+
+/**
  * Starts measuring page views and sending events when the tab becomes hidden.
  * Call it once each time a page loads. On pages where a member is logged in, pass the member's user ID.
  */

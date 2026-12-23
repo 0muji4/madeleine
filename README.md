@@ -63,13 +63,21 @@ In every SDK:
 
 - Event names that start with `popup_` are reserved for the popups that the SDK shows.
 - The delivery server uses the user ID without verifying it. Use an ID that is hard to guess, not an email address or a sequential number.
+- While a suppression started with `startPopupSuppression` continues, the SDK discards the popups that arrive and sends neither `popup_impression` nor `popup_holdout`. The SDK suppresses popups until every identifier passed to `startPopupSuppression` is passed to `endPopupSuppression`, so include the name of the component in the identifier. On a website, a suppression ends when the page is reloaded. In an app, it ends when the app exits.
 
 ### Website
 
 The SDK is the npm package `@madeleine/web`. It is not published to the npm registry yet. Run `npm pack` in `sdk/web` to build `madeleine-web-0.0.0.tgz`, and `npm install` that file in your website's project.
 
 ```ts
-import {init, setUserId, setUserProperty, track} from '@madeleine/web';
+import {
+  endPopupSuppression,
+  init,
+  setUserId,
+  setUserProperty,
+  startPopupSuppression,
+  track,
+} from '@madeleine/web';
 
 // Call init once each time a page loads. On pages where a member is logged in, pass the member's user ID.
 init({userId: currentMember?.id, queryParams: ['utm_source']});
@@ -82,6 +90,10 @@ setUserProperty('plan', 'free');
 
 // When the member logs out without a page load, remove the user ID.
 setUserId();
+
+// Suppress popups while a payment sheet is open.
+startPopupSuppression('checkout_sheet');
+endPopupSuppression('checkout_sheet');
 ```
 
 - The SDK sends events to `/madeleine/v1/events` and loads uploaded popup images from `/madeleine/images/`, both on the website's own origin.
@@ -116,6 +128,10 @@ Madeleine.setUserID(nil)
 
 // When the app learns or changes an attribute of the user, set it as a user property. Pass nil to clear it.
 Madeleine.setUserProperty("plan", "free")
+
+// Suppress popups while a payment sheet is open.
+Madeleine.startPopupSuppression("checkout_sheet")
+Madeleine.endPopupSuppression("checkout_sheet")
 ```
 
 The screens are UIViewControllers, and the SDK learns that one has come to the front by replacing `viewDidAppear(_:)` of UIViewController. In SwiftUI apps, or if another library also replaces that method, pass `measuresScreenViews: false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears.
@@ -152,6 +168,10 @@ Madeleine.setUserId(null)
 
 // When the app learns or changes an attribute of the user, set it as a user property. Pass null to clear it.
 Madeleine.setUserProperty("plan", "free")
+
+// Suppress popups while a payment sheet is open.
+Madeleine.startPopupSuppression("checkout_sheet")
+Madeleine.endPopupSuppression("checkout_sheet")
 ```
 
 The screens are Activities. In apps that switch screens within one Activity, pass `measuresScreenViews = false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears. The back operation closes a popup.

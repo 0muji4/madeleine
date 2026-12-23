@@ -72,13 +72,17 @@ const shownPopupMemoryMs = 24 * 60 * 60 * 1000;
 
 /**
  * Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred.
- * A page shows at most one popup.
+ * A page shows at most one popup, and none while popups are suppressed.
  */
 export class PopupScheduler {
   // Remember, for each event ID, the occurrence time (Unix time in milliseconds) of the events on the current page.
   private pageEvents = new Map<string, number>();
   private shownOnPage = false;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private waiting:
+    {popupId: string; timer: ReturnType<typeof setTimeout>} | undefined;
+  // Keep the identifiers only in page memory so that a suppression left by a page ends when the next page loads.
+  // Keep them across page views, because the next screen of a single-page application can start its suppression first.
+  private readonly suppressing = new Set<string>();
   // The same popup can arrive on the next page of the same tab before the delivery server records the popup_impression or popup_holdout,
   // so remember per tab when each popup was shown.
   private readonly shown = new Map(Object.entries(loadShownPopups()));
@@ -89,7 +93,8 @@ export class PopupScheduler {
   /** Receives an event that occurred on the user's current page. A page view discards the popups of the previous page. */
   eventOccurred(event: Event): void {
     if (event.name === 'page_view') {
-      clearTimeout(this.timer);
+      clearTimeout(this.waiting?.timer);
+      this.waiting = undefined;
       this.pageEvents = new Map();
       this.shownOnPage = false;
     }
@@ -99,6 +104,7 @@ export class PopupScheduler {
   /**
    * Shows each popup in response triggered by an event on the current page when delayMs has passed since the triggering event occurred.
    * If it arrives after that time, it shows the popup at once. If a popup is waiting to be shown, a later one replaces it.
+   * While popups are suppressed, it discards the popups.
    */
   receive(response: CollectResponse): void {
     for (const {eventId, popup, delayMs, holdout} of response.decisions) {
@@ -111,12 +117,40 @@ export class PopupScheduler {
       ) {
         continue;
       }
-      clearTimeout(this.timer);
-      this.timer = setTimeout(
-        () => this.show(popup, holdout),
-        occurredAtMs + delayMs - Date.now(),
-      );
+      if (this.suppressing.size > 0) {
+        this.logDiscarded(popup.popupId);
+        continue;
+      }
+      clearTimeout(this.waiting?.timer);
+      this.waiting = {
+        popupId: popup.popupId,
+        timer: setTimeout(
+          () => this.show(popup, holdout),
+          occurredAtMs + delayMs - Date.now(),
+        ),
+      };
     }
+  }
+
+  /** Suppresses popups until endSuppression is called with every id passed here, and discards the popup waiting to be shown. */
+  startSuppression(id: string): void {
+    this.suppressing.add(id);
+    if (this.waiting !== undefined) {
+      clearTimeout(this.waiting.timer);
+      this.logDiscarded(this.waiting.popupId);
+      this.waiting = undefined;
+    }
+  }
+
+  /** Removes id from the identifiers that suppress popups. */
+  endSuppression(id: string): void {
+    this.suppressing.delete(id);
+  }
+
+  private logDiscarded(popupId: string): void {
+    console.info(
+      `madeleine: discarded the popup ${popupId} because popups are suppressed for ${[...this.suppressing].sort().join(', ')}`,
+    );
   }
 
   /** Reports whether this tab showed the popup whose ID is popupId within the past 24 hours. */
@@ -128,6 +162,7 @@ export class PopupScheduler {
   }
 
   private show(popup: Popup, holdout: boolean): void {
+    this.waiting = undefined;
     this.shownOnPage = true;
     this.shown.set(popup.popupId, Date.now());
     saveShownPopups(Object.fromEntries(this.shown));

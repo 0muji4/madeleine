@@ -11,7 +11,8 @@ private const val SHOWN_POPUP_MEMORY_MS = 24 * 60 * 60 * 1000L
 
 /**
  * Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred
- * and its image has loaded, if no screen view has occurred since the event. A screen shows at most one popup.
+ * and its image has loaded, if no screen view has occurred since the event. A screen shows at most one popup,
+ * and no screen shows one while popups are suppressed.
  *
  * Call its methods only on the thread of [executor].
  */
@@ -39,11 +40,15 @@ internal class PopupScheduler(
     /** Measures an interaction with a popup: the event name and the popup ID. */
     var track: (String, String) -> Unit = { _, _ -> }
 
+    /** Writes a message to the developer log. */
+    var log: (String) -> Unit = {}
+
     // Remember the occurrence time of each event on the screen in front, by event ID.
     private val screenEvents = mutableMapOf<String, Long>()
     private var shownOnScreen = false
     private var waiting: Waiting? = null
     private var timer: ScheduledFuture<*>? = null
+    private val suppressing = mutableSetOf<String>()
 
     // The same popup can arrive on the next screen before the delivery server records the popup_impression or popup_holdout,
     // so remember when each popup was shown (Unix time in milliseconds) while the app runs.
@@ -66,12 +71,16 @@ internal class PopupScheduler(
     /**
      * Loads the image of each popup in [response] triggered by an event on the screen in front at once,
      * and shows the popup when its delay has passed since the event occurred and the image has loaded.
-     * If a popup is waiting to be shown, a later one replaces it.
+     * If a popup is waiting to be shown, a later one replaces it. While popups are suppressed, it discards the popups.
      */
     fun receive(response: CollectResponse) {
         for (decision in response.decisionsList) {
             val occurredAtMs = screenEvents[decision.eventId]
             if (shownOnScreen || occurredAtMs == null || !decision.hasPopup() || shownRecently(decision.popup.popupId)) {
+                continue
+            }
+            if (suppressing.isNotEmpty()) {
+                logDiscarded(decision.popup.popupId)
                 continue
             }
             timer?.cancel(false)
@@ -97,6 +106,25 @@ internal class PopupScheduler(
                 displayIfReady(next)
             }
         }
+    }
+
+    /** Suppresses popups until [endSuppression] is called with every [id] passed here, and discards the popup waiting to be shown. */
+    fun startSuppression(id: String) {
+        suppressing.add(id)
+        val discarded = waiting ?: return
+        timer?.cancel(false)
+        timer = null
+        waiting = null
+        logDiscarded(discarded.popup.popupId)
+    }
+
+    /** Removes [id] from the identifiers that suppress popups. */
+    fun endSuppression(id: String) {
+        suppressing.remove(id)
+    }
+
+    private fun logDiscarded(popupId: String) {
+        log("discarded the popup $popupId because popups are suppressed for ${suppressing.sorted().joinToString()}")
     }
 
     /** Reports whether the app showed the popup whose ID is [popupId] within the past 24 hours. */

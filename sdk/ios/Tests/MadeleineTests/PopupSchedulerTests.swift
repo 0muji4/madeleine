@@ -350,4 +350,195 @@ final class PopupSchedulerTests: XCTestCase {
     XCTAssertEqual(shownBeforeTheImage, [])
     XCTAssertEqual(shown, [sale])
   }
+
+  func testDiscardsThePopupWaitingForItsImageWhenTheSuppressionStarts() {
+    let queue = DispatchQueue(label: #function)
+    var loading: ((Data?) -> Void)?
+    var shown: [Madeleine_V1_Popup] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loading = loaded },
+      show: { popup, _, _ in shown.append(popup) })
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.receive(response)
+      scheduler.startSuppression("checkout_sheet")
+      scheduler.endSuppression("checkout_sheet")
+      loading?(nil)
+    }
+
+    XCTAssertEqual(shown, [])
+  }
+
+  func testShowsAPopupDiscardedDuringTheSuppressionOnTheNextScreen() {
+    let queue = DispatchQueue(label: #function)
+    var shown: [Madeleine_V1_Popup] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(15) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
+    let first = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+    let second = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.startSuppression("checkout_sheet")
+      scheduler.receive(first)
+      scheduler.endSuppression("checkout_sheet")
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", at: viewedAt.addingTimeInterval(10))
+      scheduler.receive(second)
+    }
+
+    XCTAssertEqual(shown, [sale])
+  }
+
+  func testMeasuresNoHeldOutPopupThatArrivesDuringTheSuppression() {
+    let queue = DispatchQueue(label: #function)
+    var tracked: [[String]] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loaded(nil) },
+      show: { _, _, _ in })
+    scheduler.track = { name, popupID in tracked.append([name, popupID]) }
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+        $0.holdout = true
+      }]
+    }
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.startSuppression("checkout_sheet")
+      scheduler.receive(response)
+    }
+
+    XCTAssertEqual(tracked, [])
+  }
+
+  func testShowsAPopupWhenNoIdentifierThatSuppressesPopupsRemains() {
+    let tests: [(name: String, starts: [String], ends: [String], want: [Madeleine_V1_Popup])] = [
+      (
+        name: "another identifier remains",
+        starts: ["tie_up_page", "checkout_sheet"], ends: ["checkout_sheet"], want: []
+      ),
+      (
+        name: "the suppression started twice with one identifier is ended once",
+        starts: ["checkout_sheet", "checkout_sheet"], ends: ["checkout_sheet"], want: [sale]
+      ),
+    ]
+    for tt in tests {
+      let queue = DispatchQueue(label: #function)
+      var shown: [Madeleine_V1_Popup] = []
+      let scheduler = PopupScheduler(
+        queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loaded(nil) },
+        show: { popup, _, _ in shown.append(popup) })
+      let response = Madeleine_V1_CollectResponse.with {
+        $0.decisions = [Madeleine_V1_PopupDecision.with {
+          $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+          $0.popup = sale
+          $0.delayMs = 5000
+        }]
+      }
+
+      queue.sync {
+        for id in tt.starts {
+          scheduler.startSuppression(id)
+        }
+        for id in tt.ends {
+          scheduler.endSuppression(id)
+        }
+        scheduler.screenChanged()
+        scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+        scheduler.receive(response)
+      }
+
+      XCTAssertEqual(shown, tt.want, tt.name)
+    }
+  }
+
+  func testKeepsSuppressingPopupsOnTheNextScreen() {
+    let queue = DispatchQueue(label: #function)
+    var shown: [Madeleine_V1_Popup] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, loaded in loaded(nil) },
+      show: { popup, _, _ in shown.append(popup) })
+    let response = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+
+    queue.sync {
+      scheduler.startSuppression("checkout_sheet")
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.receive(response)
+    }
+
+    XCTAssertEqual(shown, [])
+  }
+
+  func testLogsTheIdentifiersThatSuppressPopupsWhenItDiscardsAPopup() {
+    let queue = DispatchQueue(label: #function)
+    var logged: [String] = []
+    let scheduler = PopupScheduler(
+      queue: queue, now: { self.viewedAt.addingTimeInterval(5) }, load: { _, _ in },
+      show: { _, _, _ in })
+    scheduler.log = { message in logged.append(message) }
+    let first = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c"
+        $0.popup = sale
+        $0.delayMs = 5000
+      }]
+    }
+    let second = Madeleine_V1_CollectResponse.with {
+      $0.decisions = [Madeleine_V1_PopupDecision.with {
+        $0.eventID = "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d"
+        $0.popup = coupon
+      }]
+    }
+    let want = [
+      "discarded the popup 0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21 because popups are suppressed for tie_up_page",
+      "discarded the popup 7a1f3c5e-9b2d-4e6f-8a0c-1d3e5f7a9b2c because popups are suppressed for checkout_sheet, tie_up_page",
+    ]
+
+    queue.sync {
+      scheduler.screenChanged()
+      scheduler.eventOccurred(id: "0b8e5f3c-6a1d-4f2e-9c7b-3d5a8e1f2b4c", at: viewedAt)
+      scheduler.eventOccurred(id: "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", at: viewedAt.addingTimeInterval(3))
+      scheduler.receive(first)
+      scheduler.startSuppression("tie_up_page")
+      scheduler.startSuppression("checkout_sheet")
+      scheduler.receive(second)
+    }
+
+    XCTAssertEqual(logged, want)
+  }
 }

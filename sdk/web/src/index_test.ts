@@ -293,4 +293,44 @@ describe('init', () => {
       ['add_to_cart /cart', 'page_view /items'],
     ]);
   });
+
+  it('does not show the popup when the suppression starts before init', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    respondWithPopupOnce();
+    const sdk = await loadSDK();
+
+    sdk.startPopupSuppression('tie_up_page');
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(document.querySelector('madeleine-popup')).toBeNull();
+  });
+
+  it('keeps suppressing popups when the page changes by pushState', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const sdk = await loadSDK();
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    sdk.startPopupSuppression('tie_up_page');
+    respondWithPopupOnce();
+    history.pushState(null, '', '/cart');
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(document.querySelector('madeleine-popup')).toBeNull();
+  });
+
+  it('keeps suppressing popups when the page is restored from the bfcache', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const sdk = await loadSDK();
+    sdk.init();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    sdk.startPopupSuppression('tie_up_page');
+    respondWithPopupOnce();
+    restoreFromBFCache();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(document.querySelector('madeleine-popup')).toBeNull();
+  });
 });

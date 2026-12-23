@@ -1,7 +1,8 @@
 import Foundation
 
 /// Shows each popup that the delivery server decided for an event when the given time has passed since that event occurred
-/// and its image has loaded, if no screen view has occurred since the event. A screen shows at most one popup.
+/// and its image has loaded, if no screen view has occurred since the event. A screen shows at most one popup,
+/// and no screen shows one while popups are suppressed.
 ///
 /// Call its methods only on `queue`.
 final class PopupScheduler {
@@ -32,12 +33,15 @@ final class PopupScheduler {
   private let show: Show
   /// Measures an interaction with a popup: the event name and the popup ID.
   var track: (String, String) -> Void = { _, _ in }
+  /// Writes a message to the developer log.
+  var log: (String) -> Void = { _ in }
 
   // Remember the occurrence time of each event on the screen in front, by event ID.
   private var screenEvents: [String: Date] = [:]
   private var shownOnScreen = false
   private var waiting: Waiting?
   private var timer: DispatchWorkItem?
+  private var suppressing: Set<String> = []
   // The same popup can arrive on the next screen before the delivery server records the popup_impression or popup_holdout,
   // so remember when each popup was shown while the app runs.
   private var shown: [String: Date] = [:]
@@ -67,7 +71,7 @@ final class PopupScheduler {
 
   /// Loads the image of each popup in `response` triggered by an event on the screen in front at once,
   /// and shows the popup when its delay has passed since the event occurred and the image has loaded.
-  /// If a popup is waiting to be shown, a later one replaces it.
+  /// If a popup is waiting to be shown, a later one replaces it. While popups are suppressed, it discards the popups.
   func receive(_ response: Madeleine_V1_CollectResponse) {
     for decision in response.decisions {
       guard !shownOnScreen,
@@ -75,6 +79,10 @@ final class PopupScheduler {
         decision.hasPopup,
         !shownRecently(decision.popup.popupID)
       else {
+        continue
+      }
+      if !suppressing.isEmpty {
+        logDiscarded(decision.popup.popupID)
         continue
       }
       timer?.cancel()
@@ -98,6 +106,27 @@ final class PopupScheduler {
         self?.displayIfReady(next)
       }
     }
+  }
+
+  /// Suppresses popups until `endSuppression(_:)` is called with every `id` passed here, and discards the popup waiting to be shown.
+  func startSuppression(_ id: String) {
+    suppressing.insert(id)
+    guard let discarded = waiting else {
+      return
+    }
+    timer?.cancel()
+    timer = nil
+    waiting = nil
+    logDiscarded(discarded.popup.popupID)
+  }
+
+  /// Removes `id` from the identifiers that suppress popups.
+  func endSuppression(_ id: String) {
+    suppressing.remove(id)
+  }
+
+  private func logDiscarded(_ popupID: String) {
+    log("discarded the popup \(popupID) because popups are suppressed for \(suppressing.sorted().joined(separator: ", "))")
   }
 
   /// Reports whether the app showed the popup whose ID is `popupID` within the past 24 hours.

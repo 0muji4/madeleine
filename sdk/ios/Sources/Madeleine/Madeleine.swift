@@ -35,6 +35,7 @@ public enum Madeleine {
   }
 
   private static var client: Client?
+  private static var popups: PopupScheduler?
   private static var pathMonitor: NWPathMonitor?
   // Load images without the app's cookies.
   private static let imageSession = URLSession(configuration: .ephemeral)
@@ -74,8 +75,10 @@ public enum Madeleine {
         #endif
       }
     )
+    popups.log = { message in print("madeleine: \(message)") }
     let client = Client(queue: queue, store: store, sender: sender, popups: popups, defaults: .standard)
     self.client = client
+    self.popups = popups
 
     // Send the events that remain from when the device was offline as soon as it connects.
     let monitor = NWPathMonitor()
@@ -143,6 +146,28 @@ public enum Madeleine {
     }
     property.setAtMs = Date().milliseconds
     client.queue.async { client.setUserProperty(property) }
+  }
+
+  /// Starts suppressing popups, such as while a payment sheet is open. While any suppression continues,
+  /// the SDK discards the popups that arrive and sends neither popup_impression nor popup_holdout.
+  /// It can be called before `start(userID:)`, and the suppression lasts until `endPopupSuppression(_:)` is called with the same `id`
+  /// or the app exits.
+  ///
+  /// - Parameter id: An identifier of the suppression, such as checkout_sheet. Include the name of the component,
+  ///   so that another component that ends its own suppression does not end this one.
+  public static func startPopupSuppression(_ id: String) {
+    guard let client, let popups else {
+      return
+    }
+    client.queue.async { popups.startSuppression(id) }
+  }
+
+  /// Ends the suppression of popups that `startPopupSuppression(_:)` started with `id`.
+  public static func endPopupSuppression(_ id: String) {
+    guard let client, let popups else {
+      return
+    }
+    client.queue.async { popups.endSuppression(id) }
   }
 
   /// Measures a custom event. Names starting with popup_ are rejected, because the SDK uses them for popup interactions.

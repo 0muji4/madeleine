@@ -71,10 +71,12 @@ describe('PopupScheduler', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     document.body.replaceChildren();
     document.head.replaceChildren();
     sessionStorage.clear();
@@ -435,4 +437,128 @@ describe('PopupScheduler', () => {
       expect(shownPopups()).toHaveLength(want);
     },
   );
+
+  it('discards the popup waiting to be shown when the suppression starts', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/home');
+    scheduler.eventOccurred(pageView);
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduler.receive(responseFor(pageView));
+
+    await vi.advanceTimersByTimeAsync(2000);
+    scheduler.startSuppression('checkout_sheet');
+    await vi.advanceTimersByTimeAsync(37_000);
+    scheduler.endSuppression('checkout_sheet');
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(shownPopups()).toHaveLength(0);
+  });
+
+  it('shows a popup discarded during the suppression on the next page', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const first = createEvent('page_view', {}, '/home');
+    scheduler.eventOccurred(first);
+    scheduler.startSuppression('checkout_sheet');
+    scheduler.receive(responseFor(first));
+    scheduler.endSuppression('checkout_sheet');
+
+    const next = createEvent('page_view', {}, '/items/123');
+    scheduler.eventOccurred(next);
+    scheduler.receive(responseFor(next));
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(shownPopups()).toHaveLength(1);
+  });
+
+  it('sends no popup_holdout for a held-out popup that arrives during the suppression', async () => {
+    const track = vi.fn();
+    const scheduler = new PopupScheduler(track);
+    scheduler.eventOccurred(createEvent('page_view', {}, '/items/123'));
+    const addToCart = createEvent('add_to_cart', {}, '/items/123');
+    scheduler.eventOccurred(addToCart);
+
+    scheduler.startSuppression('checkout_sheet');
+    scheduler.receive(heldOutCouponFor(addToCart));
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: 'keeps suppressing popups while another identifier remains',
+      starts: ['tie_up_page', 'checkout_sheet'],
+      ends: ['checkout_sheet'],
+      want: 0,
+    },
+    {
+      name: 'ends the suppression started twice with one identifier by ending it once',
+      starts: ['checkout_sheet', 'checkout_sheet'],
+      ends: ['checkout_sheet'],
+      want: 1,
+    },
+  ])('$name', async ({starts, ends, want}) => {
+    const scheduler = new PopupScheduler(vi.fn());
+    for (const id of starts) {
+      scheduler.startSuppression(id);
+    }
+    for (const id of ends) {
+      scheduler.endSuppression(id);
+    }
+
+    const pageView = createEvent('page_view', {}, '/recipes/123');
+    scheduler.eventOccurred(pageView);
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(shownPopups()).toHaveLength(want);
+  });
+
+  it('logs the identifiers that suppress popups when it discards a popup', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/recipes/123');
+    scheduler.eventOccurred(pageView);
+    const addToCart = createEvent('add_to_cart', {}, '/recipes/123');
+    scheduler.eventOccurred(addToCart);
+    const want = [
+      [
+        'madeleine: discarded the popup 0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21 because popups are suppressed for tie_up_page',
+      ],
+      [
+        'madeleine: discarded the popup 0193b6e3-1c2d-4e5f-8a9b-0c1d2e3f4a5b because popups are suppressed for checkout_sheet, tie_up_page',
+      ],
+    ];
+
+    scheduler.receive(responseFor(pageView));
+    scheduler.startSuppression('tie_up_page');
+    scheduler.startSuppression('checkout_sheet');
+    scheduler.receive(couponFor(addToCart));
+
+    expect(vi.mocked(console.info).mock.calls).toEqual(want);
+  });
+
+  it('logs nothing when the suppression starts after the popup is shown', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/items/123');
+    scheduler.eventOccurred(pageView);
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(5000);
+
+    scheduler.startSuppression('checkout_sheet');
+
+    expect(console.info).not.toHaveBeenCalled();
+  });
+
+  it('logs nothing when the suppression starts after the user moves to another page', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/items/123');
+    scheduler.eventOccurred(pageView);
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduler.eventOccurred(createEvent('page_view', {}, '/cart'));
+
+    scheduler.startSuppression('checkout_sheet');
+
+    expect(console.info).not.toHaveBeenCalled();
+  });
 });

@@ -24,6 +24,7 @@ object Madeleine {
     private const val TAG = "madeleine"
 
     @Volatile private var client: Client? = null
+    @Volatile private var popups: PopupScheduler? = null
     private lateinit var executor: ScheduledExecutorService
 
     /**
@@ -63,8 +64,10 @@ object Madeleine {
             load = { popup, loaded -> dialog.load(popup) { image -> executor.execute { loaded(image) } } },
             show = { popup, image, track -> dialog.show(popup, image, track) },
         )
+        popups.log = { message -> Log.i(TAG, message) }
         val client = Client(store, sender, popups, File(directory, "condition_event_names"))
         this.client = client
+        this.popups = popups
         application.registerActivityLifecycleCallbacks(screens)
 
         // Send the events that remain from when the device was offline as soon as it connects.
@@ -124,6 +127,28 @@ object Madeleine {
         }
         val built = property.build()
         executor.execute { client.setUserProperty(built) }
+    }
+
+    /**
+     * Starts suppressing popups, such as while a payment sheet is open. While any suppression continues,
+     * the SDK discards the popups that arrive and sends neither popup_impression nor popup_holdout.
+     * It can be called before [start], and the suppression lasts until [endPopupSuppression] is called with the same [id]
+     * or the app exits.
+     *
+     * @param id An identifier of the suppression, such as checkout_sheet. Include the name of the component,
+     *   so that another component that ends its own suppression does not end this one.
+     */
+    @JvmStatic
+    fun startPopupSuppression(id: String) {
+        val popups = popups ?: return
+        executor.execute { popups.startSuppression(id) }
+    }
+
+    /** Ends the suppression of popups that [startPopupSuppression] started with [id]. */
+    @JvmStatic
+    fun endPopupSuppression(id: String) {
+        val popups = popups ?: return
+        executor.execute { popups.endSuppression(id) }
     }
 
     /**

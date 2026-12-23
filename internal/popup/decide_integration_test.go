@@ -910,7 +910,7 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 				BehaviorMatch: "all",
 			})
 			recorder := &record.Recorder{Pool: pool}
-			if err := recorder.PrepareEventPartitions(t.Context(), startsAt); err != nil {
+			if err := recorder.CreateEventPartitions(t.Context(), startsAt); err != nil {
 				t.Fatalf("creating event partitions: %v", err)
 			}
 			sentAtMs := now.UnixMilli()
@@ -1609,7 +1609,7 @@ func recordEvents(t *testing.T, pool *pgxpool.Pool, events []collect.Event) {
 	recorder := &record.Recorder{Pool: pool}
 	for i := range events {
 		events[i].ID = fmt.Sprintf("00000000-0000-4000-8000-%012d", eventCount.Add(1))
-		if err := recorder.PrepareEventPartitions(t.Context(), events[i].OccurredAt); err != nil {
+		if err := recorder.CreateEventPartitions(t.Context(), events[i].OccurredAt); err != nil {
 			t.Fatalf("creating event partitions: %v", err)
 		}
 	}

@@ -314,29 +314,24 @@ func TestRecorderRecordsEventsInPartitionsOfTheirMonths(t *testing.T) {
 	}
 }
 
-func TestPrepareEventPartitionsSucceedsWhenPartitionsExist(t *testing.T) {
+func TestCreateEventPartitionsSucceedsWhenPartitionsExist(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	recorder := newRecorder(t, now)
 
-	if err := recorder.PrepareEventPartitions(t.Context(), now); err != nil {
+	if err := recorder.CreateEventPartitions(t.Context(), now); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestPrepareEventPartitionsSetsAutovacuumOnInserts(t *testing.T) {
+func TestCreateEventPartitionsSetsAutovacuumOnInserts(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	recorder := &Recorder{Pool: pgtest.NewPool(t)}
-	// This month's partition already exists without the setting, and next month's does not exist yet.
-	if _, err := recorder.Pool.Exec(t.Context(), `
-		CREATE TABLE events_2026_12 PARTITION OF events FOR VALUES FROM ('2026-12-01T00:00:00Z') TO ('2027-01-01T00:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
 	options := []string{"autovacuum_vacuum_insert_scale_factor=0", "autovacuum_vacuum_insert_threshold=1000000"}
 	want := map[string][]string{"events_2026_12": options, "events_2027_01": options}
 
-	if err := recorder.PrepareEventPartitions(t.Context(), now); err != nil {
+	if err := recorder.CreateEventPartitions(t.Context(), now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -357,7 +352,7 @@ func TestPrepareEventPartitionsSetsAutovacuumOnInserts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("partitions' reloptions after PrepareEventPartitions mismatch (-want +got):\n%s", diff)
+		t.Errorf("partitions' reloptions after CreateEventPartitions mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -365,7 +360,7 @@ func TestPrepareEventPartitionsSetsAutovacuumOnInserts(t *testing.T) {
 func newRecorder(t *testing.T, now time.Time) *Recorder {
 	t.Helper()
 	recorder := &Recorder{Pool: pgtest.NewPool(t)}
-	if err := recorder.PrepareEventPartitions(t.Context(), now); err != nil {
+	if err := recorder.CreateEventPartitions(t.Context(), now); err != nil {
 		t.Fatal(err)
 	}
 	return recorder

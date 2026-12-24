@@ -73,7 +73,8 @@ func (p *Pages) Import(w http.ResponseWriter, r *http.Request) {
 	receivedAt := p.now()
 	status, data := p.importFile(w, r, receivedAt)
 	// If the server responds and closes the connection while the browser is still sending the file, the browser shows an error instead of the response.
-	io.Copy(io.Discard, r.Body)
+	// When reading the rest fails, the browser has already closed the connection and does not read the response.
+	_, _ = io.Copy(io.Discard, r.Body)
 	renderImport(w, status, data)
 }
 
@@ -92,8 +93,9 @@ func (p *Pages) importFile(w http.ResponseWriter, r *http.Request, receivedAt ti
 	if err == nil {
 		return http.StatusOK, data
 	}
-	if invalid, ok := errors.AsType[headerError](err); ok {
-		return http.StatusBadRequest, importData{Message: invalid.Error()}
+	if invalid, ok := errors.AsType[*fileError](err); ok {
+		data.Message = invalid.message
+		return http.StatusBadRequest, data
 	}
 	if rejected, ok := errors.AsType[*NamesError](err); ok {
 		data.Message = fmt.Sprintf("The import stopped because %v.", rejected)

@@ -80,7 +80,7 @@ func TestImportCSVSkipsInvalidRows(t *testing.T) {
 		{Line: 4, Reason: "the row has 2 columns, but the first row has 3"},
 		{Line: 5, Reason: "rank: the string is longer than 100 characters"},
 		{Line: 6, Reason: "rank: the text is not UTF-8"},
-		{Line: 7, Reason: "the row is not in the CSV format"},
+		{Line: 7, Reason: "the row has a quotation mark in a wrong position"},
 		{Line: 8, Reason: "points: the number is out of range"},
 	}}
 
@@ -98,23 +98,23 @@ func TestImportCSVSkipsInvalidRows(t *testing.T) {
 }
 
 func TestImportCSVRejectsFilesWithAnInvalidFirstRow(t *testing.T) {
-	tests := map[string]string{
-		"empty":             "",
-		"one_column":        "user_id\nu-1\n",
-		"semicolons":        "user_id;rank\nu-1;gold\n",
-		"invalid_name":      "user_id,member rank\nu-1,gold\n",
-		"column_without":    "user_id,rank,\nu-1,gold,\n",
-		"same_name_twice":   "user_id,rank,rank\nu-1,gold,silver\n",
-		"unterminated_cell": "user_id,\"rank\nu-1,gold\n",
+	tests := []struct{ name, file string }{
+		{name: "empty", file: ""},
+		{name: "one_column", file: "user_id\nu-1\n"},
+		{name: "semicolons", file: "user_id;rank\nu-1;gold\n"},
+		{name: "invalid_name", file: "user_id,member rank\nu-1,gold\n"},
+		{name: "column_without", file: "user_id,rank,\nu-1,gold,\n"},
+		{name: "same_name_twice", file: "user_id,rank,rank\nu-1,gold,silver\n"},
+		{name: "unterminated_cell", file: "user_id,\"rank\nu-1,gold\n"},
 	}
-	for name, file := range tests {
-		t.Run(name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			store := &fakeStore{}
 
-			_, err := importCSV(t.Context(), store, strings.NewReader(file), time.Now())
+			_, err := importCSV(t.Context(), store, strings.NewReader(tt.file), time.Now())
 
-			if _, ok := errors.AsType[headerError](err); !ok {
-				t.Errorf("importCSV() = %v, want a headerError", err)
+			if _, ok := errors.AsType[*fileError](err); !ok {
+				t.Errorf("importCSV() = %v, want a *fileError", err)
 			}
 			if len(store.batches) > 0 {
 				t.Errorf("stored %v, want nothing", store.batches)
@@ -133,7 +133,7 @@ func csvFile(n int) string {
 	return b.String()
 }
 
-func TestImportCSVWrites10000RowsPerTransaction(t *testing.T) {
+func TestImportCSVStoresRowsInBatchesOf10000Values(t *testing.T) {
 	store := &fakeStore{}
 
 	result, err := importCSV(t.Context(), store, strings.NewReader(csvFile(20_001)), time.Now())
@@ -146,10 +146,80 @@ func TestImportCSVWrites10000RowsPerTransaction(t *testing.T) {
 		sizes = append(sizes, len(batch))
 	}
 	if diff := cmp.Diff([]int{10_000, 10_000, 1}, sizes); diff != "" {
-		t.Errorf("rows per transaction mismatch (-want +got):\n%s", diff)
+		t.Errorf("values per batch mismatch (-want +got):\n%s", diff)
 	}
 	if got, want := store.batches[1][0].UserID, "u-10000"; got != want {
-		t.Errorf("first user ID of the second transaction = %q, want %q", got, want)
+		t.Errorf("first user ID of the second batch = %q, want %q", got, want)
+	}
+}
+
+func TestImportCSVKeepsARowWithSeveralValuesInOneBatch(t *testing.T) {
+	const rows = 5001
+	file := "user_id,rank,plan\n" + strings.Repeat("u-1,gold,free\n", rows)
+	store := &fakeStore{}
+
+	result, err := importCSV(t.Context(), store, strings.NewReader(file), time.Now())
+
+	if err != nil || result.Imported != rows {
+		t.Fatalf("importCSV() = %+v, %v, want %d imported rows", result, err, rows)
+	}
+	if len(store.batches) != 2 || len(store.batches[0]) != 10_000 || len(store.batches[1]) != 2 {
+		t.Errorf("importCSV() stored %d batches, want 2 batches of 10000 and 2 values", len(store.batches))
+	}
+	if diff := cmp.Diff([]string{"rank", "plan"}, store.names); diff != "" {
+		t.Errorf("accepted names mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestImportCSVDoesNotAcceptTheNamesOfAFileWithoutAValidRow(t *testing.T) {
+	store := &fakeStore{}
+
+	result, err := importCSV(t.Context(), store, strings.NewReader("user_id,rank\n,gold\n"), time.Now())
+
+	if err != nil || result.Rejected != 1 {
+		t.Fatalf("importCSV() = %+v, %v, want 1 rejected row", result, err)
+	}
+	if len(store.names) > 0 {
+		t.Errorf("importCSV() accepted the names %v, want none", store.names)
+	}
+}
+
+func TestImportCSVCountsTheLinesThatAnUnclosedQuotationMarkHides(t *testing.T) {
+	tests := []struct {
+		name string
+		file string
+		want importResult
+	}{
+		{name: "until_the_end", file: "user_id,rank\nu-1,gold\nu-2,\"gold\nu-3,gold\nu-4,gold\n",
+			want: importResult{Imported: 1, Rejected: 3, Rows: []rejectedRow{{Line: 3, Reason: "a quotation mark is not closed, so the lines up to 5 were not read"}}}},
+		{name: "until_the_next_quotation_mark", file: "user_id,rank\nu-1,\"gold\nu-2,\"gold\"\nu-3,gold\n",
+			want: importResult{Imported: 1, Rejected: 2, Rows: []rejectedRow{{Line: 2, Reason: "a quotation mark is not closed, so the lines up to 3 were not read"}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := importCSV(t.Context(), &fakeStore{}, strings.NewReader(tt.file), time.Now())
+
+			if err != nil {
+				t.Fatalf("importCSV() failed: %v", err)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("importCSV() result mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestImportCSVStopsAtARowLargerThan1MB(t *testing.T) {
+	file := "user_id,rank\nu-1,gold\nu-2,\"gold\n" + strings.Repeat("u-3,gold\n", 1<<18)
+
+	_, err := importCSV(t.Context(), &fakeStore{}, strings.NewReader(file), time.Now())
+
+	invalid, ok := errors.AsType[*fileError](err)
+	if !ok {
+		t.Fatalf("importCSV() = %v, want a *fileError", err)
+	}
+	if !strings.Contains(invalid.message, "after line 2 ") {
+		t.Errorf("importCSV() = %q, want the line before the row", invalid.message)
 	}
 }
 
@@ -167,20 +237,26 @@ func TestImportCSVDoesNotStoreARowCutByAnInterruptedUpload(t *testing.T) {
 	}
 }
 
+// errorReader fails every Read with err.
 type errorReader struct{ err error }
 
 func (r errorReader) Read([]byte) (int, error) { return 0, r.err }
 
+// importRequest returns a request that sends file with the name fileName, as browsers do.
 func importRequest(t *testing.T, fileName, file string) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	part, err := form.CreateFormFile("file", fileName)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("creating the form: %v", err)
 	}
-	io.WriteString(part, file)
-	form.Close()
+	if _, err := io.WriteString(part, file); err != nil {
+		t.Fatalf("writing the file into the form: %v", err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatalf("closing the form: %v", err)
+	}
 	req := httptest.NewRequest(http.MethodPost, "/user-properties", &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
 	return req
@@ -202,9 +278,9 @@ func TestPagesShowTheResultOfAnImport(t *testing.T) {
 		{name: "invalid_first_row", fileName: "ranks.csv", file: "user_id,<b>\nu-1,gold\n", store: &fakeStore{}, wantStatus: http.StatusBadRequest,
 			want: []string{"Column 2 of the first row, &#34;&lt;b&gt;&#34;, cannot be a user property"}},
 		{name: "no_file", fileName: "", store: &fakeStore{}, wantStatus: http.StatusBadRequest, want: []string{"Choose a CSV file."}},
-		{name: "too_many_names", fileName: "ranks.csv", file: "user_id,rank\nu-1,gold\n", store: &fakeStore{err: &NamesError{Names: []string{"rank"}}}, wantStatus: http.StatusBadRequest,
+		{name: "too_many_names", fileName: "ranks.csv", file: "user_id,rank\nu-1,gold\n", store: &fakeStore{acceptErr: &NamesError{Names: []string{"rank"}}}, wantStatus: http.StatusBadRequest,
 			want: []string{"has no room for rank.", "0 rows were imported."}},
-		{name: "failure_after_the_first_transaction", fileName: "ranks.csv", file: csvFile(20_000), store: &fakeStore{err: errors.New("connection reset"), failAt: 2}, wantStatus: http.StatusInternalServerError,
+		{name: "failure_after_the_first_batch", fileName: "ranks.csv", file: csvFile(20_000), store: &fakeStore{setErr: errors.New("connection reset"), setErrAfter: 1}, wantStatus: http.StatusInternalServerError,
 			want: []string{"The import stopped because of an error.", "10000 rows were imported."}},
 	}
 	for _, tt := range tests {

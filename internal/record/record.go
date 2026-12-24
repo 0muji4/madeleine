@@ -187,14 +187,9 @@ ON CONFLICT (user_key, name) DO UPDATE
 SET string_value = excluded.string_value, number_value = excluded.number_value, set_at = excluded.set_at
 WHERE user_properties.set_at <= excluded.set_at`
 
-// SetUserPropertiesByUserID stores values as set at setAt in one transaction. It implements userproperty.Store.
-func (r *Recorder) SetUserPropertiesByUserID(ctx context.Context, names []string, values []userproperty.Value, setAt time.Time) error {
-	n := len(values)
-	userIDs, valueNames, stringValues, numberValues := make([]string, n), make([]string, n), make([]*string, n), make([]*float64, n)
-	for i, v := range values {
-		userIDs[i], valueNames[i] = v.UserID, v.Name
-		stringValues[i], numberValues[i] = userPropertyColumns(v.Value)
-	}
+// AcceptUserPropertyNames accepts names in one transaction. It implements userproperty.Store.
+// It is separate from storing the values, because an SDK request that sets the same new name waits until this transaction ends.
+func (r *Recorder) AcceptUserPropertyNames(ctx context.Context, names []string) error {
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, acceptUserPropertyNamesSQL, names, userproperty.MaxNames); err != nil {
 			return err
@@ -213,9 +208,20 @@ func (r *Recorder) SetUserPropertiesByUserID(ctx context.Context, names []string
 		if len(rejected) > 0 {
 			return &userproperty.NamesError{Names: rejected}
 		}
-		_, err = tx.Exec(ctx, setUserPropertiesByUserIDSQL, userIDs, valueNames, stringValues, numberValues, setAt)
-		return err
+		return nil
 	})
+}
+
+// SetUserPropertiesByUserID stores values as set at setAt in one SQL statement. It implements userproperty.Store.
+func (r *Recorder) SetUserPropertiesByUserID(ctx context.Context, values []userproperty.Value, setAt time.Time) error {
+	n := len(values)
+	userIDs, names, stringValues, numberValues := make([]string, n), make([]string, n), make([]*string, n), make([]*float64, n)
+	for i, v := range values {
+		userIDs[i], names[i] = v.UserID, v.Name
+		stringValues[i], numberValues[i] = userPropertyColumns(v.Value)
+	}
+	_, err := r.Pool.Exec(ctx, setUserPropertiesByUserIDSQL, userIDs, names, stringValues, numberValues, setAt)
+	return err
 }
 
 // userPropertyColumns returns the values of the columns string_value and number_value for value. Both are nil for a cleared value.

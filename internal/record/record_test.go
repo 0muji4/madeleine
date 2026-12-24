@@ -557,8 +557,11 @@ func TestRecorderStoresUserPropertiesByUserID(t *testing.T) {
 		{UserKey: "u:u-2002", Name: "rank"},
 	}
 
+	if err := recorder.AcceptUserPropertyNames(t.Context(), []string{"points", "rank"}); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range calls {
-		if err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"points", "rank"}, c.values, c.setAt); err != nil {
+		if err := recorder.SetUserPropertiesByUserID(t.Context(), c.values, c.setAt); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -593,7 +596,7 @@ func TestRecorderKeepsTheLaterOfTheValuesFromTheSDKAndByUserID(t *testing.T) {
 			if err := recorder.SetUserProperties(t.Context(), visitorID, []collect.UserProperty{{Name: "rank", Value: "from_sdk", SetAt: tt.sdkSetAt}}); err != nil {
 				t.Fatal(err)
 			}
-			if err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"rank"}, []userproperty.Value{{UserID: "u-1001", Name: "rank", Value: "by_user_id"}}, at); err != nil {
+			if err := recorder.SetUserPropertiesByUserID(t.Context(), []userproperty.Value{{UserID: "u-1001", Name: "rank", Value: "by_user_id"}}, at); err != nil {
 				t.Fatal(err)
 			}
 
@@ -604,32 +607,25 @@ func TestRecorderKeepsTheLaterOfTheValuesFromTheSDKAndByUserID(t *testing.T) {
 	}
 }
 
-func TestRecorderStoresNothingByUserIDWhenANameIsBeyondTheLimit(t *testing.T) {
+func TestRecorderAcceptsNoNameWhenOneIsBeyondTheLimit(t *testing.T) {
 	t.Parallel()
 	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
-	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	var names []string
 	for i := range 24 {
 		names = append(names, fmt.Sprintf("p%02d", i))
 	}
-	if err := recorder.SetUserPropertiesByUserID(t.Context(), names, nil, at); err != nil {
+	if err := recorder.AcceptUserPropertyNames(t.Context(), names); err != nil {
 		t.Fatal(err)
 	}
-	value := func(name string) []userproperty.Value {
-		return []userproperty.Value{{UserID: "u-1001", Name: name, Value: "x"}}
-	}
 
-	err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"p24", "p25"}, value("p24"), at)
+	err := recorder.AcceptUserPropertyNames(t.Context(), []string{"p00", "p24", "p25"})
 
 	rejected, ok := errors.AsType[*userproperty.NamesError](err)
 	if !ok || !slices.Equal(rejected.Names, []string{"p25"}) {
-		t.Errorf("setting p24 and p25 = %v, want a NamesError with p25", err)
+		t.Errorf("AcceptUserPropertyNames(p00, p24, p25) = %v, want a NamesError with p25", err)
 	}
-	if got := storedProperties(t, recorder); len(got) > 0 {
-		t.Errorf("stored %v, want nothing", got)
-	}
-	// The rejected call did not accept p24 either, so one more name still fits.
-	if err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"p25"}, value("p25"), at); err != nil {
-		t.Errorf("setting p25 = %v, want no error", err)
+	// The failed call did not accept p24 either, so one more name still fits.
+	if err := recorder.AcceptUserPropertyNames(t.Context(), []string{"p25"}); err != nil {
+		t.Errorf("AcceptUserPropertyNames(p25) = %v, want no error", err)
 	}
 }

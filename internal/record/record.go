@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/userproperty"
 )
 
 // lateAfter is the 10 minutes after which the website's SDK stops retrying, plus 1 minute for the clock correction.
@@ -117,9 +118,6 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 	return nil
 }
 
-// maxUserPropertyNames is the number of names of user properties up to which the delivery server accepts new names.
-const maxUserPropertyNames = 25
-
 // setUserPropertiesSQL stores the values of the user key of the latest period of visitor $1, except values set before the stored ones.
 // It accepts new names while fewer than 25 names are accepted, in order of name, and ignores the values of the other new names.
 // When one request sets a name twice, it stores the value set last.
@@ -156,15 +154,79 @@ func (r *Recorder) SetUserProperties(ctx context.Context, visitorID string, prop
 	names, stringValues, numberValues, setAts := make([]string, n), make([]*string, n), make([]*float64, n), make([]time.Time, n)
 	for i, p := range properties {
 		names[i], setAts[i] = p.Name, p.SetAt
-		switch v := p.Value.(type) {
-		case string:
-			stringValues[i] = &v
-		case float64:
-			numberValues[i] = &v
-		}
+		stringValues[i], numberValues[i] = userPropertyColumns(p.Value)
 	}
-	_, err := r.Pool.Exec(ctx, setUserPropertiesSQL, visitorID, names, stringValues, numberValues, setAts, maxUserPropertyNames)
+	_, err := r.Pool.Exec(ctx, setUserPropertiesSQL, visitorID, names, stringValues, numberValues, setAts, userproperty.MaxNames)
 	return err
+}
+
+// acceptUserPropertyNamesSQL accepts the names $1, in order of name, while fewer than $2 names are accepted.
+const acceptUserPropertyNamesSQL = `
+INSERT INTO user_property_names (name)
+SELECT name FROM unnest($1::text[]) AS input (name)
+WHERE name NOT IN (SELECT name FROM user_property_names)
+ORDER BY name
+LIMIT greatest(0, $2 - (SELECT count(*) FROM user_property_names))
+ON CONFLICT DO NOTHING`
+
+// setUserPropertiesByUserIDSQL stores the values of the users with the user IDs $1 as set at $5, except those of which a value set later is stored.
+// When the input has two values of the same name for the same user, it stores the last one.
+// A value set at the same time as the stored one replaces it, so that the last row for a user in a CSV file also wins when the rows are in different transactions.
+// It writes in order of user ID and name, so that two transactions that write the same rows do not wait for each other.
+const setUserPropertiesByUserIDSQL = `
+INSERT INTO user_properties (user_key, name, string_value, number_value, set_at)
+SELECT 'u:' || user_id, name, string_value, number_value, $5
+FROM (
+	SELECT DISTINCT ON (user_id, name) *
+	FROM unnest($1::text[], $2::text[], $3::text[], $4::float8[])
+		WITH ORDINALITY AS input (user_id, name, string_value, number_value, position)
+	ORDER BY user_id, name, position DESC
+) AS last_values
+ORDER BY user_id, name
+ON CONFLICT (user_key, name) DO UPDATE
+SET string_value = excluded.string_value, number_value = excluded.number_value, set_at = excluded.set_at
+WHERE user_properties.set_at <= excluded.set_at`
+
+// SetUserPropertiesByUserID stores values as set at setAt in one transaction. It implements userproperty.Store.
+func (r *Recorder) SetUserPropertiesByUserID(ctx context.Context, names []string, values []userproperty.Value, setAt time.Time) error {
+	n := len(values)
+	userIDs, valueNames, stringValues, numberValues := make([]string, n), make([]string, n), make([]*string, n), make([]*float64, n)
+	for i, v := range values {
+		userIDs[i], valueNames[i] = v.UserID, v.Name
+		stringValues[i], numberValues[i] = userPropertyColumns(v.Value)
+	}
+	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, acceptUserPropertyNamesSQL, names, userproperty.MaxNames); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `
+			SELECT name FROM unnest($1::text[]) AS input (name)
+			WHERE name NOT IN (SELECT name FROM user_property_names)
+			ORDER BY name`, names)
+		if err != nil {
+			return err
+		}
+		rejected, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		if len(rejected) > 0 {
+			return &userproperty.NamesError{Names: rejected}
+		}
+		_, err = tx.Exec(ctx, setUserPropertiesByUserIDSQL, userIDs, valueNames, stringValues, numberValues, setAt)
+		return err
+	})
+}
+
+// userPropertyColumns returns the values of the columns string_value and number_value for value. Both are nil for a cleared value.
+func userPropertyColumns(value any) (*string, *float64) {
+	switch v := value.(type) {
+	case string:
+		return &v, nil
+	case float64:
+		return nil, &v
+	}
+	return nil, nil
 }
 
 // DeleteExpiredEventIDs deletes from recent_event_ids the event IDs that arrived more than 15 minutes before now.

@@ -7,18 +7,16 @@ import (
 	"io"
 	"log"
 	"log/slog"
-	"math"
 	"mime"
 	"net/http"
 	"net/netip"
-	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
+	"github.com/0muji4/madeleine/internal/userproperty"
 )
 
 // maxBodySize is the maximum size of a request body that the handler accepts.
@@ -268,33 +266,23 @@ func accepted(at, receivedAt time.Time) bool {
 	return !at.Before(receivedAt.Add(-MaxAge)) && !at.After(receivedAt.Add(MaxAhead))
 }
 
-// userPropertyNamePattern matches a name that starts with a letter and has up to 40 letters, digits and underscores.
-var userPropertyNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,39}$`)
-
-// maxUserPropertyStringLength is the maximum number of characters of a string value of a user property.
-const maxUserPropertyStringLength = 100
-
 // userProperties returns the user properties of req that have a valid name and value, with corrected times of setting.
 func userProperties(req *madeleinev1.CollectRequest, receivedAt time.Time) []UserProperty {
 	var properties []UserProperty
 	for _, p := range req.GetUserProperties() {
 		setAt := correct(p.GetSetAtMs(), req.GetSentAtMs(), receivedAt)
-		if !userPropertyNamePattern.MatchString(p.GetName()) || !accepted(setAt, receivedAt) {
+		if userproperty.CheckName(p.GetName()) != nil || !accepted(setAt, receivedAt) {
 			continue
 		}
 		property := UserProperty{Name: p.GetName(), SetAt: setAt}
 		switch value := p.GetValue().(type) {
 		case *madeleinev1.UserProperty_StringValue:
-			if utf8.RuneCountInString(value.StringValue) > maxUserPropertyStringLength {
-				continue
-			}
 			property.Value = value.StringValue
 		case *madeleinev1.UserProperty_NumberValue:
-			// NaN and infinities would compare as greater than every number in conditions.
-			if math.IsNaN(value.NumberValue) || math.IsInf(value.NumberValue, 0) {
-				continue
-			}
 			property.Value = value.NumberValue
+		}
+		if userproperty.CheckValue(property.Value) != nil {
+			continue
 		}
 		properties = append(properties, property)
 	}

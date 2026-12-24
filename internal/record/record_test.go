@@ -3,6 +3,7 @@
 package record
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/pgtest"
+	"github.com/0muji4/madeleine/internal/userproperty"
 )
 
 func TestRecorderRecordsEvents(t *testing.T) {
@@ -525,5 +527,109 @@ func TestRecorderAcceptsUpTo25NamesOfUserProperties(t *testing.T) {
 	}
 	if got := *storedProperties(t, recorder)[0].StringValue; got != "y" {
 		t.Errorf("stored p00 = %q, want %q", got, "y")
+	}
+}
+
+func TestRecorderStoresUserPropertiesByUserID(t *testing.T) {
+	t.Parallel()
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	calls := []struct {
+		values []userproperty.Value
+		setAt  time.Time
+	}{
+		// The second value of rank for u-1001 is the last one in the same call.
+		{setAt: at, values: []userproperty.Value{
+			{UserID: "u-2002", Name: "rank", Value: "silver"},
+			{UserID: "u-1001", Name: "rank", Value: "silver"},
+			{UserID: "u-1001", Name: "points", Value: 100.0},
+			{UserID: "u-1001", Name: "rank", Value: "gold"},
+		}},
+		// A value set at the same time replaces the stored one, and a value set earlier does not.
+		{setAt: at, values: []userproperty.Value{{UserID: "u-1001", Name: "points", Value: 120.0}}},
+		{setAt: at.Add(-time.Minute), values: []userproperty.Value{{UserID: "u-1001", Name: "rank", Value: "bronze"}}},
+		{setAt: at.Add(time.Minute), values: []userproperty.Value{{UserID: "u-2002", Name: "rank"}}},
+	}
+	gold, points := "gold", 120.0
+	want := []storedProperty{
+		{UserKey: "u:u-1001", Name: "points", NumberValue: &points},
+		{UserKey: "u:u-1001", Name: "rank", StringValue: &gold},
+		{UserKey: "u:u-2002", Name: "rank"},
+	}
+
+	for _, c := range calls {
+		if err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"points", "rank"}, c.values, c.setAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if diff := cmp.Diff(want, storedProperties(t, recorder)); diff != "" {
+		t.Errorf("stored user properties mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestRecorderKeepsTheLaterOfTheValuesFromTheSDKAndByUserID(t *testing.T) {
+	t.Parallel()
+	const visitorID = "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name     string
+		sdkSetAt time.Time
+		want     string
+	}{
+		{name: "sdk_later", sdkSetAt: at.Add(time.Second), want: "from_sdk"},
+		{name: "by_user_id_later", sdkSetAt: at.Add(-time.Second), want: "by_user_id"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+			login := collect.Event{ID: "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90", VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/mypage", OccurredAt: at, ReceivedAt: at, UserID: "u-1001"}
+			if err := recorder.Record(t.Context(), []collect.Event{login}); err != nil {
+				t.Fatal(err)
+			}
+			want := []storedProperty{{UserKey: "u:u-1001", Name: "rank", StringValue: &tt.want}}
+
+			if err := recorder.SetUserProperties(t.Context(), visitorID, []collect.UserProperty{{Name: "rank", Value: "from_sdk", SetAt: tt.sdkSetAt}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"rank"}, []userproperty.Value{{UserID: "u-1001", Name: "rank", Value: "by_user_id"}}, at); err != nil {
+				t.Fatal(err)
+			}
+
+			if diff := cmp.Diff(want, storedProperties(t, recorder)); diff != "" {
+				t.Errorf("stored user properties mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestRecorderStoresNothingByUserIDWhenANameIsBeyondTheLimit(t *testing.T) {
+	t.Parallel()
+	recorder := newRecorder(t, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	var names []string
+	for i := range 24 {
+		names = append(names, fmt.Sprintf("p%02d", i))
+	}
+	if err := recorder.SetUserPropertiesByUserID(t.Context(), names, nil, at); err != nil {
+		t.Fatal(err)
+	}
+	value := func(name string) []userproperty.Value {
+		return []userproperty.Value{{UserID: "u-1001", Name: name, Value: "x"}}
+	}
+
+	err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"p24", "p25"}, value("p24"), at)
+
+	rejected, ok := errors.AsType[*userproperty.NamesError](err)
+	if !ok || !slices.Equal(rejected.Names, []string{"p25"}) {
+		t.Errorf("setting p24 and p25 = %v, want a NamesError with p25", err)
+	}
+	if got := storedProperties(t, recorder); len(got) > 0 {
+		t.Errorf("stored %v, want nothing", got)
+	}
+	// The rejected call did not accept p24 either, so one more name still fits.
+	if err := recorder.SetUserPropertiesByUserID(t.Context(), []string{"p25"}, value("p25"), at); err != nil {
+		t.Errorf("setting p25 = %v, want no error", err)
 	}
 }

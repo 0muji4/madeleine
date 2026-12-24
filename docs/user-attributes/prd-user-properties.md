@@ -52,4 +52,3 @@ The website and the app set user properties at moments that happen rarely, such 
 
 - Comparing the values of user properties by partial match or regular expressions
 - Targeting popups by values set in the past
-- Importing user properties in bulk from the servers of the website or the app

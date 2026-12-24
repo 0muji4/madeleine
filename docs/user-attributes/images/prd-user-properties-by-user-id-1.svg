@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="362" font-family="-apple-system, BlinkMacSystemFont, sans-serif" viewBox="0 0 760 362" role="img" aria-label="The membership rank reaches the delivery server without going through the website and the app" font-size="13"><rect width="100%" height="100%" fill="#ffffff"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a988f"/></marker></defs>
+<text x="24" y="32" font-size="15" font-weight="600" fill="#1f1f1d">The membership rank reaches the delivery server without going through the website and the app</text>
+<text x="24" y="114" font-weight="600" fill="#1f1f1d">Current</text>
+<text x="24" y="274" font-weight="600" fill="#1f1f1d">This PRD</text>
+<line x1="24" y1="184" x2="736" y2="184" stroke="#e3e1da"/>
+<path d="M290 110H330" fill="none" stroke="#9a988f" stroke-width="1.25" marker-end="url(#arrow)"/>
+<path d="M510 110H550" fill="none" stroke="#9a988f" stroke-width="1.25" marker-end="url(#arrow)"/>
+<path d="M290 230H550" fill="none" stroke="#9a988f" stroke-width="1.25" marker-end="url(#arrow)"/>
+<path d="M290 310H550" fill="none" stroke="#9a988f" stroke-width="1.25" marker-end="url(#arrow)"/>
+<rect x="110" y="82" width="180" height="56" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"/>
+<text x="200" y="106.0" text-anchor="middle" font-weight="600" fill="#1f1f1d">Batch job on the server</text>
+<text x="200" y="126.0" text-anchor="middle" font-size="11.5" fill="#6b6a64">Recalculates the ranks</text>
+<rect x="330" y="82" width="180" height="56" rx="8" fill="#2a73d4" fill-opacity="0.12" stroke="#2a73d4" stroke-width="2"/>
+<text x="420" y="106.0" text-anchor="middle" font-weight="600" fill="#1f1f1d">Website and app</text>
+<text x="420" y="126.0" text-anchor="middle" font-size="11.5" fill="#1f1f1d">Get and set it on every open</text>
+<text x="420" y="162" text-anchor="middle" font-size="11.5" fill="#6b6a64">An engineer writes the code, and the app also needs a release</text>
+<rect x="550" y="82" width="180" height="56" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"/>
+<text x="640" y="114.0" text-anchor="middle" font-weight="600" fill="#1f1f1d">Delivery server</text>
+<rect x="110" y="202" width="180" height="56" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"/>
+<text x="200" y="226.0" text-anchor="middle" font-weight="600" fill="#1f1f1d">Batch job on the server</text>
+<text x="200" y="246.0" text-anchor="middle" font-size="11.5" fill="#6b6a64">Recalculates the ranks</text>
+<rect x="110" y="282" width="180" height="56" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"/>
+<text x="200" y="306.0" text-anchor="middle" font-weight="600" fill="#1f1f1d">Analytics tool, marketer</text>
+<text x="200" y="326.0" text-anchor="middle" font-size="11.5" fill="#6b6a64">Save the ranks as a CSV file</text>
+<text x="420" y="220" text-anchor="middle" font-size="11.5" fill="#6b6a64">R1 Send with user IDs</text>
+<text x="420" y="300" text-anchor="middle" font-size="11.5" fill="#6b6a64">R2 Upload on the operator pages</text>
+<rect x="550" y="202" width="180" height="136" rx="8" fill="#2a73d4" fill-opacity="0.12" stroke="#2a73d4" stroke-width="2"/>
+<text x="640" y="266.0" text-anchor="middle" font-weight="600" fill="#1f1f1d">Delivery server</text>
+<text x="640" y="286.0" text-anchor="middle" font-size="11.5" fill="#1f1f1d">Keeps them as user ID values</text>
+</svg>

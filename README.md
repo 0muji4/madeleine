@@ -257,6 +257,7 @@ The design documents in `docs/` record the requirements and the design decisions
     - [PRD: Delivery conditions on language and app version](docs/user-attributes/prd-language-and-version.md), [DD: Delivery conditions on language and app version](docs/user-attributes/dd-language-and-version.md)
     - [PRD: Delivery conditions on user properties](docs/user-attributes/prd-user-properties.md), [DD: Delivery conditions on user properties](docs/user-attributes/dd-user-properties.md)
     - [PRD: Delivery conditions on country](docs/user-attributes/prd-country.md), [DD: Delivery conditions on country](docs/user-attributes/dd-country.md)
+    - [PRD: Setting user properties by user ID](docs/user-attributes/prd-user-properties-by-user-id.md), [DD: Setting user properties by user ID](docs/user-attributes/dd-user-properties-by-user-id.md)
 
 ## Contributing
 

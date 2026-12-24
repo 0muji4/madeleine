@@ -23,6 +23,7 @@ import (
 	"github.com/0muji4/madeleine/internal/popup"
 	"github.com/0muji4/madeleine/internal/record"
 	"github.com/0muji4/madeleine/internal/reference"
+	"github.com/0muji4/madeleine/internal/userproperty"
 )
 
 func main() {
@@ -106,6 +107,11 @@ func main() {
 		}
 	}
 
+	keyHashes, err := userproperty.ParseKeyHashes(os.Getenv("API_KEY_HASHES"))
+	if err != nil {
+		log.Fatalf("API_KEY_HASHES: %v", err)
+	}
+
 	operatorAddr := os.Getenv("OPERATOR_ADDR")
 	if operatorAddr == "" {
 		operatorAddr = operator.DefaultAddr
@@ -114,7 +120,7 @@ func main() {
 	operatorMux := http.NewServeMux()
 	popups := popup.NewPages(pool, time.Local)
 	popups.CountryDatabase = countries
-	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popups, images, live.NewPages(aggregation, time.Local))
+	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popups, images, live.NewPages(aggregation, time.Local), userproperty.NewPages(recorder))
 	go func() {
 		log.Fatal(http.ListenAndServe(operatorAddr, operator.Protect(operatorMux)))
 	}()
@@ -125,7 +131,7 @@ func main() {
 	decider := popup.NewDecider(pool)
 	events := &collect.Handler{Recorder: recorder, Decider: decider, Locator: locator, Origin: origin}
 	appEvents := &collect.AppHandler{Recorder: recorder, Decider: decider, Locator: locator}
-	addRoutes(mux, concurrency, events, appEvents, images)
+	addRoutes(mux, concurrency, events, appEvents, &userproperty.APIHandler{Store: recorder, KeyHashes: keyHashes}, images)
 	server, err := newServer(mux, os.Getenv)
 	if err != nil {
 		log.Fatal(err)

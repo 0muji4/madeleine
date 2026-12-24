@@ -23,11 +23,13 @@ type Value struct {
 
 // Store stores the values of user properties.
 type Store interface {
-	// SetUserPropertiesByUserID stores values as set at setAt in one transaction, except those of which a value set later is stored.
+	// AcceptUserPropertyNames accepts names as the names of user properties, in addition to the names accepted before.
+	// If more than MaxNames names would be accepted, it accepts none of names and returns a *NamesError.
+	AcceptUserPropertyNames(ctx context.Context, names []string) error
+	// SetUserPropertiesByUserID stores values, whose names are already accepted, as set at setAt in one transaction,
+	// except those of which a value set later is stored.
 	// When values has two values of the same name for the same user ID, it stores the last one.
-	// names are the names in values, and can include names without a value.
-	// If the delivery server cannot accept some of names, it stores nothing and returns a *NamesError.
-	SetUserPropertiesByUserID(ctx context.Context, names []string, values []Value, setAt time.Time) error
+	SetUserPropertiesByUserID(ctx context.Context, values []Value, setAt time.Time) error
 }
 
 // MaxNames is the number of names of user properties that the delivery server accepts.

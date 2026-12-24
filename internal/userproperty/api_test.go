@@ -15,20 +15,30 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-// fakeStore keeps the arguments of each call, and fails from the call failAt on, counted from 1, when err is set.
+// fakeStore keeps the arguments of each call.
 type fakeStore struct {
-	names   [][]string
+	names   []string
 	batches [][]Value
 	setAts  []time.Time
-	err     error
-	failAt  int
+	// acceptErr is the error of AcceptUserPropertyNames.
+	acceptErr error
+	// setErr is the error of SetUserPropertiesByUserID after it stored setErrAfter batches.
+	setErr      error
+	setErrAfter int
 }
 
-func (s *fakeStore) SetUserPropertiesByUserID(ctx context.Context, names []string, values []Value, setAt time.Time) error {
-	if s.err != nil && len(s.batches)+1 >= s.failAt {
-		return s.err
+func (s *fakeStore) AcceptUserPropertyNames(ctx context.Context, names []string) error {
+	if s.acceptErr != nil {
+		return s.acceptErr
 	}
-	s.names = append(s.names, names)
+	s.names = append(s.names, names...)
+	return nil
+}
+
+func (s *fakeStore) SetUserPropertiesByUserID(ctx context.Context, values []Value, setAt time.Time) error {
+	if s.setErr != nil && len(s.batches) >= s.setErrAfter {
+		return s.setErr
+	}
 	s.batches = append(s.batches, slices.Clone(values))
 	s.setAts = append(s.setAts, setAt)
 	return nil
@@ -46,11 +56,12 @@ func newAPIHandler(t *testing.T, store Store) *APIHandler {
 	t.Helper()
 	hashes, err := ParseKeyHashes(firstHash + ", " + secondHash)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("parsing the hashes of the API keys: %v", err)
 	}
 	return &APIHandler{Store: store, KeyHashes: hashes}
 }
 
+// apiCall returns the response of handler to body with the Authorization header authorization, or without the header if it is empty.
 func apiCall(handler http.Handler, authorization, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/madeleine/v1/user-properties", strings.NewReader(body))
 	if authorization != "" {
@@ -84,7 +95,7 @@ func TestAPIHandlerStoresTheValuesOfSeveralUsers(t *testing.T) {
 	if len(store.batches) != 1 {
 		t.Fatalf("stored %d times, want once", len(store.batches))
 	}
-	if diff := cmp.Diff(wantNames, store.names[0]); diff != "" {
+	if diff := cmp.Diff(wantNames, store.names); diff != "" {
 		t.Errorf("names mismatch (-want +got):\n%s", diff)
 	}
 	if diff := cmp.Diff(wantValues, store.batches[0]); diff != "" {
@@ -133,6 +144,7 @@ func TestAPIHandlerChecksTheAPIKey(t *testing.T) {
 	}
 }
 
+// users returns the body of a request with n users.
 func users(n int) string {
 	list := make([]string, n)
 	for i := range list {
@@ -142,14 +154,22 @@ func users(n int) string {
 }
 
 func TestAPIHandlerAcceptsUpTo1000Users(t *testing.T) {
-	for n, want := range map[int]int{1000: http.StatusNoContent, 1001: http.StatusBadRequest} {
-		store := &fakeStore{}
+	tests := []struct {
+		name       string
+		users      int
+		wantStatus int
+	}{
+		{name: "1000_users", users: 1000, wantStatus: http.StatusNoContent},
+		{name: "1001_users", users: 1001, wantStatus: http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := apiCall(newAPIHandler(t, &fakeStore{}), "Bearer "+firstKey, users(tt.users))
 
-		rec := apiCall(newAPIHandler(t, store), "Bearer "+firstKey, users(n))
-
-		if rec.Code != want {
-			t.Errorf("%d users: status = %d, want %d", n, rec.Code, want)
-		}
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+		})
 	}
 }
 
@@ -163,6 +183,7 @@ func TestAPIHandlerReturnsEveryInvalidPartAndStoresNothing(t *testing.T) {
 	}{
 		{name: "several_parts", body: `{"users": [` + valid + `, {"user_id": "", "properties": {"1st": "x", "rank": true, "tags": ["a"]}}]}`,
 			want: []string{"users[1].user_id", "users[1].properties.1st", "users[1].properties.rank", "users[1].properties.tags"}},
+		{name: "invalid_name_and_value", body: `{"users": [{"user_id": "u-1", "properties": {"1st": true}}]}`, want: []string{"users[0].properties.1st", "users[0].properties.1st"}},
 		{name: "long_string", body: `{"users": [{"user_id": "u-1", "properties": {"rank": "` + strings.Repeat("あ", 101) + `"}}]}`, want: []string{"users[0].properties.rank"}},
 		{name: "nul_in_string", body: `{"users": [{"user_id": "u-1", "properties": {"rank": "a\u0000"}}]}`, want: []string{"users[0].properties.rank"}},
 		{name: "long_user_id", body: `{"users": [{"user_id": "` + strings.Repeat("a", 257) + `", "properties": {"rank": "gold"}}]}`, want: []string{"users[0].user_id"}},
@@ -213,7 +234,7 @@ func invalidPaths(t *testing.T, rec *httptest.ResponseRecorder) []string {
 }
 
 func TestAPIHandlerReturnsTheNamesThatTheStoreCannotAccept(t *testing.T) {
-	store := &fakeStore{err: &NamesError{Names: []string{"rank"}}}
+	store := &fakeStore{acceptErr: &NamesError{Names: []string{"rank"}}}
 
 	rec := apiCall(newAPIHandler(t, store), "Bearer "+firstKey, users(2))
 
@@ -227,7 +248,7 @@ func TestAPIHandlerReturnsTheNamesThatTheStoreCannotAccept(t *testing.T) {
 }
 
 func TestAPIHandlerReturns503WhenStoringFails(t *testing.T) {
-	rec := apiCall(newAPIHandler(t, &fakeStore{err: errors.New("connection refused")}), "Bearer "+firstKey, users(1))
+	rec := apiCall(newAPIHandler(t, &fakeStore{setErr: errors.New("connection refused")}), "Bearer "+firstKey, users(1))
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
@@ -247,7 +268,9 @@ func TestParseKeyHashesRejectsInvalidHashesWithoutShowingThem(t *testing.T) {
 		_, err := ParseKeyHashes(s)
 		if err == nil {
 			t.Errorf("ParseKeyHashes(%q) succeeded, want an error", s)
-		} else if strings.Contains(err.Error(), firstKey) {
+			continue
+		}
+		if strings.Contains(err.Error(), firstKey) {
 			t.Errorf("ParseKeyHashes(%q) = %q, which shows the value", s, err)
 		}
 	}

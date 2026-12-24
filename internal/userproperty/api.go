@@ -2,6 +2,7 @@ package userproperty
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -99,7 +100,7 @@ func (h *APIHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeInvalid(w, invalid)
 		return
 	}
-	err = h.Store.SetUserPropertiesByUserID(r.Context(), names, values, receivedAt)
+	err = h.store(r.Context(), names, values, receivedAt)
 	if rejected, ok := errors.AsType[*NamesError](err); ok {
 		writeInvalid(w, partsWithNames(req, rejected.Names))
 		return
@@ -110,6 +111,14 @@ func (h *APIHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// store stores values, whose names are names, as set at setAt.
+func (h *APIHandler) store(ctx context.Context, names []string, values []Value, setAt time.Time) error {
+	if err := h.Store.AcceptUserPropertyNames(ctx, names); err != nil {
+		return err
+	}
+	return h.Store.SetUserPropertiesByUserID(ctx, values, setAt)
 }
 
 // authorized reports whether r has an API key whose hash is one of h.KeyHashes.
@@ -137,18 +146,19 @@ func decode(body []byte) (apiRequest, error) {
 	if err := decoder.Decode(&req); err != nil {
 		return apiRequest{}, fmt.Errorf("the request body is not in the expected form: %w", err)
 	}
-	if _, err := decoder.Token(); err != io.EOF {
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return apiRequest{}, errors.New("the request body has data after the JSON object")
 	}
 	return req, nil
 }
 
 // check returns the names and values in req, and the parts of req that break the rules.
+// The names and values are valid only when no part breaks the rules.
 func check(req apiRequest) (names []string, values []Value, invalid []invalidPart) {
 	if n := len(req.Users); n == 0 || n > maxUsers {
 		return nil, nil, []invalidPart{{Path: "users", Reason: fmt.Sprintf("the request has %d users, not 1 to %d", n, maxUsers)}}
 	}
-	accepted := map[string]bool{}
+	used := map[string]bool{}
 	for i, u := range req.Users {
 		if err := checkUserID(u.UserID); err != nil {
 			invalid = append(invalid, invalidPart{Path: fmt.Sprintf("users[%d].user_id", i), Reason: err.Error()})
@@ -158,15 +168,17 @@ func check(req apiRequest) (names []string, values []Value, invalid []invalidPar
 		}
 		for _, name := range slices.Sorted(maps.Keys(u.Properties)) {
 			value := u.Properties[name]
-			if err := errors.Join(CheckName(name), CheckValue(value)); err != nil {
-				invalid = append(invalid, invalidPart{Path: propertyPath(i, name), Reason: strings.ReplaceAll(err.Error(), "\n", ", and ")})
-				continue
+			if err := CheckName(name); err != nil {
+				invalid = append(invalid, invalidPart{Path: propertyPath(i, name), Reason: err.Error()})
 			}
-			accepted[name] = true
+			if err := CheckValue(value); err != nil {
+				invalid = append(invalid, invalidPart{Path: propertyPath(i, name), Reason: err.Error()})
+			}
+			used[name] = true
 			values = append(values, Value{UserID: u.UserID, Name: name, Value: value})
 		}
 	}
-	return slices.Sorted(maps.Keys(accepted)), values, invalid
+	return slices.Sorted(maps.Keys(used)), values, invalid
 }
 
 // partsWithNames returns the parts of req that set the user properties names, which the delivery server cannot accept.

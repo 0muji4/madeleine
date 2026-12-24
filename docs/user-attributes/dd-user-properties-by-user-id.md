@@ -14,7 +14,7 @@ The delivery server handles user properties that specify user IDs in the followi
 
 1. The servers of the website and the app send user IDs and the names and values of user properties to the public listener as JSON, with an API key (Q1).
 2. The delivery server compares the hash of the received API key with the hashes that the operator configured. The delivery server writes the values only when one of them matches.
-3. The marketer uploads a CSV file on the operator pages. Within the upload request, the delivery server writes the values in batches of a fixed number of rows. When it finishes writing, the delivery server shows the rows that it could not import and the reasons.
+3. The marketer uploads a CSV file on the operator pages. Within the upload request, the delivery server writes the values in batches of a fixed number of values. When it finishes writing, the delivery server shows the rows that it could not import and the reasons.
 4. The delivery server writes the values of both paths to the same table as the values from the SDK, as values linked to the user ID. The delivery server treats the time of receipt as the time of setting, and compares it with the time of the value from the SDK to decide which is later.
 
 In this design, the decision with a trade-off between options is the following one.
@@ -80,9 +80,9 @@ The character encoding of the file is UTF-8, and the delivery server skips a BOM
 
 ### Importing large files
 
-The delivery server finishes the import within the upload request. Measured on PostgreSQL 16 in a 2-core environment, writing the values of 1 million users to a table that already had 1 million rows of values took about 10 seconds. The upper limit of the file size is 100 MB. In a file whose user IDs are UUIDs and which has one value per user, a row is about 45 bytes, so 100 MB is about 2.2 million rows. At this size, the marketer waits for the result of the upload for no more than tens of seconds.
+The delivery server finishes the import within the upload request. Measured on PostgreSQL 16 in a 2-core environment, writing the values of 1 million users to a table that already had 1 million rows of values took about 10 seconds. The upper limit of the file size is 100 MB. In a file whose user IDs are UUIDs and which has one value per user, a row is about 45 bytes, so 100 MB is about 2.2 million rows. At this size, the marketer waits for the result of the upload for no more than tens of seconds. The time grows with the number of values, not with the size of the file. A file of 15 MB with 25 values per user, which has 4.5 million values, took about 40 seconds, so a file of 100 MB in this form takes several minutes.
 
-The delivery server splits the transactions into batches of 10,000 rows. This keeps each transaction short, so that the import does not compete with the recording of events for connections to PostgreSQL for a long time. Even if a row in the middle breaks the rules, the rows before and after it are written. Writing the same value again does not change the result, so the marketer can upload the corrected file as it is.
+The delivery server splits the transactions into batches of about 10,000 values, without splitting a row. A file with one value per user has 10,000 rows in a transaction. This keeps each transaction short, so that the import does not compete with the recording of events for connections to PostgreSQL for a long time. Even if a row in the middle breaks the rules, the rows before and after it are written. Writing the same value again does not change the result, so the marketer can upload the corrected file as it is.
 
 ### Where the values are written and the time of setting
 

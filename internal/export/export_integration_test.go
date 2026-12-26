@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +29,8 @@ type memoryStorage struct {
 	files   map[string][]byte
 	puts    []string
 	failKey string
+	// read is the number of bytes read from the files.
+	read atomic.Int64
 }
 
 func (s *memoryStorage) Put(_ context.Context, key string, body io.Reader) error {
@@ -40,6 +44,26 @@ func (s *memoryStorage) Put(_ context.Context, key string, body io.Reader) error
 	}
 	s.files[key] = content
 	return nil
+}
+
+func (s *memoryStorage) Open(_ context.Context, key string) (io.ReaderAt, int64, error) {
+	content, ok := s.files[key]
+	if !ok {
+		return nil, 0, errors.New("no such file")
+	}
+	return &countingReader{reader: bytes.NewReader(content), read: &s.read}, int64(len(content)), nil
+}
+
+// countingReader adds the number of bytes that it reads to read.
+type countingReader struct {
+	reader io.ReaderAt
+	read   *atomic.Int64
+}
+
+func (r *countingReader) ReadAt(p []byte, off int64) (int, error) {
+	n, err := r.reader.ReadAt(p, off)
+	r.read.Add(int64(n))
+	return n, err
 }
 
 // newPool returns a database with the tables of January and February 2027 and the given events.
@@ -92,14 +116,18 @@ func TestRunExportsEachDayOfAFinishedMonth(t *testing.T) {
 	storage := &memoryStorage{files: map[string][]byte{}}
 	exporter := &Exporter{Pool: pool, Storage: storage}
 	wantDay5 := []event{{
-		EventID: uuid.MustParse("1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90"), VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "add_to_cart",
-		Params: `{"item_id": "A-1001"}`, URL: "/items/123",
-		OccurredAt: time.Date(2027, 1, 5, 23, 59, 59, 123456000, time.UTC), ReceivedAt: time.Date(2027, 1, 6, 0, 0, 1, 0, time.UTC),
+		Event: Event{
+			VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "add_to_cart", Params: `{"item_id": "A-1001"}`,
+			OccurredAt: time.Date(2027, 1, 5, 23, 59, 59, 123456000, time.UTC),
+		},
+		EventID: uuid.MustParse("1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90"), URL: "/items/123", ReceivedAt: time.Date(2027, 1, 6, 0, 0, 1, 0, time.UTC),
 	}}
 	wantDay6 := []event{{
-		EventID: uuid.MustParse("8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"), VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "screen_view",
-		Params: `{}`, ScreenName: "HomeViewController",
-		OccurredAt: time.Date(2027, 1, 6, 0, 0, 0, 0, time.UTC), ReceivedAt: time.Date(2027, 1, 6, 0, 0, 1, 0, time.UTC),
+		Event: Event{
+			VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "screen_view", Params: `{}`,
+			OccurredAt: time.Date(2027, 1, 6, 0, 0, 0, 0, time.UTC),
+		},
+		EventID: uuid.MustParse("8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"), ScreenName: "HomeViewController", ReceivedAt: time.Date(2027, 1, 6, 0, 0, 1, 0, time.UTC),
 	}}
 
 	if err := exporter.Run(t.Context(), time.Date(2027, 2, 4, 23, 59, 0, 0, time.UTC)); err != nil {
@@ -215,5 +243,52 @@ func TestRunKeepsAMonthUntilAllDaysAreExported(t *testing.T) {
 	}
 	if tableExists(t, pool, "events_2027_01") {
 		t.Error("Run() kept events_2027_01 after exporting all its days")
+	}
+}
+
+func TestReadEventsReadsOnlyTheRowGroupsWithTheNames(t *testing.T) {
+	t.Parallel()
+	pool := newPool(t, nil)
+	// The names share more than 16 bytes, and their events are spread over the day.
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO events (event_id, visitor_id, name, params, url, screen_name, occurred_at, received_at)
+		SELECT gen_random_uuid(), 'v-' || i, CASE WHEN i % 50000 = 0 THEN 'campaign_banner_click' ELSE 'campaign_banner_view' END,
+			jsonb_build_object('n', i), '/', '', timestamptz '2027-01-05 00:00:00Z' + i * interval '100 milliseconds', now()
+		FROM generate_series(1, 400000) AS i`); err != nil {
+		t.Fatal(err)
+	}
+	storage := &memoryStorage{files: map[string][]byte{}}
+	if err := (&Exporter{Pool: pool, Storage: storage}).Run(t.Context(), time.Date(2027, 2, 5, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
+	emptyDay := day.AddDate(0, 0, 1)
+	size := int64(len(storage.files[fileKey(day)]))
+	var want []Event
+	for i := 100000; i <= 400000; i += 50000 {
+		want = append(want, Event{
+			VisitorID: fmt.Sprintf("v-%d", i), Name: "campaign_banner_click", Params: fmt.Sprintf(`{"n": %d}`, i),
+			OccurredAt: day.Add(time.Duration(i) * 100 * time.Millisecond),
+		})
+	}
+	events := make(chan Event, 100)
+
+	err := ReadEvents(t.Context(), storage, []time.Time{day, emptyDay}, []string{"campaign_banner_click"}, func(ev Event) bool { return ev.VisitorID != "v-50000" }, events)
+
+	if err != nil {
+		t.Fatalf("ReadEvents() failed: %v", err)
+	}
+	close(events)
+	var got []Event
+	for ev := range events {
+		got = append(got, ev)
+	}
+	slices.SortFunc(got, func(a, b Event) int { return a.OccurredAt.Compare(b.OccurredAt) })
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("ReadEvents() mismatch (-want +got):\n%s", diff)
+	}
+	// The events are in 1 of the 4 row groups, and the footers are small.
+	if read := storage.read.Load(); read > size/2 {
+		t.Errorf("ReadEvents() read %d of the %d bytes of the file, want at most half", read, size)
 	}
 }

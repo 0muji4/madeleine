@@ -13,7 +13,6 @@ import (
 
 	"github.com/0muji4/madeleine/internal/collect"
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
-	"github.com/0muji4/madeleine/internal/retention"
 )
 
 var errNotFound = errors.New("not found")
@@ -481,16 +480,19 @@ type exposedUser struct {
 	converted bool
 }
 
-// listExposedUsers returns the users who matched the delivery conditions of p within the months of retention before now, in the order in which they matched them,
-// with whether each caused p's conversion event within p.ConversionWindowDays after.
-// A user is a user ID, or a visitor ID's period without a login, and counts from the user's earliest popup_impression or popup_holdout in those months.
-func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup, now time.Time) ([]exposedUser, error) {
-	rows, err := pool.Query(ctx, `
-		WITH exposures AS (
+// exposedUsersSQL starts a query with the users who matched the delivery conditions of the popup $1 at or after $2 and before $3,
+// each from the earliest time they matched them, and with all_events, which has the events of the monthly tables and of the exported files.
+const exposedUsersSQL = `
+		WITH all_events AS NOT MATERIALIZED (
+			SELECT visitor_id, name, params, occurred_at FROM events
+			UNION ALL
+			SELECT visitor_id, name, params, occurred_at FROM exported_events
+		),
+		exposures AS (
 			SELECT
 				e.name = 'popup_holdout' AS holdout, e.occurred_at, e.visitor_id,
 				period.user_id, coalesce(period.started_at, '-infinity') AS started_at, period.ended_at
-			FROM events AS e
+			FROM all_events AS e
 			LEFT JOIN LATERAL (
 				SELECT user_id, started_at, ended_at
 				FROM user_periods
@@ -499,7 +501,7 @@ func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup, now time
 				LIMIT 1
 			) AS period ON true
 			WHERE e.name IN ('popup_impression', 'popup_holdout') AND e.params ->> 'popup_id' = $1
-				AND e.occurred_at >= greatest($2::timestamptz, $5::timestamptz)
+				AND e.occurred_at >= $2 AND e.occurred_at < $3
 		),
 		users AS (
 			SELECT DISTINCT ON (user_id, anonymous_visitor_id, anonymous_started_at) *
@@ -511,27 +513,38 @@ func listExposedUsers(ctx context.Context, pool *pgxpool.Pool, p Popup, now time
 				FROM exposures
 			) AS keyed
 			ORDER BY user_id, anonymous_visitor_id, anonymous_started_at, occurred_at
-		)
+		)`
+
+// conversionWindowsSQL selects, for a row of users in a query with exposedUsersSQL, the visitor IDs of the user
+// and the times from starts_at up to just before ends_at in which their conversion events count. $4 is the days of the conversion window.
+const conversionWindowsSQL = `
+			SELECT
+				visitor_id,
+				greatest(users.occurred_at, started_at) AS starts_at,
+				least(users.occurred_at + $4 * interval '24 hours', ended_at) AS ends_at
+			FROM (
+				SELECT visitor_id, started_at, ended_at FROM user_periods WHERE user_id = users.user_id
+				UNION ALL
+				SELECT users.visitor_id, users.started_at, users.ended_at WHERE users.user_id IS NULL
+			) AS periods`
+
+// queryExposedUsers returns the users of Pages.listExposedUsers from events and exported_events.
+func queryExposedUsers(ctx context.Context, tx pgx.Tx, p Popup) ([]exposedUser, error) {
+	rows, err := tx.Query(ctx, exposedUsersSQL+`
 		SELECT holdout, converted
 		FROM users, LATERAL (
 			SELECT EXISTS (
 				SELECT
-				FROM (
-					SELECT visitor_id, started_at, ended_at FROM user_periods WHERE user_id = users.user_id
-					UNION ALL
-					SELECT users.visitor_id, users.started_at, users.ended_at WHERE users.user_id IS NULL
-				) AS ranges, LATERAL (
+				FROM (`+conversionWindowsSQL+`) AS windows, LATERAL (
 					SELECT
-					FROM events
-					WHERE visitor_id = ranges.visitor_id AND name = $3
-						AND occurred_at >= greatest(users.occurred_at, ranges.started_at)
-						AND occurred_at < users.occurred_at + $4 * interval '24 hours'
-						AND (ranges.ended_at IS NULL OR occurred_at < ranges.ended_at)
+					FROM all_events
+					WHERE visitor_id = windows.visitor_id AND name = $5
+						AND occurred_at >= windows.starts_at AND occurred_at < windows.ends_at
 					LIMIT 1
 				) AS conversion
 			) AS converted
 		) AS result
-		ORDER BY users.occurred_at`, p.ID, p.StartsAt, p.ConversionEventName, p.ConversionWindowDays, retention.Oldest(now))
+		ORDER BY users.occurred_at`, p.ID, p.StartsAt, p.deliveryEnd(), p.ConversionWindowDays, p.ConversionEventName)
 	if err != nil {
 		return nil, err
 	}

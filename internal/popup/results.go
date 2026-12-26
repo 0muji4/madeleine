@@ -1,6 +1,7 @@
 package popup
 
 import (
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -9,7 +10,7 @@ import (
 	"time"
 
 	"github.com/0muji4/madeleine/internal/collect"
-	"github.com/0muji4/madeleine/internal/retention"
+	"github.com/0muji4/madeleine/internal/export"
 )
 
 var resultsTemplate = template.Must(template.New("results").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
@@ -18,7 +19,7 @@ var resultsTemplate = template.Must(template.New("results").Funcs(templateFuncs)
 <title>Results: {{.Popup.Headline}}</title>
 <h1>Results: {{.Popup.Headline}}</h1>
 {{with .ControlShare}}<p role="alert">The control group is {{.}} of the users, while {{$.Popup.HoldoutPercent}}% is registered. Find the cause, such as an SDK that fails to count one of the groups, before you use the verdict.
-{{end}}<p>The table counts the users who matched the delivery conditions in the last {{.Months}} months.
+{{end}}<p>The table counts the users who matched the delivery conditions during the delivery period.
 {{with .Popup.ConversionEventName}}<p>Conversion event: {{.}} within {{$.Popup.ConversionWindowDays}} {{if eq $.Popup.ConversionWindowDays 1}}day{{else}}days{{end}} after matching the delivery conditions
 {{else}}<p>The popup has no conversion event. Register one on the <a href="/popups/{{.Popup.ID}}">edit page</a> to see conversion rates.
 {{end}}<table>
@@ -41,7 +42,6 @@ type resultsData struct {
 	JudgedAt time.Time
 	Verdict  string
 	Location *time.Location
-	Months   int
 }
 
 type resultRow struct {
@@ -58,10 +58,14 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	users, err := listExposedUsers(r.Context(), p.pool, popup, p.now())
+	users, err := p.listExposedUsers(r.Context(), popup)
 	if err != nil {
 		log.Printf("popup: listing the users who matched: %v", err)
-		http.Error(w, "counting conversions failed", http.StatusInternalServerError)
+		message := "counting conversions failed"
+		if unreadable, ok := errors.AsType[*export.UnreadableError](err); ok {
+			message = "The results cannot be computed, because the exported events of these days cannot be read: " + unreadable.DayList()
+		}
+		http.Error(w, message, http.StatusInternalServerError)
 		return
 	}
 	var shown, control groupCount
@@ -75,7 +79,7 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 			c.converted++
 		}
 	}
-	data := resultsData{Popup: popup, Rows: []resultRow{groupRow("Shown group", shown)}, Location: p.location, Months: retention.Months}
+	data := resultsData{Popup: popup, Rows: []resultRow{groupRow("Shown group", shown)}, Location: p.location}
 	if popup.HoldoutPercent > 0 || control.users > 0 {
 		data.Rows = append(data.Rows, groupRow("Control group", control))
 	}
@@ -88,9 +92,9 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 		}
 		if popup.ConversionEventName != "" {
 			data.JudgedAt = judgedAt(popup)
-			if !p.now().Before(data.JudgedAt) {
-				data.Verdict = verdict(shown, control)
-			}
+		}
+		if p.judged(popup) {
+			data.Verdict = verdict(shown, control)
 		}
 	}
 	render(w, http.StatusOK, resultsTemplate, data)
@@ -107,7 +111,7 @@ func groupRow(group string, c groupCount) resultRow {
 // judgedAt returns the time after which no more users or conversions of p arrive: the conversion window of the users
 // who matched at the end of the delivery period has passed, and so has the time in which the delivery server accepts late events.
 func judgedAt(p Popup) time.Time {
-	return p.EndsAt.Add(time.Duration(p.ConversionWindowDays)*24*time.Hour + collect.MaxAge)
+	return p.EndsAt.Add(p.conversionWindow() + collect.MaxAge)
 }
 
 // verdict returns whether the popup raised or lowered the conversion rate of the shown group compared to the control group.

@@ -16,22 +16,28 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/0muji4/madeleine/internal/export"
 )
 
 // Pages serves the pages on which marketers register popups.
 type Pages struct {
 	// CountryDatabase finds the countries of users. When it is nil or has no loaded file, the form warns that popups with countries are shown to no user.
 	CountryDatabase interface{ Loaded() bool }
+	// Storage has the exported events. The results need it after the exporter drops months of events.
+	Storage export.Storage
 
 	pool     *pgxpool.Pool
 	location *time.Location
 	now      func() time.Time
+	// readingFiles has room for the one request at a time that computes results from the exported files.
+	readingFiles chan struct{}
 }
 
 // NewPages returns the pages that register popups in the database of pool.
 // The times of delivery periods are treated as times in location.
 func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
-	return &Pages{pool: pool, location: location, now: time.Now}
+	return &Pages{pool: pool, location: location, now: time.Now, readingFiles: make(chan struct{}, 1)}
 }
 
 var templateFuncs = template.FuncMap{
@@ -150,9 +156,10 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 <p><label><input type="checkbox" name="platform" value="android"{{if .Checked "android"}} checked{{end}}> Android app</label>
 <label>Android screen name <input name="android_screen" value="{{.Popup.AndroidScreen}}" placeholder="HomeActivity"></label>
 </fieldset>
-<p><label>Delivery period start <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required></label>
-<p><label>Delivery period end <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required></label>
-<fieldset>
+<p><label>Delivery period start <input type="datetime-local" name="starts_at" value="{{inputDatetime .Popup.StartsAt .Location}}" required{{if .PeriodLocked}} readonly{{end}}></label>
+<p><label>Delivery period end <input type="datetime-local" name="ends_at" value="{{inputDatetime .Popup.EndsAt .Location}}" required{{if .PeriodLocked}} readonly{{end}}></label>
+{{if .PeriodLocked}}<p>The delivery period cannot change after the verdict appears, because extending it after seeing the verdict makes the verdict wrong more often.
+{{end}}<fieldset>
 <legend>Showing again</legend>
 <p><label><input type="radio" name="redisplay" value="once"{{if not .ShowsAgain}} checked{{end}}> Show to the same user only once</label>
 <p><label><input type="radio" name="redisplay" value="again"{{if .ShowsAgain}} checked{{end}}> Show again</label>
@@ -267,7 +274,9 @@ type formData struct {
 	HoldoutLocked bool
 	// ConversionLocked is whether the conversion event and the conversion window can no longer change.
 	ConversionLocked bool
-	Location         *time.Location
+	// PeriodLocked is whether the delivery period can no longer change.
+	PeriodLocked bool
+	Location     *time.Location
 	// PropertyNames are the names of the user properties that the delivery server accepted.
 	PropertyNames []string
 	// CountriesUnavailable is whether the delivery server cannot find the countries of users.
@@ -389,7 +398,7 @@ func (p *Pages) Edit(w http.ResponseWriter, r *http.Request) {
 	}
 	p.renderForm(w, r, http.StatusOK, formData{
 		Popup: popup, Platforms: platforms, ShowsAgain: popup.RedisplayDays > 0,
-		HoldoutLocked: p.started(popup), ConversionLocked: p.conversionLocked(popup), Location: p.location,
+		HoldoutLocked: p.started(popup), ConversionLocked: p.conversionLocked(popup), PeriodLocked: p.judged(popup), Location: p.location,
 	})
 }
 
@@ -416,6 +425,13 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 		p.renderInvalid(w, r, current, &formError{
 			field:   "conversion_event_name",
 			message: "The conversion event and the conversion window cannot change after the delivery of a popup with a control group starts.",
+		})
+		return
+	}
+	if p.judged(current) && (!popup.StartsAt.Equal(current.StartsAt) || !popup.EndsAt.Equal(current.EndsAt)) {
+		p.renderInvalid(w, r, current, &formError{
+			field:   "ends_at",
+			message: "The delivery period cannot change after the verdict appears.",
 		})
 		return
 	}
@@ -447,6 +463,11 @@ func (p *Pages) started(current Popup) bool {
 // After the delivery of a popup with a control group starts, a marketer who sees the results could choose them to find a difference.
 func (p *Pages) conversionLocked(current Popup) bool {
 	return p.started(current) && current.HoldoutPercent > 0
+}
+
+// judged reports whether the results page of current shows a verdict.
+func (p *Pages) judged(current Popup) bool {
+	return current.HoldoutPercent > 0 && current.ConversionEventName != "" && !p.now().Before(judgedAt(current))
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -557,6 +578,9 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	// Show a time that cannot be parsed as an empty input.
 	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
 	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
+	if p.judged(current) {
+		popup.StartsAt, popup.EndsAt = current.StartsAt, current.EndsAt
+	}
 	popup.FirstUsedFrom, _ = parseOptionalTime(form.Get("first_used_from"), p.location)
 	popup.FirstUsedBefore, _ = parseOptionalTime(form.Get("first_used_before"), p.location)
 	// Show the languages and the countries as the marketer entered them.
@@ -566,7 +590,7 @@ func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Po
 	popup.AppVersionBefore, _ = parseOptionalVersion(form.Get("app_version_before"))
 	p.renderForm(w, r, http.StatusBadRequest, formData{
 		Popup: popup, Platforms: form["platform"], ShowsAgain: form.Get("redisplay") == "again", Message: message,
-		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, Location: p.location,
+		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, PeriodLocked: p.judged(current), Location: p.location,
 	})
 }
 

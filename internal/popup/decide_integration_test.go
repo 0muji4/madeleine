@@ -4,11 +4,9 @@ package popup
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -1481,14 +1479,6 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 	}
 }
 
-// discardStorage reads the files that the exporter stores and keeps none of them.
-type discardStorage struct{}
-
-func (discardStorage) Put(_ context.Context, _ string, body io.Reader) error {
-	_, err := io.Copy(io.Discard, body)
-	return err
-}
-
 func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1505,7 +1495,7 @@ func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	recordEvents(t, pool, []collect.Event{impression(visitorID, sale, time.Date(2026, 9, 15, 12, 0, 0, 0, jst))})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
-	exporter := &export.Exporter{Pool: pool, Storage: discardStorage{}}
+	exporter := &export.Exporter{Pool: pool, Storage: &fileStorage{files: map[string][]byte{}}}
 	if err := exporter.Run(t.Context(), at); err != nil {
 		t.Fatalf("Run(%v) failed: %v", at, err)
 	}

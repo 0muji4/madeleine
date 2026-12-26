@@ -37,13 +37,17 @@ The conversion rate of the shown group also includes conversions that would have
 
 In this example, the delivery server shows the two conversion rates and their difference (2.0 points).
 
-The delivery server computes the two conversion rates from the events within 2 months of their occurrence. As with the list of events for a specified period and the events of one user, it does not include events more than 2 months old in the range it shows.
+The delivery server computes the two conversion rates from all events since the start of the delivery period, because the marketer wants to know the effect of the popup over the whole delivery period. However many months pass after the delivery ends, the delivery server shows the same results, because the marketer looks back at the effects of past popups when deciding the content of a new one.
 
-#### R4 For a popup whose control group ratio is greater than 0%, the delivery server accepts only registrations whose delivery period and conversion window add up to 56 days or less.
+### Non-functional requirements
 
-To compare the two groups over the whole delivery period, all events since the start of the delivery period need to be within the 2 months of R3 when the conversion window ends. The shortest 2 months are January and February, which have 59 days. In addition, events that occurred while an app was offline arrive up to 72 hours after they occurred (PRD: Measuring app events). Therefore, the limit is 56 days, which is 59 days minus 3 days. Even with the longest conversion window of 30 days, the delivery period can be up to 26 days.
+#### N1 The delivery server shows the results of a popup whose delivery period and conversion window add up to 90 days in about 10 seconds, and within 1 minute at most.
 
-A popup whose control group ratio is 0% has nothing to compare with, so the delivery server does not limit the length of its delivery period, and shows the conversion rate of the users who matched the delivery conditions within the last 2 months.
+The people who look at the results are the marketers of the organization, so the results need not appear as fast as a popup shown to a user. 10 seconds is a guideline for how long a person who waits for a screen can keep their attention on it ([Nielsen Norman Group](https://www.nngroup.com/articles/response-times-3-important-limits/)). Beyond 1 minute, the marketer moves on to other work while waiting for the results. 90 days assumes a popup that is delivered throughout one season.
+
+#### N2 The delivery server needs no new server or paid service to compute the results.
+
+The marketer opens the results page only to decide whether to continue or stop a popup, or to look back at past results. An aggregation that runs only occasionally should not raise the cost that the organization bears.
 
 ## Out of scope
 

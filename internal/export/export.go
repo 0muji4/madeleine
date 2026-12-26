@@ -20,6 +20,8 @@ import (
 type Storage interface {
 	// Put stores what body reads as the object key, replacing an object of the same key.
 	Put(ctx context.Context, key string, body io.Reader) error
+	// Open returns a reader of the object key and the size of the object. The reader uses ctx.
+	Open(ctx context.Context, key string) (io.ReaderAt, int64, error)
 }
 
 // Exporter exports the events in Pool to Storage.
@@ -28,16 +30,27 @@ type Exporter struct {
 	Storage Storage
 }
 
-// event is a row of the exported files, with the columns of events.
-type event struct {
-	EventID    [16]byte  `parquet:"event_id,uuid"`
+// Event has the columns of an exported event that ReadEvents reads.
+type Event struct {
 	VisitorID  string    `parquet:"visitor_id"`
 	Name       string    `parquet:"name"`
 	Params     string    `parquet:"params,json"`
+	OccurredAt time.Time `parquet:"occurred_at,timestamp(microsecond)"`
+}
+
+// event is a row of the exported files, with the columns of events.
+type event struct {
+	// The columns that ReadEvents reads come first, so that it reads them with one request per row group.
+	Event
+	EventID    [16]byte  `parquet:"event_id,uuid"`
 	URL        string    `parquet:"url"`
 	ScreenName string    `parquet:"screen_name"`
-	OccurredAt time.Time `parquet:"occurred_at,timestamp(microsecond)"`
 	ReceivedAt time.Time `parquet:"received_at,timestamp(microsecond)"`
+}
+
+// fileKey returns the object key of the file with the events that occurred on day.
+func fileKey(day time.Time) string {
+	return day.Format("events/year=2006/month=01/day=02.parquet")
 }
 
 // exportDelayDays is the 3 days of collect.MaxAge, plus 1 day for writes that commit late.
@@ -123,7 +136,7 @@ func (e *Exporter) exportDay(ctx context.Context, day time.Time) error {
 		writer.CloseWithError(e.writeDay(ctx, day, writer))
 		close(written)
 	}()
-	err := e.Storage.Put(ctx, day.Format("events/year=2006/month=01/day=02.parquet"), reader)
+	err := e.Storage.Put(ctx, fileKey(day), reader)
 	// Stop writing if Put stopped reading, and wait until the query releases its connection.
 	reader.CloseWithError(io.ErrClosedPipe)
 	<-written
@@ -134,15 +147,16 @@ func (e *Exporter) exportDay(ctx context.Context, day time.Time) error {
 	return err
 }
 
-// rowGroupSize is the number of rows after which the writer writes a row group, so that it does not hold a whole day in memory.
-const rowGroupSize = 1_000_000
+// rowGroupSize is the number of rows in a row group, the unit in which ReadEvents skips the events with other names.
+const rowGroupSize = 100_000
 
-// writeDay writes the events that occurred on day to w in Parquet.
+// writeDay writes the events that occurred on day to w in Parquet, in the order of their names.
 func (e *Exporter) writeDay(ctx context.Context, day time.Time, w io.Writer) error {
 	// The BRIN index on the occurrence time narrows down the pages to read to those of the day.
 	rows, err := e.Pool.Query(ctx, `
 		SELECT event_id, visitor_id, name, params::text, url, screen_name, occurred_at, received_at
-		FROM events WHERE occurred_at >= $1 AND occurred_at < $2`, day, day.AddDate(0, 0, 1))
+		FROM events WHERE occurred_at >= $1 AND occurred_at < $2
+		ORDER BY name COLLATE "C"`, day, day.AddDate(0, 0, 1))
 	if err != nil {
 		return err
 	}

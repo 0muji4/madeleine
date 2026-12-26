@@ -8,11 +8,11 @@ The delivery server computes the verdict and the drift of the ratio from the num
 
 ## Overview
 
-Each time the marketer opens the results page, the delivery server shows the drift of the ratio and the verdict in this order:
+The delivery server shows the drift of the ratio and the verdict in this order:
 
-1. The delivery server orders the users by the time they matched the delivery conditions and computes, at each point, a Bayes factor that supports the drift of the ratio from the registered percentage, from the numbers of users of the two groups. If the Bayes factor reached 100 at any point, the delivery server says that the ratio has drifted (Q2).
+1. When the marketer opens the results page, the delivery server orders the users by the time they matched the delivery conditions and computes, at each point, a Bayes factor that supports the drift of the ratio from the registered percentage, from the numbers of users of the two groups. If the Bayes factor reached 100 at any point, the delivery server says that the ratio has drifted (Q2).
 2. Until the conversion window and 72 hours have passed after the end of the delivery period, the delivery server shows the time at which it will show the verdict, in addition to the numbers of users and the conversion rates.
-3. After that time, the delivery server computes the probability that the conversion rate of the shown group is higher than that of the control group. The delivery server shows "raised" if this probability is 97.5% or more, "lowered" if it is 2.5% or less, and "no difference found" otherwise (Q1).
+3. After that time, the delivery server computes, only once and from the users of the whole delivery period, the probability that the conversion rate of the shown group is higher than that of the control group. The verdict is "raised" if this probability is 97.5% or more, "lowered" if it is 2.5% or less, and "no difference found" otherwise (Q1). The delivery server stores the verdict and shows it on the results page.
 
 In the example of Table 1 of PRD: Comparing effectiveness, 480 of 4,000 users converted in the shown group and 100 of 1,000 users in the control group. The probability of this example is 96.1%, and the delivery server shows "no difference found". With the same conversion rates and 5,200 and 1,300 users, the probability is 97.8%, and the delivery server shows "raised".
 
@@ -81,7 +81,13 @@ Therefore, this DD adopts the chosen design, which meets R3.
 
 ### When to show the verdict
 
-The delivery server starts showing the verdict when the conversion window and 72 hours have passed after the end of the delivery period. Users who matched the delivery conditions at the end of the delivery period can convert until the end of their conversion window. Also, the delivery server accepts events up to 72 hours after they occur, so an app that was offline sends events that occurred within the conversion window up to 72 hours later. After this time, no more events on which the verdict is based arrive, so the verdict does not change even if it is computed each time the page opens. Therefore, the delivery server does not store the verdict and computes it each time the page opens.
+The delivery server starts showing the verdict when the conversion window and 72 hours have passed after the end of the delivery period. Users who matched the delivery conditions at the end of the delivery period can convert until the end of their conversion window. Also, the delivery server accepts events up to 72 hours after they occur, so an app that was offline sends events that occurred within the conversion window up to 72 hours later. After this time, no more events on which the verdict is based arrive.
+
+### Storing the verdict
+
+The delivery server computes the verdict only once, and stores it with the numbers of users and of users who converted in each group and the drift of the ratio. The results page uses the events within 2 months of their occurrence (DD: Comparing effectiveness), so if the delivery server computed the verdict each time the page opens, fewer users would be counted as days pass, and the verdict could change. At the time of the verdict, all events since the start of the delivery period remain (R4 of PRD: Comparing effectiveness), so the delivery server can compute the verdict from the whole delivery period.
+
+Whether or not the marketer opens the results page, the delivery server looks every hour for popups that have passed the time of the verdict and have no verdict yet, and computes and stores their verdicts. It does the same when it starts, for the popups that passed the time of the verdict while it was stopped. The delivery server finishes this before it drops a monthly table. Therefore, even if the delivery server was stopped, it does not lose the events on which a verdict is based before computing the verdict.
 
 ### Computing the probability
 
@@ -101,11 +107,11 @@ The concentration determines which size of drift is reported early. With a Diric
 
 On the popup registration and edit pages, the delivery server rejects input with a control group percentage greater than 0% and a delivery period shorter than 7 days, and shows why it requires 7 days or longer. A popup whose control group percentage is 0% has nothing to compare with, so the delivery server shows neither a verdict nor a drift of the ratio on its results page.
 
-For a popup whose control group percentage is greater than 0%, after the start of the delivery period, the delivery server makes the input fields of the conversion event and the conversion window read-only on the edit page and shows why. The delivery server also rejects requests that change these two under the same condition. Therefore, the verdict that the delivery server computes after the time of the verdict is always computed from the conversion event and the conversion window registered before delivery.
+For a popup whose control group percentage is greater than 0%, after the start of the delivery period, the delivery server makes the input fields of the conversion event and the conversion window read-only on the edit page and shows why. The delivery server also rejects requests that change these two under the same condition. Therefore, the verdict that the delivery server computes is always computed from the conversion event and the conversion window registered before delivery. After it stores the verdict, the delivery server does not accept changes to the delivery period either, because with a longer delivery period, the stored verdict would no longer represent the whole delivery period.
 
 ### Results page
 
-Until the time of the verdict, the delivery server shows the time of the verdict in addition to the table and the difference in conversion rates decided in DD: Comparing effectiveness. After that time, the delivery server shows the verdict next to the difference in conversion rates. When it reports a drift of the ratio, the delivery server shows, above the table, that the ratio has drifted from the registered percentage and the share of the control group.
+Until it stores the verdict, the delivery server shows the time of the verdict in addition to the table and the difference in conversion rates decided in DD: Comparing effectiveness. After it stores the verdict, the delivery server shows the table and the difference in conversion rates from the stored numbers, and the verdict next to the difference. When it reports a drift of the ratio, the delivery server shows, above the table, that the ratio has drifted from the registered percentage and the share of the control group.
 
 ## References
 

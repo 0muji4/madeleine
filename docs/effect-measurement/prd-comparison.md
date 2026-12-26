@@ -37,7 +37,13 @@ The conversion rate of the shown group also includes conversions that would have
 
 In this example, the delivery server shows the two conversion rates and their difference (2.0 points).
 
-The delivery server computes the two conversion rates only from the users who matched the delivery conditions within the last 2 months. As with the list of events for a specified period and the events of one user, the delivery server does not include events more than 2 months old in the range it shows. The conversion window is at most 30 days, so the delivery server can count all conversions of these users. In addition, the delivery server splits both groups by the same period, so as long as users are assigned to the groups at random, the difference between the two conversion rates is not biased.
+The delivery server computes the two conversion rates from the events within 2 months of their occurrence. As with the list of events for a specified period and the events of one user, it does not include events more than 2 months old in the range it shows.
+
+#### R4 For a popup whose control group ratio is greater than 0%, the delivery server accepts only registrations whose delivery period and conversion window add up to 56 days or less.
+
+To compare the two groups over the whole delivery period, all events since the start of the delivery period need to be within the 2 months of R3 when the conversion window ends. The shortest 2 months are January and February, which have 59 days. In addition, events that occurred while an app was offline arrive up to 72 hours after they occurred (PRD: Measuring app events). Therefore, the limit is 56 days, which is 59 days minus 3 days. Even with the longest conversion window of 30 days, the delivery period can be up to 26 days.
+
+A popup whose control group ratio is 0% has nothing to compare with, so the delivery server does not limit the length of its delivery period, and shows the conversion rate of the users who matched the delivery conditions within the last 2 months.
 
 ## Out of scope
 
@@ -45,4 +51,3 @@ The delivery server computes the two conversion rates only from the users who ma
 - Registering several conversion events for one popup
 - Conversion rates computed only from the users who clicked the popup
 - Judging whether the difference in conversion rates arose from random variation
-- Counting users who matched the delivery conditions more than 2 months ago

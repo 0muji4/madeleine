@@ -12,7 +12,7 @@ The delivery server stores and searches records as follows (Figure 1).
 
 1. The delivery server stores records in PostgreSQL, split into tables by the month of the occurrence time, and creates the next month's table in advance (Q1).
 2. The delivery server puts an index ordered by visitor ID, occurrence time, and reception time on each monthly table.
-3. When a month ends, the delivery server exports the records of that month's table as Parquet files to object storage (Q2, Q3).
+3. When 4 days have passed since a month ended, the delivery server exports the records of that month's table as Parquet files to object storage (Q2, Q3).
 4. The delivery server drops, as a whole, each monthly table that it has exported and whose records are all more than 2 months old.
 5. For R1, the delivery server reads the indexes of the monthly tables that contain the period in visitor ID order, and shows the list of visitor IDs in pages of 100 entries (Q4).
 6. For R2, the delivery server searches the same indexes for the records of the specified visitor ID within 2 months of their occurrence, and shows them in order of occurrence time.
@@ -26,7 +26,7 @@ In this design, the following four points involve a trade-off between alternativ
 
 - How to split the records (Q1, N2): The number of indexes that R2 searches grows with the number of months. In exchange, the delivery server can drop old records month by month as a whole, and the amount read to build a list stays within one month's worth.
 - Where to keep records older than 2 months (Q2, N1): The delivery server takes on the export. In exchange, the cost of storage falls to about one fifth of the database disk.
-- When to export (Q3, N1): Records appear in object storage up to about a month later. In exchange, the export runs once a month, and the delivery server can export a table to which no more rows are added as it is.
+- When to export (Q3, N1): Records appear in object storage up to about one month and 4 days later. In exchange, the export runs once a month, and the delivery server can export a table to which no more rows are added as it is.
 - How to build the list of visitor IDs (Q4, R1, N3): Building one page of the list takes tens of milliseconds. In exchange, the process that records events stays light.
 
 ## Q1 How to split the records
@@ -39,7 +39,7 @@ The delivery server stores records split into tables by the month of the occurre
 
 Therefore, the delivery server can remove a month's records older than 2 months just by detaching and dropping that month's table. The delivery server does not delete rows one by one, so removing about 900 million records writes no per-row WAL and causes no process that reclaims the space of deleted rows (VACUUM). In addition, to build the list in R1, the delivery server reads only the monthly tables that contain the period, and when it writes an event, it updates only the index of this month's table. The delivery server splits by occurrence time because both the period in R1 and the 2 months in N2 are determined by occurrence time.
 
-The monthly table that a record is written to must exist before the write. The corrected occurrence time of an event from a genuine SDK falls between 11 minutes before the reception time and the reception time (DD: Recording events). Therefore, the write target is this month's table, or, just after the month changes, the previous month's table. The delivery server checks whether this month's and next month's tables exist when it starts and once a day after that, and creates them if they do not exist. If the delivery server tries to write while a table is missing, the write fails and the browser resends the event, so the event is recorded after the table is created.
+The monthly table that a record is written to must exist before the write. The corrected occurrence time of an event from the website's SDK falls between 11 minutes before the reception time and the reception time (DD: Recording events). The app's SDK sends the events that occurred while the app was offline later, so their occurrence time falls between about 72 hours before the reception time and the reception time (PRD: Measuring app events). Therefore, the write target is this month's table, or, for about 3 days after the month changes, the previous month's table. The delivery server checks whether this month's and next month's tables exist when it starts and once a day after that, and creates them if they do not exist. If the delivery server tries to write while a table is missing, the write fails and the browser resends the event, so the event is recorded after the table is created.
 
 With this method, for R2 the delivery server searches the indexes of the three or four monthly tables that remain in PostgreSQL for the records of the specified visitor ID. The delivery server reads only one user's records in each index, so the amount R2 reads is limited to that user's records for 2 months.
 
@@ -73,11 +73,11 @@ Under Q2, the delivery server exports records from PostgreSQL to object storage.
 
 ### Chosen design: Export a month's table after the month ends
 
-The delivery server exports the previous month's table after one day has passed since the month changed. The corrected occurrence time of an event from a genuine SDK falls between 11 minutes before the reception time and the reception time (DD: Recording events). Therefore, once 11 minutes have passed since the month changed, no rows are added to the previous month's table. The delivery server waits one day to also leave a margin for the delay between receiving an event and committing its write. Because the delivery server exports a table to which no more rows are added, it exports with nothing missed and nothing duplicated by writing all rows of that table.
+The delivery server exports the previous month's table after 4 days have passed since the month changed. Of the events that occurred in the previous month, the last to arrive are those that occurred while the app was offline and that the app sends just before the limit of 72 hours after their occurrence. Therefore, once about 3 days have passed since the month changed, no rows are added to the previous month's table. The remaining day or so is a margin for the delay between receiving an event and committing its write. Because the delivery server exports a table to which no more rows are added, it exports with nothing missed and nothing duplicated by writing all rows of that table.
 
 The delivery server drops a monthly table after all records in it are more than 2 months old, that is, 2 months after the month ends. There are about 2 months between the export and the drop, so even if the export fails, the delivery server can export again in that time.
 
-With this method, records appear in object storage one day after the month in which they occurred ends, up to about one month and one day late. N1 requires the delivery server to retain records without losing them, and does not require that the exported records be readable soon.
+With this method, records appear in object storage 4 days after the month in which they occurred ends, up to about one month and 4 days late. N1 requires the delivery server to retain records without losing them, and does not require that the exported records be readable soon.
 
 ### Rejected alternative: Export every hour, split by reception time
 

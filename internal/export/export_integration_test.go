@@ -102,13 +102,13 @@ func TestRunExportsEachDayOfAFinishedMonth(t *testing.T) {
 		OccurredAt: time.Date(2027, 1, 6, 0, 0, 0, 0, time.UTC), ReceivedAt: time.Date(2027, 1, 6, 0, 0, 1, 0, time.UTC),
 	}}
 
-	if err := exporter.Run(t.Context(), time.Date(2027, 2, 1, 23, 59, 0, 0, time.UTC)); err != nil {
+	if err := exporter.Run(t.Context(), time.Date(2027, 2, 4, 23, 59, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	if len(storage.puts) != 0 {
-		t.Errorf("Run() before 1 day after the month stored %v, want nothing", storage.puts)
+		t.Errorf("Run() before 4 days after the month stored %v, want nothing", storage.puts)
 	}
-	if err := exporter.Run(t.Context(), time.Date(2027, 2, 2, 0, 0, 0, 0, time.UTC)); err != nil {
+	if err := exporter.Run(t.Context(), time.Date(2027, 2, 5, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -123,6 +123,39 @@ func TestRunExportsEachDayOfAFinishedMonth(t *testing.T) {
 	}
 	if !tableExists(t, pool, "events_2027_01") {
 		t.Error("Run() dropped events_2027_01 before 2 months passed")
+	}
+}
+
+func TestRunExportsAnEventThatArrivesAtTheMaximumAge(t *testing.T) {
+	t.Parallel()
+	lastOfJanuary := time.Date(2027, 1, 31, 23, 59, 59, 0, time.UTC)
+	late := collect.Event{
+		ID: "3c9a7e10-5b2d-4f68-8e41-7d0c9b6a2f15", VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "screen_view",
+		Params: map[string]any{}, ScreenName: "HomeViewController",
+		OccurredAt: lastOfJanuary, ReceivedAt: lastOfJanuary.Add(collect.MaxAge),
+	}
+	pool := newPool(t, nil)
+	storage := &memoryStorage{files: map[string][]byte{}}
+	exporter := &Exporter{Pool: pool, Storage: storage}
+	// The delivery server runs the exporter once a day, and receives the event between the runs on February 3 and 4.
+	for day := 1; day <= 3; day++ {
+		if err := exporter.Run(t.Context(), time.Date(2027, 2, day, 12, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (&record.Recorder{Pool: pool}).Record(t.Context(), []collect.Event{late}); err != nil {
+		t.Fatal(err)
+	}
+
+	for day := 4; day <= 5; day++ {
+		if err := exporter.Run(t.Context(), time.Date(2027, 2, day, 12, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := exportedEvents(t, storage.files["events/year=2027/month=01/day=31.parquet"])
+	if len(got) != 1 || got[0].EventID != uuid.MustParse(late.ID) {
+		t.Errorf("events of 2027-01-31 = %+v, want only the event %s", got, late.ID)
 	}
 }
 

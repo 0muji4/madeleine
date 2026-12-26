@@ -40,7 +40,10 @@ type event struct {
 	ReceivedAt time.Time `parquet:"received_at,timestamp(microsecond)"`
 }
 
-// Run exports the days not yet exported of the months that ended at least 1 day before now,
+// exportDelayDays is the 3 days of collect.MaxAge, plus 1 day for writes that commit late.
+const exportDelayDays = 4
+
+// Run exports the days not yet exported of the months that ended at least exportDelayDays days before now,
 // and drops the tables of the months that ended at least the months of retention before now.
 func (e *Exporter) Run(ctx context.Context, now time.Time) error {
 	months, err := e.months(ctx)
@@ -49,8 +52,7 @@ func (e *Exporter) Run(ctx context.Context, now time.Time) error {
 	}
 	for _, month := range months {
 		end := month.AddDate(0, 1, 0)
-		// No rows are added to a month 11 minutes after it ends. Wait 1 day to also allow for writes that commit late.
-		if now.Before(end.AddDate(0, 0, 1)) {
+		if now.Before(end.AddDate(0, 0, exportDelayDays)) {
 			continue
 		}
 		if err := e.exportMonth(ctx, month); err != nil {

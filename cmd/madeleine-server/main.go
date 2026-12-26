@@ -77,12 +77,15 @@ func main() {
 		}
 	}()
 
+	popups := popup.NewPages(pool, time.Local)
+
 	// Without object storage, the delivery server keeps every month of events in PostgreSQL, so that no event is lost.
 	if bucket := os.Getenv("EXPORT_BUCKET"); bucket != "" {
 		storage, err := export.NewS3(ctx, bucket, os.Getenv("EXPORT_ENDPOINT"))
 		if err != nil {
 			log.Fatal(err)
 		}
+		popups.Storage = storage
 		exporter := &export.Exporter{Pool: pool, Storage: storage}
 		go func() {
 			for now := time.Now(); ; now = <-time.After(24 * time.Hour) {
@@ -118,7 +121,6 @@ func main() {
 	}
 	images := popup.NewImageHandler(pool)
 	operatorMux := http.NewServeMux()
-	popups := popup.NewPages(pool, time.Local)
 	popups.CountryDatabase = countries
 	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popups, images, live.NewPages(aggregation, time.Local), userproperty.NewPages(recorder))
 	go func() {

@@ -19,14 +19,14 @@ Table 1 What is shown at each time the marketer opens the results page
 | When the marketer opens it | Currently | After this change |
 | --- | --- | --- |
 | Day 3 of delivery. There is no real difference, but the conversion rate of the shown group is higher by random variation | Only the conversion rates are shown, and the marketer takes the difference as an effect | Only the numbers of users and the conversion rates are shown, with a note that the verdict appears after the delivery period and the conversion window have passed |
-| Day 25 of delivery. The delivery period and the conversion window have passed | Only the conversion rates are shown | The verdict (such as "raised") is shown |
+| Day 25 of delivery. The delivery period and the conversion window have passed | Only the conversion rates are shown | The verdict on whether the popup raised the conversion rate is shown |
 | The control group has reached 30% of all users | Only the conversion rates of the two groups are shown | The page says that the ratio of the numbers of users has drifted from the registered percentage |
 
 ## New concepts
 
 ### Verdict
 
-A verdict is the conclusion on the difference in conversion rates between the shown group and the control group, which the delivery server shows only once, after the delivery period and the conversion window have passed. A verdict is one of "raised", "lowered" and "no difference found". "Raised" means that one may conclude that the popup raised the conversion rate, and "lowered" means that one may conclude that the popup lowered it. "No difference found" does not mean that there is no difference, but that this number of users could not confirm one. When there is no real difference, the share of popups for which the delivery server shows "raised" or "lowered" does not exceed 5%. The delivery server shows the verdict only once, so the marketer can use the verdict as it is for the decision.
+A verdict is the conclusion on the difference in conversion rates between the shown group and the control group, which the delivery server shows only once, after the delivery period and the conversion window have passed. A verdict is one of "raised", which means that one may conclude that the popup raised the conversion rate, "lowered", which means that one may conclude that the popup lowered it, and "no difference found", which means that one may conclude neither. "No difference found" does not mean that there is no difference, but that this number of users could not confirm one. When there is no real difference, the share of popups for which the delivery server shows "raised" or "lowered" does not exceed 5%. The delivery server shows the verdict only once, so the marketer can use the verdict as it is for the decision.
 
 The 5% matches the 95% confidence that A/B testing tools use as the criterion for a conclusion ([AB Tasty](https://abtasty.com/blog/how-long-run-ab-test)).
 

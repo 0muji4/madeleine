@@ -40,9 +40,7 @@ type event struct {
 	ReceivedAt time.Time `parquet:"received_at,timestamp(microsecond)"`
 }
 
-// exportDelayDays is the number of days after the end of a month at which its export starts.
-// The delivery server records events up to collect.MaxAge, about 3 days, after they occur, so no rows are added to the month after that.
-// The remaining day allows for writes that commit late.
+// exportDelayDays is the 3 days of collect.MaxAge, plus 1 day for writes that commit late.
 const exportDelayDays = 4
 
 // Run exports the days not yet exported of the months that ended at least exportDelayDays days before now,

@@ -137,7 +137,7 @@ func TestRunExportsAnEventThatArrivesAtTheMaximumAge(t *testing.T) {
 	pool := newPool(t, nil)
 	storage := &memoryStorage{files: map[string][]byte{}}
 	exporter := &Exporter{Pool: pool, Storage: storage}
-	// The delivery server runs the exporter once a day, and receives the event between the runs on February 3 and 4.
+	// The event arrives between the daily runs on February 3 and 4.
 	for day := 1; day <= 3; day++ {
 		if err := exporter.Run(t.Context(), time.Date(2027, 2, day, 12, 0, 0, 0, time.UTC)); err != nil {
 			t.Fatal(err)

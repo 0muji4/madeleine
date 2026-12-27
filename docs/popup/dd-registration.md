@@ -75,13 +75,11 @@ However, if the delivery server decodes and re-encodes an image, users see an im
 
 ## Detailed design
 
-### Operator pages
+### Registration pages and list page
 
-The delivery server places the popup registration pages, like the viewing pages, on the server that listens on a loopback address. The marketer opens these pages through port forwarding to the delivery server's host.
+The delivery server adds the pages for registering and changing popups and the list page to the operator pages.
 
 The list page sorts popups by registration time, newest first. This lets marketers check the popup that they just registered at the top of the list.
-
-The delivery server accepts only the registration and update requests whose Origin header matches the origin of the operator pages. This prevents another site opened in the marketer's browser from sending a form to the loopback address and rewriting popups. Checking the Host header prevents DNS rebinding, but it does not prevent such form submissions.
 
 ### Popup row
 

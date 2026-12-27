@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// newServer creates the server that receives events, with the timeouts read through getenv.
-func newServer(handler http.Handler, getenv func(string) string) (*http.Server, error) {
+// newServer creates the server that listens on addr, with the timeouts read through getenv.
+func newServer(addr string, handler http.Handler, getenv func(string) string) (*http.Server, error) {
 	read, err := durationEnv(getenv, "READ_TIMEOUT", 10*time.Second)
 	if err != nil {
 		return nil, err
@@ -22,7 +22,7 @@ func newServer(handler http.Handler, getenv func(string) string) (*http.Server, 
 	if err != nil {
 		return nil, err
 	}
-	return &http.Server{Addr: ":8080", Handler: handler, ReadTimeout: read, WriteTimeout: write, IdleTimeout: idle}, nil
+	return &http.Server{Addr: addr, Handler: handler, ReadTimeout: read, WriteTimeout: write, IdleTimeout: idle}, nil
 }
 
 func durationEnv(getenv func(string) string, name string, defaultValue time.Duration) (time.Duration, error) {

@@ -44,7 +44,7 @@ npm test
 npm run build
 ```
 
-The Vite demo in `sdk/web/demo` forwards requests for paths starting with `/madeleine/` to the local delivery server, so it runs the SDK end to end. Start the delivery server with `WEBSITE_ORIGIN=http://localhost:5173` first.
+The Vite demo in `sdk/web/demo` forwards requests for paths starting with `/madeleine/` to the local delivery server, so it runs the SDK end to end. Start the delivery server with `WEBSITE_ORIGIN=http://localhost:5173` and `OPERATOR_ORIGIN=http://localhost:8081` first.
 
 ```sh
 (cd sdk/web && npm ci && npm run build)

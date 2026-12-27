@@ -13,7 +13,7 @@ Terminal 1 (at the root of the repository):
 ```sh
 docker compose up -d
 until docker compose exec postgres pg_isready -h 127.0.0.1 -U madeleine; do sleep 1; done
-TZ=Asia/Tokyo DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine WEBSITE_ORIGIN=http://localhost:5173 go run ./cmd/madeleine-server
+TZ=Asia/Tokyo DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine OPERATOR_ORIGIN=http://localhost:8081 WEBSITE_ORIGIN=http://localhost:5173 go run ./cmd/madeleine-server
 ```
 
 iOS: Open `sdk/ios/demo/MadeleineDemo.xcodeproj` in Xcode, and run the MadeleineDemo scheme on an iOS Simulator.
@@ -45,9 +45,9 @@ Perform the same steps on iOS and Android.
 
 ## Checking the popups
 
-Register popups at http://127.0.0.1:8081/popups/new. For every popup, set the iOS screen name to `HomeViewController` and the Android screen name to `HomeActivity`, and set a delivery period that includes the current time. In the first row of the behavior conditions, enter `add_to_cart` as the event name and `1` as the count, and choose "At least".
+Log in to the operator pages as in [Quick start](../../README.md#quick-start), and register popups at http://localhost:8081/popups/new. For every popup, set the iOS screen name to `HomeViewController` and the Android screen name to `HomeActivity`, and set a delivery period that includes the current time. In the first row of the behavior conditions, enter `add_to_cart` as the event name and `1` as the count, and choose "At least".
 
-A screen shows only one popup, so end the delivery of the previous popup before you register the next one. To end it, open the previous popup from the list at http://127.0.0.1:8081/popups, set the end of the delivery period to the current time, and save it. The delivery server also shows the same popup to a user only once. To show a popup again, reinstall the demo as in step 5 of the events, which makes a new visitor.
+A screen shows only one popup, so end the delivery of the previous popup before you register the next one. To end it, open the previous popup from the list at http://localhost:8081/popups, set the end of the delivery period to the current time, and save it. The delivery server also shows the same popup to a user only once. To show a popup again, reinstall the demo as in step 5 of the events, which makes a new visitor.
 
 1. Register a popup without an image, with `/sale` as the button URL. Tap "Add to cart". Check that the popup appears and that `popup_impression` is recorded. Tap the close button, and check that `popup_close` is recorded.
 2. Reinstall the demo, tap "Add to cart", and tap the button of the popup. Check that `popup_click` is recorded. On Android, the button URL opens in Chrome, so return to the demo before the next step.

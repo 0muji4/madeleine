@@ -1,36 +1,34 @@
-// Package operator creates handlers that protect the server providing the operator pages.
-// The operator pages have no authentication, so the delivery server provides them only on a loopback address.
+// Package operator provides the operator pages only to operators, the marketers and engineers who log in with passkeys.
 package operator
 
 import (
+	"errors"
+	"fmt"
 	"net"
-	"net/http"
-	"net/netip"
+	"net/url"
 	"strings"
 )
 
-// DefaultAddr is the default address on which the operator pages are provided.
-const DefaultAddr = "127.0.0.1:8081"
-
-// Protect passes to next only requests whose Host header names a loopback address or localhost and that were not sent from another origin.
-func Protect(next http.Handler) http.Handler {
-	// Prevent another website that the operator opened from sending a form to the operator pages and changing popups.
-	return requireLoopbackHost(http.NewCrossOriginProtection().Handler(next))
-}
-
-// requireLoopbackHost passes to next only requests whose Host header names a loopback address or localhost.
-// It prevents another website that the operator opened from reading the pages through DNS rebinding.
-func requireLoopbackHost(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.Host)
-		if err != nil {
-			host = r.Host
-		}
-		addr, err := netip.ParseAddr(host)
-		if !strings.EqualFold(host, "localhost") && (err != nil || !addr.IsLoopback()) {
-			http.Error(w, "the host is not allowed", http.StatusForbidden)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// ParseOrigin parses the origin at which operators open the operator pages, such as https://admin.example.com.
+func ParseOrigin(origin string) (*url.URL, error) {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return nil, err
+	}
+	if u.Host == "" || u.Scheme+"://"+u.Host != origin {
+		return nil, fmt.Errorf("%q is not a scheme and a host such as https://admin.example.com", origin)
+	}
+	if net.ParseIP(u.Hostname()) != nil {
+		return nil, errors.New("passkeys need a host name, not an IP address")
+	}
+	// Browsers provide passkeys over plain HTTP only on localhost.
+	if u.Scheme != "https" && (u.Scheme != "http" || u.Hostname() != "localhost") {
+		return nil, errors.New("the scheme must be https, except for http://localhost")
+	}
+	// Browsers send the host in lower case and without the default port, so another form would match no request.
+	defaultPort := map[string]string{"https": ":443", "http": ":80"}[u.Scheme]
+	if host := strings.TrimSuffix(strings.ToLower(u.Host), defaultPort); u.Host != host {
+		return nil, fmt.Errorf("browsers send this origin as %s://%s, so set it in that form", u.Scheme, host)
+	}
+	return u, nil
 }

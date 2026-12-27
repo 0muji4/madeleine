@@ -2,13 +2,13 @@
 
 ## Overview
 
-Even an organization that does engagement without a dedicated tool can use tools, to some extent, for each stage from measurement to checking effectiveness by combining tools that Google provides for free. Engagement (web engagement) here means that an organization shows popups, coupons, and similar content on the screens of its site or app to guide users toward actions such as purchases or member registration ([Onamae.com](https://www.onamae.com/business/article/27334/)).
+Engagement (web engagement) means showing popups, coupons, and similar content on the screens of a site or app to guide users toward actions such as purchases or member registration ([Onamae.com](https://www.onamae.com/business/article/27334/)). For example, on e-commerce sites, about 70% of the users who add an item to the cart leave the site without buying it ([Salesforce](https://www.salesforce.com/jp/commerce/cart-abandonment/)). Showing a coupon when such a user visits the site again is one form of web engagement. For engagements to produce results, the marketer needs to choose the users who need guidance, show the guidance without getting in their way, and check its effectiveness.
 
-However, in this combination, the tool that collects behavior data and the tool that delivers engagements are separate, and the delivery tool is also split between the web and the app. Because of this structure, the organization cannot use a user's multiple recent actions as delivery conditions, and cannot handle engagements for the same user on the web and in the app based on one set of behavior data. In addition, on the web, the organization needs to prepare a separate mechanism to check the effectiveness of engagements.
+Even without a dedicated tool, an organization can cover everything from measurement to checking effectiveness to some extent by combining tools that Google provides for free. However, this combination has no mechanism that records user behavior, shown engagements, and assignments to the compared groups per user in one place. Therefore, the marketer cannot choose users by multiple recent actions, and has to configure the same engagement separately for the web and the app. In addition, on the web, the organization has to prepare its own mechanism to control how often and how many engagements are shown, and another to check their effectiveness.
 
 ## Basis of comparison
 
-As an organization that does not use a dedicated tool, this document considers an organization that combines the following four tools for engagement. The four tools cover the stages of measurement, delivery, and checking effectiveness, and Google provides all of them for free. Among the setups that an organization can take without a dedicated tool, this document compares against this combination because it covers each stage with a tool.
+This document considers an organization that does engagement by combining the following four tools, without a dedicated tool. The four tools cover the stages of measurement, delivery, and checking effectiveness, and Google provides all of them for free. This document compares against this combination because it covers each stage with a tool even without a dedicated one.
 
 | Tool | Stage it covers | Target |
 | --- | --- | --- |
@@ -28,29 +28,35 @@ This organization runs engagement in the following four stages.
 
 ## Problems in each stage
 
-This combination has the following three problems.
+This combination has the following four problems.
 
-### Problem 1: The behavior data available for delivery conditions is limited to the latest event or to aggregates that take time to process
+### Problem 1: The behavior available for delivery conditions is limited to the latest event or to aggregates that take time to process
 
-In In-App Messaging, the marketer specifies as a trigger either a default event or an event recorded in Google Analytics ([Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)). To narrow down users by past behavior, the marketer uses GA4 audiences. However, GA4 can take 24 to 48 hours to process data ([Google](https://support.google.com/analytics/answer/11198161)). In addition, the GA4 developer documentation explains that audience exports update membership once a day ([Google](https://developers.google.com/analytics/devguides/reporting/data/v1/audience-export-expectations?hl=ja)). We could not confirm in the Firebase documentation how often the audiences used for In-App Messaging targeting are updated. However, these audiences are also based on data that GA4 has processed. Therefore, the marketer cannot specify, with tool settings alone, a condition that combines multiple recent actions, such as "users who viewed a product page three times in this session". To use this condition, engineers need to implement, for each campaign, app code that counts the actions and sends an event when the condition is met, and then release the app. On the web as well, GTM triggers fire tags on conditions such as page views and clicks ([Xserver](https://www.xserver.ne.jp/bizhp/google-tag-manager)), so to use behavior across pages as a condition, the marketer needs to write JavaScript that records and counts the behavior.
+As a trigger in In-App Messaging, the marketer specifies either a default event or an event recorded in Google Analytics ([Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)). To narrow down users by past behavior, the marketer uses GA4 audiences. However, audiences are made from data that GA4 has processed, and GA4 can take 24 to 48 hours to process data ([Google](https://support.google.com/analytics/answer/11198161)). Therefore, the marketer cannot specify, with tool settings alone, a condition that combines multiple recent actions, such as "users who viewed a product page three times in this session". To use this condition, engineers need to implement, for each campaign, code that counts the actions and sends an event when the condition is met, and then release the app.
 
-### Problem 2: Because the web and the app use separate tools, the organization cannot handle engagements for the same user with one set of behavior data
+On the web, the built-in triggers of GTM use what happened on the current page as conditions, such as page views, clicks, and form submissions ([Google](https://support.google.com/tagmanager/topic/7679108?hl=ja)). To use behavior across pages as a condition, engineers need to write JavaScript that records the behavior in cookies ([Portent](https://portent.com/blog/analytics/how-to-implement-cookie-exceptions-and-triggers-in-gtm.htm)).
 
-In-App Messaging supports iOS, Android, and Flutter apps ([Firebase](https://firebase.google.com/docs/in-app-messaging/?hl=ja)). Therefore, the organization uses GTM for web engagements and In-App Messaging for app engagements, and configures the same campaign separately in the two tools. In-App Messaging sets the display frequency limit per device ([Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)), so the fact that a user saw an engagement on the web is not reflected in the display frequency in the app. In addition, on the web, the organization needs to write JavaScript in a GTM Custom HTML tag that creates the popup elements and repositions them within the page ([Classmethod](https://dev.classmethod.jp/articles/google-tag-manager-advertise-html-distribute/)). Therefore, even for the same engagement, the organization writes code on the web and configures a template in the app.
+### Problem 2: Because the web and the app use separate tools, the marketer configures the same engagement twice, and the tools treat the same user separately
 
-### Problem 3: On the web, the organization needs to prepare a separate mechanism to check the effectiveness of engagements
+In-App Messaging supports only iOS, Android, and Flutter apps ([Firebase](https://firebase.google.com/docs/in-app-messaging/?hl=ja)). Therefore, the marketer configures the same engagement in GTM for the web and in In-App Messaging for the app. The two tools are also configured in different ways. For the app, the marketer chooses a template to make an engagement, and can narrow down users by country, device language, app version, time of first open, and user properties ([Firebase](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging?hl=ja)). For the web, the organization needs to write the JavaScript that shows the popup in a GTM Custom HTML tag ([Classmethod](https://dev.classmethod.jp/articles/google-tag-manager-advertise-html-distribute/)). To use an attribute such as a membership rank as a condition, the site has to pass its value to GTM on every page ([Google](https://developers.google.com/tag-platform/tag-manager/datalayer?hl=ja)).
 
-In the app, the organization can compare engagement variants with the baseline in Firebase A/B Testing. On the web, Google no longer offers a free A/B testing tool after the end of Google Optimize ([Google](https://support.google.com/analytics/answer/12979939)). Therefore, to compare a group that sees an engagement on the web with a group that does not, the organization needs to adopt a third-party tool or write its own logic that assigns users at random. If the marketer settles for a before-and-after comparison, the marketer cannot distinguish changes caused by background factors such as the season from the effect of the campaign, and may overestimate or underestimate the effect ([BrainPad, 2025](https://speakerdeck.com/brainpadpr/effect-verification-causal-inference)).
+In addition, the two tools do not share their records of users. The marketer cannot use behavior in the app as a delivery condition on the web. In-App Messaging also sets the display frequency limit per device ([Firebase](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)), so an engagement that a user has already seen on the web does not change the display frequency in the app.
+
+### Problem 3: On the web, the marketer cannot control how many times an engagement is shown or how many are shown at the same time
+
+While a popup is shown, it covers part of the page. When the same guidance appears again and again, or several pieces of guidance appear at the same time, the site becomes hard to use. However, GTM offers only three firing options for tags: unlimited, once per event, and once per page ([Google](https://support.google.com/tagmanager/answer/6279951?hl=ja)). Therefore, with tool settings alone, the marketer can neither show an engagement only once to the same user nor choose one engagement to show when the conditions of several are met.
+
+### Problem 4: On the web, the organization needs to prepare a separate mechanism to check the effectiveness of engagements
+
+In the app, the marketer can compare several variants of an engagement with Firebase A/B Testing. On the web, however, Google no longer offers a free A/B testing tool after the end of Google Optimize ([Google](https://support.google.com/analytics/answer/12979939)). Therefore, to compare a group that sees an engagement with a group that does not on the web, the organization needs to adopt a third-party tool or write its own logic that assigns users at random. With its own logic, the organization also has to calculate whether the difference between the groups arose by chance. If the marketer compares before and after the engagement without making groups, the marketer cannot distinguish changes caused by factors such as the season from the effect of the engagement, and may overestimate or underestimate the effect ([BrainPad, 2025](https://speakerdeck.com/brainpadpr/effect-verification-causal-inference)).
 
 ## Conclusion
 
-The three problems arise because the tool that collects behavior data and the tool that delivers engagements are separate (Figure 1). Behavior data collects in GA4, and delivery conditions can use only the events that the delivery tool receives on the spot or the aggregates that GA4 takes time to process (Problem 1). The delivery tools are split between the web and the app, so the organization cannot handle engagements for the same user with one set of behavior data (Problem 2). The mechanism to check effectiveness also exists only for the app, and the organization prepares one separately for the web (Problem 3).
+The four problems arise because no mechanism records user behavior, shown engagements, and assignments to the compared groups per user in one place common to the web and the app (Figure 1). Behavior collects in GA4, but the delivery tools cannot use past behavior as delivery conditions until GA4 finishes processing it (Problem 1). The delivery tools are split between the web and the app and do not share their records of users (Problem 2). GTM on the web does not record which engagement it showed to which user, so the marketer cannot control how often and how many engagements are shown (Problem 3). Neither GTM nor GA4 can assign users to groups and record the assignments, so on the web the organization has to prepare a separate mechanism to check effectiveness (Problem 4).
 
 ![Figure 1: Engagement setup that combines free tools](images/problems-1.svg)
 
 Figure 1: Engagement setup that combines free tools. Solid arrows show the flow of events and engagements, and the dashed arrow shows the flow in which GA4 audiences are used as delivery conditions. Red text and the red dashed frame show the problems that occur at those points.
-
-Therefore, the problems of an organization that does not use a dedicated tool come down to this: the tool that collects behavior data and the tool that delivers engagements are separate, and the delivery tool is also split between the web and the app.
 
 ## References
 
@@ -58,12 +64,15 @@ Therefore, the problems of an organization that does not use a dedicated tool co
 - Keiko Shimada (2025), "[N1 analysis with the GA4 user explorer: how to gain deep user insights](https://webtan.impress.co.jp/e/2025/11/10/50322)", Web Tantousha Forum
 - Google, "[Google Tag Manager overview](https://developers.google.com/tag-manager?hl=ja)"
 - Google, "[\[GA4\] Data freshness](https://support.google.com/analytics/answer/11198161)"
-- Google, "[Audience export data expectations](https://developers.google.com/analytics/devguides/reporting/data/v1/audience-export-expectations?hl=ja)"
+- Google, "[Trigger types](https://support.google.com/tagmanager/topic/7679108?hl=ja)"
+- Google, "[Tag firing options](https://support.google.com/tagmanager/answer/6279951?hl=ja)"
+- Google, "[The data layer](https://developers.google.com/tag-platform/tag-manager/datalayer?hl=ja)"
 - Google, "[Google Optimize sunset](https://support.google.com/analytics/answer/12979939)"
 - Firebase, "[Firebase In-App Messaging](https://firebase.google.com/docs/in-app-messaging/?hl=ja)"
 - Firebase, "[Explore use cases for Firebase In-App Messaging](https://firebase.google.com/docs/in-app-messaging/explore-use-cases?hl=ja)"
 - Firebase, "[Compose a campaign](https://firebase.google.com/docs/in-app-messaging/compose-campaign?hl=ja)"
 - Firebase, "[Create In-App Messaging experiments with A/B Testing](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging?hl=ja)"
-- Xserver, "[What is Google Tag Manager? What it can do, how to set it up, and how to use it](https://www.xserver.ne.jp/bizhp/google-tag-manager)"
+- Portent, "[How to Implement Cookie Exceptions and Triggers in GTM](https://portent.com/blog/analytics/how-to-implement-cookie-exceptions-and-triggers-in-gtm.htm)"
+- Salesforce, "[What is cart abandonment? Its main causes and three points for preventing it](https://www.salesforce.com/jp/commerce/cart-abandonment/)"
 - Classmethod, "[Delivering HTML tags for ads with Google Tag Manager](https://dev.classmethod.jp/articles/google-tag-manager-advertise-html-distribute/)"
 - BrainPad Inc. (2025), "[\[New graduate training material\] Effect verification\_Causal inference](https://speakerdeck.com/brainpadpr/effect-verification-causal-inference)", Speaker Deck

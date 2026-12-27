@@ -62,7 +62,7 @@ As with the target page, the delivery period, and behavior conditions, the deliv
 
 The delivery server records the events of the request and updates the table of first-use times before it decides which popup to show. Therefore, even on the page view of a user who visits for the first time, the delivery server can check the condition with the occurrence time of that page view as the first-use time.
 
-### Registration and operator pages
+### Registration page
 
 The delivery server adds input fields for the start and the end of the range of first-use times to the popup registration and edit pages. The marketer enters times in the same format as the delivery period. If the marketer enters both the start and the end, the delivery server checks that the start is before the end. Popups registered before this feature have no range.
 

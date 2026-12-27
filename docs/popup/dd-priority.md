@@ -32,6 +32,6 @@ When the user is in the control group of the chosen popup, the delivery server r
 
 The website and app SDKs do not change. The SDK replaces the waiting popup with the decision that arrives later on the same page. At each decision, the delivery server orders all candidates at that moment by priority again, so decisions that arrive later also keep the order of priorities. For example, when a user with no items in the cart opens a product page, the delivery server chooses the year-end sale popup, and the SDK waits to show it. When the user causes add_to_cart on that page, the delivery server takes both the coupon and the year-end sale as candidates, and chooses the coupon, whose priority is higher. The SDK replaces the waiting year-end sale popup with the coupon popup.
 
-### Pages for operators
+### Operator pages
 
 The delivery server adds to the form a field for choosing the priority from "high", "medium", and "low", with "medium" as the default. The list page adds a column that shows the priority of each popup.

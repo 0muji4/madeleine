@@ -12,7 +12,7 @@ The question that this DD answers is how the delivery server should accept the i
 
 The marketer and the delivery server register a popup in the following order (Figure 1).
 
-1. The marketer opens the operator pages and enters the values of each template field and the delivery conditions.
+1. The marketer opens the page for registering popups on the operator pages, and enters the values of each template field and the delivery conditions.
 2. The marketer specifies the image either by uploading a file or by entering a URL that starts with https (Q1).
 3. The delivery server checks the format, width, and byte size of the uploaded image, and does not accept images that exceed the limits (Q2).
 4. The delivery server stores the accepted image in PostgreSQL, keyed by the hash of its content. The popup row refers to the image by this hash or by the entered URL (Q1).
@@ -37,7 +37,7 @@ The delivery server stores images that marketers upload in a PostgreSQL bytea co
 
 The delivery server serves images at /madeleine/images/\<hash> with Cache-Control: public, max-age=31536000, immutable. Because the URL contains the hash of the content, the URL changes when the image content changes. Therefore, the browser never needs to reload the image at the same URL, and it does not load the same image twice. For the same reason, the delivery server can also keep an image in memory once it has read the image from PostgreSQL, and serve it from memory from then on.
 
-Storing images in PostgreSQL has little impact on storage or backups. The number of images depends on the number of popups that marketers register, and does not grow with the number of users or events. Even if marketers register 500 popups a year and each image is 200KB, the limit that Q2 decides, the images stored in a year total 100MB. In contrast, the events recorded in the same PostgreSQL grow by about 9GB a day (30 million events × 300 bytes), assuming 300 bytes per event.
+Storing images in PostgreSQL has little impact on storage or backups. The number of images depends on the number of popups that marketers register, and does not grow with the number of users or events. Even if marketers register 500 popups a year and each image is 200KB, the limit that Q2 decides, the images stored in a year total 100MB. In contrast, the events recorded in the same PostgreSQL grow by about 10.7 GB a day (30 million events × 355 bytes), because one event takes about 355 bytes.
 
 The delivery server also accepts URLs that refer to images on a media host. In organizations that have a media host, marketers do not need to upload the same image to the delivery server again, and image transfers do not pass through the delivery server. However, the delivery server accepts only URLs that start with https. This is because the browser treats an HTTP image that an HTTPS page loads as mixed content ([MDN](https://developer.mozilla.org/ja/docs/Web/Security/Mixed_content)).
 
@@ -55,7 +55,7 @@ However, with this method, the organization must provide object storage in addit
 
 Another option is for the delivery server to place uploaded images as files on its own disk. By default, Mastodon uses this method to place uploaded files on the server ([Akamai](https://www.akamai.com/cloud/guides/linode-object-storage-with-mastodon/)).
 
-However, if the delivery server runs in a container, the images disappear when the container is replaced. Also, if the delivery server runs on multiple machines, one machine cannot serve an image that was uploaded to another machine. In both cases, the images of registered popups stop showing, which violates R1. Avoiding this requires a shared volume, which adds to what the organization must provide.
+However, if the delivery server runs in a container, the images disappear when the container is replaced. The images of registered popups then stop showing, which violates R1. Avoiding this requires a volume that remains when the container is replaced, which adds to what the organization must provide.
 
 ## Q2 Image size
 

@@ -6,7 +6,7 @@ The marketer wants to change the content of a popup to match the products that a
 
 ## Approach
 
-The website and the app of this product send the event parameters that engineers attached to events to the delivery server, and the delivery server records their values together with the events. Therefore, if the delivery server narrows the events that a behavior condition counts by the values of event parameters, the marketer can set the condition in the example above without writing code (Figure 1). The engineers' work is done once, by attaching category and price to add\_to\_cart. After that, by just changing the parameter values, the marketer can use a condition of the same form for a sandal coupon or a coupon for products of 5,000 yen or more.
+The website sends the event parameters that engineers attached to events to the delivery server, and the delivery server records their values together with the events. Therefore, if the delivery server narrows the events that a behavior condition counts by the values of event parameters, the marketer can set the condition in the example above without writing code (Figure 1). The engineers' work is done once, by attaching category and price to add\_to\_cart. After that, by just changing the parameter values, the marketer can use a condition of the same form for a sandal coupon or a coupon for products of 5,000 yen or more.
 
 ![Figure 1 Comparison of the current state and the state after the change](images/prd-event-parameters-1.svg)
 
@@ -18,7 +18,7 @@ Figure 1: Comparison of the current state and the state after the change. The fi
 
 #### R1 The delivery server accepts, for each behavior condition, the registration of event parameter conditions.
 
-An event parameter condition consists of the name of a parameter and how to compare its value. The marketer registers a condition with one of the comparisons in Table 1, according to the type of the value. The comparisons for strings and numbers are the same as those of user property conditions. Therefore, the marketer can use the same comparisons for user properties and for event parameters. Event parameters also take boolean values, so the product adds a comparison for booleans.
+An event parameter condition consists of the name of a parameter and how to compare its value. The marketer registers a condition with one of the comparisons in Table 1, according to the type of the value.
 
 Table 1 shows the comparison for each type of value.
 
@@ -30,7 +30,7 @@ Table 1 shows the comparison for each type of value.
 
 There are four comparisons for numbers so that the marketer can choose, at both ends, whether the boundary is included. The marketer often registers a round number such as 10000 as the boundary, and the event's value often matches the boundary, as with a product whose price is exactly 10,000 yen. The delivery server compares integers and decimals as numbers without distinguishing them.
 
-When an event has no parameter with that name, or when the type of the parameter's value differs from the condition, the event does not meet the condition. This is the same as a user property without a value not meeting a condition.
+When an event has no parameter with that name, or when the type of the parameter's value differs from the condition, the event does not meet the condition.
 
 #### R2 The delivery server counts, as the count of a behavior condition, only the events that meet all of its event parameter conditions.
 

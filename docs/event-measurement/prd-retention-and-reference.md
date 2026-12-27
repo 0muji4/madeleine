@@ -24,6 +24,8 @@ Each event shown includes the occurrence time, the event name, the event paramet
 
 #### N1 The delivery server retains recorded events with no time limit.
 
+An organization sometimes needs past events to investigate abuse, to find the causes of system failures, and to keep the records that laws or internal rules require. With the events, the organization can trace afterwards what happened to which user, when, and on which page. However, no one knows in advance when abuse or a failure will be found, and how long records must be kept differs by the laws and rules that the organization follows. Therefore, the delivery server sets no limit on retention, and the organization decides when to delete events.
+
 Assume 1 million users a day across the website and the app, each generating 30 events a day. Then the delivery server records 30 million events a day. One record takes about 355 bytes including indexes, so the recorded events amount to about 10.7 GB a day (30 million events × 355 bytes) and about 3.9 TB a year (10.7 GB × 365 days).
 
 #### N2 In R1 and R2, the delivery server shows events within 2 months of their occurrence.
@@ -38,4 +40,5 @@ The list in R1 provides the candidates for choosing the user to view in R2. We e
 
 - Checking in real time the events of users who are using the website right now
 - Viewing events older than 2 months on the delivery server
-- Letting the operator change the period shown in R1 and R2
+- Letting engineers change the period shown in R1 and R2
+- Letting marketers use R1 and R2 from their own devices

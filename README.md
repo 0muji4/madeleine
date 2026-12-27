@@ -17,6 +17,7 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 ## Features
 
 - **Event measurement.** The SDKs measure page views on the website, screen views in the apps, and custom events, and send them to the delivery server. The delivery server records each event in PostgreSQL once, even when an SDK sends it again.
+- **Operator pages with passkeys.** Marketers and engineers open the operator pages in the browsers of their own devices and log in with passkeys, so there are no passwords to guess or to enter on a fake login page.
 - **Popups without a release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the delivery period and the places to show them on: pages of the website and screens of the iOS and Android apps.
 - **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days. An event condition can also require values of the event's parameters, such as a category or a price range.
 - **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
@@ -35,13 +36,24 @@ git clone https://github.com/0muji4/madeleine.git
 cd madeleine
 docker compose up -d
 until docker compose exec postgres pg_isready -h 127.0.0.1 -U madeleine; do sleep 1; done
-DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine WEBSITE_ORIGIN=http://localhost:5173 go run ./cmd/madeleine-server
+export DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine OPERATOR_ORIGIN=http://localhost:8081 WEBSITE_ORIGIN=http://localhost:5173
+go run ./cmd/madeleine-server
 ```
 
-In another terminal, build the SDK and start the demo site:
+In another terminal, add yourself as an operator:
 
 ```sh
-cd madeleine/sdk/web
+cd madeleine
+export DATABASE_URL=postgres://madeleine:madeleine@localhost:5432/madeleine OPERATOR_ORIGIN=http://localhost:8081
+go run ./cmd/madeleine-server operator add "Your name"
+```
+
+Open the URL that the command prints in Chrome, Edge or Firefox, register a passkey, and log in with it. Safari does not store the session cookie of http://localhost.
+
+In the same terminal, build the SDK and start the demo site:
+
+```sh
+cd sdk/web
 npm ci
 npm run build
 cd demo
@@ -51,10 +63,10 @@ npm run dev
 
 Then show a popup:
 
-1. Open http://127.0.0.1:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the first row of the behavior conditions, enter `add_to_cart` as the event name and `1` as the count, and choose "At least".
+1. Open http://localhost:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the first row of the behavior conditions, enter `add_to_cart` as the event name and `1` as the count, and choose "At least".
 2. Open http://localhost:5173/items/123 and click "Add to cart". The popup appears.
 
-The recorded events are at http://127.0.0.1:8081/visitors, and the live view is at http://127.0.0.1:8081/live.
+The recorded events are at http://localhost:8081/visitors, and the live view is at http://localhost:8081/live.
 
 ## Adding the SDK
 
@@ -177,6 +189,28 @@ Madeleine.endPopupSuppression("checkout_sheet")
 
 The screens are Activities. In apps that switch screens within one Activity, pass `measuresScreenViews = false` to `configure` and call `Madeleine.trackScreenView("Home")` when a screen appears. The back operation closes a popup.
 
+## Setting up the operator pages
+
+Prepare a host name only for the operator pages, such as admin.example.com, and set its origin in `OPERATOR_ORIGIN`. Do not use the host of the website, because the scripts on the website could then read the operator pages. Configure a load balancer as follows:
+
+- Forward the requests for the host name to port 8081 of the delivery server, over HTTPS up to the load balancer.
+- Keep the Host header unchanged. The delivery server rejects requests to other hosts.
+- Send health checks to `/healthz` on port 8080, because health checks usually have another Host header.
+
+Engineers add and stop operators on the host of the delivery server, with `DATABASE_URL` and `OPERATOR_ORIGIN` set as for the delivery server:
+
+```sh
+madeleine-server operator add "Hanako Tanaka"
+madeleine-server operator reissue-url "Hanako Tanaka"
+madeleine-server operator stop "Hanako Tanaka"
+```
+
+- `add` adds an operator and prints a URL for registering the first passkey. The URL works once and for 24 hours. Anyone who has it can register a passkey, so send it only to the operator.
+- `reissue-url` prints a new URL, for example for an operator who lost every device with a passkey. The previous URL stops working, and the registered passkeys remain.
+- `stop` deletes the operator with the passkeys and sessions. The next request of the operator gets the login page. To make the passkey of a lost device unusable, stop the operator and add the operator again.
+
+An operator logs in again 24 hours after the last login. To log in on another device, an operator can add a passkey from the operator pages on that device, or scan the QR code that the browser shows with a phone that has a passkey.
+
 ## Setting user properties by user ID
 
 Set the attributes that are decided outside the website and the apps, such as a membership rank that a batch job calculates, by specifying user IDs. The delivery server uses the values for the users who are logged in with those user IDs. When an SDK also sets the same user property, the value set later remains.
@@ -223,7 +257,7 @@ To replace an API key, add the hash of the new one to `API_KEY_HASHES`, change t
 
 ### From a CSV file
 
-Open http://127.0.0.1:8081/user-properties on the operator pages and upload a CSV file in UTF-8 of up to 100 MB. The first row has the names of the columns, and the first column has the user IDs.
+Open the import page from the operator pages and upload a CSV file in UTF-8 of up to 100 MB. The first row has the names of the columns, and the first column has the user IDs.
 
 ```csv
 user_id,rank,points
@@ -241,18 +275,17 @@ The delivery server reads its configuration from environment variables. It recei
 | --- | --- | --- |
 | `DATABASE_URL` | The PostgreSQL connection URL. Its `pool_max_conns` parameter (for example `?pool_max_conns=10`) sets the maximum number of connections. | |
 | `WEBSITE_ORIGIN` | The origin of the website, for example `https://www.example.com`. The delivery server accepts events from the website's SDK only from requests whose Origin header matches it. The apps' SDKs send to another path without this check. Required. | |
-| `OPERATOR_ADDR` | The address of the operator pages. | `127.0.0.1:8081` |
+| `OPERATOR_ORIGIN` | The origin of the operator pages, for example `https://admin.example.com`. The `operator` command also reads it. Required. | |
+| `OPERATOR_ADDR` | The address on which the delivery server listens for the operator pages. | `:8081` |
 | `TZ` | The time zone of the dates and times on the operator pages, for example `Asia/Tokyo`. | The system time zone |
 | `API_KEY_HASHES` | The SHA-256 hashes, in hexadecimal and separated by commas, of the API keys with which your servers set user properties by user ID. Without it, the delivery server rejects these requests. | |
 | `EXPORT_BUCKET` | The bucket of Amazon S3 or of S3-compatible object storage to which the delivery server exports the events of each finished month as Parquet files, one per day, such as events/year=2027/month=01/day=05.parquet. It exports a month 4 days after the month ends, and drops the month from PostgreSQL 2 months after the month ends. The results page of a popup reads the dropped months from these files, so the delivery server needs permission to write and read them. It reads the region and the credentials in the standard ways of AWS, such as `AWS_REGION` and the IAM role of the task. Without it, the delivery server keeps every month in PostgreSQL. | |
 | `EXPORT_ENDPOINT` | The URL of S3-compatible object storage other than Amazon S3. The delivery server then uses path-style URLs and sends checksums only when the storage requires them. | |
 | `COUNTRY_DATABASE` | The path of an MMDB file that maps IP addresses to countries, such as MaxMind GeoLite2 Country, IPinfo Lite or DB-IP Lite. Obtain it under the terms of its distributor. The delivery server checks every hour whether the file changed and loads it again, so update it by replacing the file. Without it, popups with countries are shown to no user. | |
 | `TRUSTED_PROXIES` | The number of proxies in front of the delivery server, such as 1 for an Application Load Balancer and 2 for CloudFront and an Application Load Balancer. The delivery server takes the user's IP address at this position from the right of X-Forwarded-For. With 0, it uses the address that connected to it. | `0` |
-| `READ_TIMEOUT`, `WRITE_TIMEOUT` | The timeouts for reading a request and writing a response. | `10s` |
+| `READ_TIMEOUT`, `WRITE_TIMEOUT` | The timeouts for reading a request and writing a response. They do not limit the requests of operators who have logged in, because uploading a large CSV file can take longer. | `10s` |
 | `IDLE_TIMEOUT` | The time before an idle connection is closed. Make it longer than the idle timeout of the load balancer in front of the delivery server. | `75s` |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARN` or `ERROR`. With `DEBUG`, the delivery server logs the time it took to handle each event request. | `INFO` |
-
-The operator pages have no authentication. The delivery server serves them only on a loopback address and rejects forms sent from other origins. To open them on a server, forward the port to your machine, for example with SSH port forwarding.
 
 The delivery server applies its database migrations at startup.
 

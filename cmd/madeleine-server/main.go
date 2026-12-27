@@ -1,8 +1,11 @@
 // madeleine-server is the delivery server that receives events from a website and records them.
+// With the operator command, it adds and stops the operators who can log in to the operator pages.
 package main
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
@@ -35,14 +38,27 @@ func main() {
 		}
 		slog.SetLogLoggerLevel(level)
 	}
-	origin := os.Getenv("WEBSITE_ORIGIN")
-	if origin == "" {
-		log.Fatal("WEBSITE_ORIGIN is not set")
+	operatorOrigin, err := operator.ParseOrigin(os.Getenv("OPERATOR_ORIGIN"))
+	if err != nil {
+		log.Fatalf("OPERATOR_ORIGIN: %v", err)
 	}
 	// The pool_max_conns parameter of DATABASE_URL sets the maximum number of connections to PostgreSQL.
 	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		log.Fatal(err)
+	}
+	operators := &operator.Store{Pool: pool}
+	if len(os.Args) > 1 {
+		if err := runCommand(ctx, operators, operatorOrigin, os.Args[1:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	origin := os.Getenv("WEBSITE_ORIGIN")
+	if origin == "" {
+		log.Fatal("WEBSITE_ORIGIN is not set")
 	}
 	if err := migration.Apply(ctx, pool); err != nil {
 		log.Fatal(err)
@@ -115,16 +131,20 @@ func main() {
 		log.Fatalf("API_KEY_HASHES: %v", err)
 	}
 
-	operatorAddr := os.Getenv("OPERATOR_ADDR")
-	if operatorAddr == "" {
-		operatorAddr = operator.DefaultAddr
-	}
 	images := popup.NewImageHandler(pool)
 	operatorMux := http.NewServeMux()
 	popups.CountryDatabase = countries
 	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popups, images, live.NewPages(aggregation, time.Local), userproperty.NewPages(recorder))
+	operatorHandler, err := operator.NewHandler(operators, operatorOrigin, operatorMux)
+	if err != nil {
+		log.Fatal(err)
+	}
+	operatorServer, err := newServer(cmp.Or(os.Getenv("OPERATOR_ADDR"), ":8081"), operatorHandler, os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	go func() {
-		log.Fatal(http.ListenAndServe(operatorAddr, operator.Protect(operatorMux)))
+		log.Fatal(operatorServer.ListenAndServe())
 	}()
 
 	mux := http.NewServeMux()
@@ -134,7 +154,7 @@ func main() {
 	events := &collect.Handler{Recorder: recorder, Decider: decider, Locator: locator, Origin: origin}
 	appEvents := &collect.AppHandler{Recorder: recorder, Decider: decider, Locator: locator}
 	addRoutes(mux, concurrency, events, appEvents, &userproperty.APIHandler{Store: recorder, KeyHashes: keyHashes}, images)
-	server, err := newServer(mux, os.Getenv)
+	server, err := newServer(":8080", mux, os.Getenv)
 	if err != nil {
 		log.Fatal(err)
 	}

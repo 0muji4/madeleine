@@ -34,3 +34,23 @@ func TestLoadRebuildsTheAggregation(t *testing.T) {
 		t.Errorf("the aggregation has %d visitors, want %d", got, want)
 	}
 }
+
+func TestLoadRebuildsTheCountsOfPopups(t *testing.T) {
+	t.Parallel()
+	recorder := &record.Recorder{Pool: pgtest.NewPool(t)}
+	if err := recorder.CreateEventPartitions(t.Context(), exampleNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := recorder.Record(t.Context(), popupEvents); err != nil {
+		t.Fatal(err)
+	}
+	a := NewAggregation()
+
+	if err := a.Load(t.Context(), recorder.Pool, exampleNow); err != nil {
+		t.Fatal(err)
+	}
+
+	if diff := cmp.Diff(popupSnapshot, a.Snapshot(exampleNow)); diff != "" {
+		t.Errorf("Snapshot() mismatch (-want +got):\n%s", diff)
+	}
+}

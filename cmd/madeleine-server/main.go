@@ -134,7 +134,7 @@ func main() {
 	images := popup.NewImageHandler(pool)
 	operatorMux := http.NewServeMux()
 	popups.CountryDatabase = countries
-	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popups, images, live.NewPages(aggregation, time.Local), userproperty.NewPages(recorder))
+	addOperatorRoutes(operatorMux, reference.NewPages(pool, time.Local), popups, images, live.NewPages(aggregation, pool, time.Local), userproperty.NewPages(recorder))
 	operatorHandler, err := operator.NewHandler(operators, operatorOrigin, operatorMux)
 	if err != nil {
 		log.Fatal(err)

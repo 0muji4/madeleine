@@ -44,7 +44,7 @@ Note that the scroll percentage can also serve as the trigger for display. Howev
 
 #### R5 The website sends popup display, click, and close actions in a form that identifies which popup each action is for.
 
-The sent actions are recorded as events, like page views and custom events. Marketers check the number of displays and clicks in the live view (a screen that shows the number of users on the site and the number of events by event name), and decide whether to continue, stop, or revise the popup.
+The sent actions are recorded as events, like page views and custom events. Marketers check the number of displays and clicks of each popup in the live view (a screen that shows the number of users on the site and the number of events by event name), and decide whether to continue, stop, or revise the popup.
 
 ### Non-functional requirements
 

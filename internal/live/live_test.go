@@ -28,7 +28,35 @@ var (
 		UsersPerMinute: [windowMinutes]int{1: 1, 2: 1, 4: 1, 19: 1, 20: 1, 27: 1, 28: 1},
 		Pages:          map[string]int{"/cart": 1, "/items/456": 2},
 		Events:         map[string]int{"page_view": 5, "add_to_cart": 2},
+		Popups:         map[string]PopupCounts{},
 	}
+
+	// popupEvents are the events of two popups, a popup_holdout of another popup, and a popup_click without a popup ID.
+	popupEvents = []collect.Event{
+		{ID: "3d1f7a52-90c4-4b7e-8a63-5e2c9d0b1f41", VisitorID: "WF2YBKUP2I6YWBNMTJIBBWB6TU", Name: "popup_impression", Params: map[string]any{"popup_id": saleID}, URL: "https://www.example.com/items/123", OccurredAt: time.Date(2026, 12, 16, 10, 2, 15, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 2, 16, 0, time.UTC)},
+		{ID: "7c5e2b90-1f3a-4d68-b0c7-94a8e6d2f352", VisitorID: "WF2YBKUP2I6YWBNMTJIBBWB6TU", Name: "popup_close", Params: map[string]any{"popup_id": saleID}, URL: "https://www.example.com/items/123", OccurredAt: time.Date(2026, 12, 16, 10, 2, 20, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 2, 21, 0, time.UTC)},
+		{ID: "b84d6f13-52e7-4c09-9e1b-3f7a0c8d5e63", VisitorID: "VMQ35RCR5ZJXBA7KKKUGFSPWHF", Name: "popup_impression", Params: map[string]any{"popup_id": saleID}, URL: "https://www.example.com/items/456", OccurredAt: time.Date(2026, 12, 16, 10, 21, 15, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 21, 16, 0, time.UTC)},
+		{ID: "e20a9c74-6b18-4f5d-a3e2-c1d7b4f08974", VisitorID: "VMQ35RCR5ZJXBA7KKKUGFSPWHF", Name: "popup_click", Params: map[string]any{"popup_id": saleID}, URL: "https://www.example.com/items/456", OccurredAt: time.Date(2026, 12, 16, 10, 21, 25, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 21, 26, 0, time.UTC)},
+		{ID: "59f3e1d8-a7c2-4096-8d4f-0b6e2a9c7185", VisitorID: "FISTMIBBW4YGKL3NXCJHBDCGLZ", Name: "popup_impression", Params: map[string]any{"popup_id": couponID}, URL: "https://www.example.com/cart", OccurredAt: time.Date(2026, 12, 16, 10, 28, 15, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 28, 16, 0, time.UTC)},
+		{ID: "0a7b4c2e-d95f-4e31-b682-7f1c3d8e5a96", VisitorID: "FISTMIBBW4YGKL3NXCJHBDCGLZ", Name: "popup_holdout", Params: map[string]any{"popup_id": "c61e8f05-2d9b-4a73-9f40-8b5d1e7a3c26"}, URL: "https://www.example.com/", OccurredAt: time.Date(2026, 12, 16, 10, 29, 15, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 29, 16, 0, time.UTC)},
+		{ID: "46d8b0f7-3e1c-4a95-8c27-e5f9a2b6d0a7", VisitorID: "FISTMIBBW4YGKL3NXCJHBDCGLZ", Name: "popup_click", Params: map[string]any{}, URL: "https://www.example.com/", OccurredAt: time.Date(2026, 12, 16, 10, 29, 20, 0, time.UTC), ReceivedAt: time.Date(2026, 12, 16, 10, 29, 21, 0, time.UTC)},
+	}
+	popupSnapshot = Snapshot{
+		ActiveUsers:    3,
+		FirstMinute:    time.Date(2026, 12, 16, 10, 1, 0, 0, time.UTC),
+		UsersPerMinute: [windowMinutes]int{1: 1, 20: 1, 27: 1, 28: 1},
+		Pages:          map[string]int{},
+		Events:         map[string]int{"popup_impression": 3, "popup_click": 2, "popup_close": 1, "popup_holdout": 1},
+		Popups: map[string]PopupCounts{
+			saleID:   {Displays: 2, Clicks: 1, Closes: 1},
+			couponID: {Displays: 1},
+		},
+	}
+)
+
+const (
+	saleID   = "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21"
+	couponID = "4f9c1f0e-8f5a-4c3e-9d2b-1a7e6c5b4d3a"
 )
 
 func TestSnapshotCountsTheAddedEvents(t *testing.T) {
@@ -39,6 +67,7 @@ func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 		want   Snapshot
 	}{
 		{name: "four visitors", events: exampleEvents, want: exampleSnapshot},
+		{name: "displays, clicks and closes of two popups", events: popupEvents, want: popupSnapshot},
 		{
 			name: "a page view arriving late",
 			events: []collect.Event{
@@ -51,6 +80,7 @@ func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 				UsersPerMinute: [windowMinutes]int{9: 1, 19: 1},
 				Pages:          map[string]int{"/cart": 1},
 				Events:         map[string]int{"page_view": 2},
+				Popups:         map[string]PopupCounts{},
 			},
 		},
 		{
@@ -64,6 +94,7 @@ func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 				UsersPerMinute: [windowMinutes]int{19: 1},
 				Pages:          map[string]int{"/café/": 1},
 				Events:         map[string]int{"page_view": 1},
+				Popups:         map[string]PopupCounts{},
 			},
 		},
 		{
@@ -80,6 +111,7 @@ func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 				UsersPerMinute: [windowMinutes]int{24: 1},
 				Pages:          map[string]int{"/items/123": 1},
 				Events:         map[string]int{"page_view": 1},
+				Popups:         map[string]PopupCounts{},
 			},
 		},
 		{
@@ -94,6 +126,7 @@ func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 				UsersPerMinute: [windowMinutes]int{19: 1},
 				Pages:          map[string]int{},
 				Events:         map[string]int{"add_to_cart": 2},
+				Popups:         map[string]PopupCounts{},
 			},
 		},
 		{
@@ -108,6 +141,7 @@ func TestSnapshotCountsTheAddedEvents(t *testing.T) {
 				UsersPerMinute: [windowMinutes]int{9: 1},
 				Pages:          map[string]int{},
 				Events:         map[string]int{"add_to_cart": 1},
+				Popups:         map[string]PopupCounts{},
 			},
 		},
 	}
@@ -134,5 +168,17 @@ func TestExpireRemovesInactiveVisitors(t *testing.T) {
 	}
 	if diff := cmp.Diff(exampleSnapshot, a.Snapshot(exampleNow)); diff != "" {
 		t.Errorf("Snapshot() mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestExpireRemovesOldEventCounts(t *testing.T) {
+	a := NewAggregation()
+	a.Add(popupEvents)
+
+	// Only the popup_close occurred more than 30 minutes before.
+	a.Expire(time.Date(2026, 12, 16, 10, 50, 0, 0, time.UTC))
+
+	if got, want := len(a.events), 5; got != want {
+		t.Errorf("the aggregation has %d event counts, want %d", got, want)
 	}
 }

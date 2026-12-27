@@ -4,9 +4,9 @@
 
 PRD: Setting user properties by user ID requires two paths. One is the path by which the servers of the website and the app send the names and values of user properties to the delivery server, specifying user IDs (R1). The other is the path by which the marketer uploads a CSV file from the operator pages (R2). In addition, the PRD requires the delivery server to accept requests that specify user IDs only from the servers of the website and the app (N1).
 
-The delivery server currently has two listeners. The public listener accepts events from the SDK and requests for popup images. These requests arrive from users' browsers and devices, so anyone can send a request of the same form. The listener for the operator pages listens on a loopback address, and rejects requests whose Host header is not a loopback host. The upload of R2 is an operation on the operator pages, so the listener for the operator pages can accept it. In contrast, the senders of R1 are servers and batch jobs that run on hosts other than the delivery server's. Therefore, the requests of R1 do not reach the listener for the operator pages.
+The delivery server currently has two listeners. The public listener accepts events from the SDK and requests for popup images. These requests arrive from users' browsers and devices, so anyone can send a request of the same form. The listener for the operator pages accepts only requests from marketers and engineers who have logged in with passkeys (DD: Operator pages). The upload of R2 is an operation that marketers perform on the operator pages, so the listener for the operator pages can accept it. In contrast, the senders of R1 are not people but servers and batch jobs, which cannot log in with passkeys, because a passkey verifies a person on a device.
 
-The question this DD answers is how the delivery server tells the requests from the servers of the website and the app apart from the other requests that arrive from other hosts in the form of R1.
+The question this DD answers is how the delivery server tells the requests of R1 from the servers of the website and the app apart from other requests, when no person logs in.
 
 ## Overview
 

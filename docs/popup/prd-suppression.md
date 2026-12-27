@@ -16,7 +16,7 @@ Figure 1: Comparison of display on a tie-up page currently and with suppression.
 
 ### Display suppression
 
-Display suppression is a state in which the website and the app do not show popups, from when they start it until they end it. Display suppression applies to all popups in the same way. Therefore, developers can build display suppression into the website and the app for situations where popups should not be shown, without knowing which popups the marketer has registered.
+Display suppression is a state in which the website and the app do not show popups, from when they start it until they end it. Display suppression applies to all popups in the same way. Therefore, engineers can build display suppression into the website and the app for situations where popups should not be shown, without knowing which popups the marketer has registered.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ Display suppression is a state in which the website and the app do not show popu
 
 #### R1 The website and the app can start and end display suppression at any time.
 
-The website and the app can start display suppression even before they start the SDK. Therefore, on a tie-up page, popups are not shown from the moment the page opens. On the website, display suppression lasts only within that page, and ends when another page loads. This is so that popups are shown on the next page even if a developer forgets to write the code that ends suppression when leaving a tie-up page. In the app, display suppression lasts until the app ends suppression or the app exits.
+The website and the app can start display suppression even before they start the SDK. Therefore, on a tie-up page, popups are not shown from the moment the page opens. On the website, display suppression lasts only within that page, and ends when another page loads. This is so that popups are shown on the next page even if an engineer forgets to write the code that ends suppression when leaving a tie-up page. In the app, display suppression lasts until the app ends suppression or the app exits.
 
 Table 1 shows when display suppression starts and ends in the two situations in the background.
 

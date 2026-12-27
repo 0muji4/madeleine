@@ -40,6 +40,6 @@ The website's SDK, per tab, and the app's SDK, while the app runs, remember the 
 
 Therefore, the SDK remembers the IDs of shown popups together with the time of display, and forgets an ID 24 hours after the display. 24 hours is the minimum of the days before showing again, so even if the SDK forgets an ID before the days pass, the records of the delivery server remove the popup from the candidates.
 
-### Pages for operators
+### Operator pages
 
 The delivery server adds to the form a choice between "Show to the same user only once" (the default) and "Show again ___ days after the last display". The marketer does not need to enter a number of days to show a popup only once. The list page shows a sentence such as "Shown again every 7 days" for popups with a number of days.

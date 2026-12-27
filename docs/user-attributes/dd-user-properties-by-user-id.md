@@ -13,7 +13,7 @@ The question this DD answers is how the delivery server tells the requests of R1
 The delivery server handles user properties that specify user IDs in the following order.
 
 1. The servers of the website and the app send user IDs and the names and values of user properties to the public listener as JSON, with an API key (Q1).
-2. The delivery server compares the hash of the received API key with the hashes that the operator configured. The delivery server writes the values only when one of them matches.
+2. The delivery server compares the hash of the received API key with the hashes that the engineer configured. The delivery server writes the values only when one of them matches.
 3. The marketer uploads a CSV file on the operator pages. Within the upload request, the delivery server writes the values in batches of a fixed number of values. When it finishes writing, the delivery server shows the rows that it could not import and the reasons.
 4. The delivery server writes the values of both paths to the same table as the values from the SDK, as values linked to the user ID. The delivery server treats the time of receipt as the time of setting, and compares it with the time of the value from the SDK to decide which is later.
 
@@ -23,13 +23,13 @@ In this design, the decision with a trade-off between options is the following o
 
 ## Q1 How to identify the servers of the website and the app
 
-By N1, the delivery server accepts requests that specify user IDs only from the servers of the website and the app. A request from the SDK changes only the values linked to the visitor ID of that request. In contrast, a request of R1 changes the values of the user IDs that the sender specifies. The sender is a server of the website or the app, or in some cases a batch job that runs in another cloud. Also, each organization runs Madeleine in its own environment, so the load balancer in front of the delivery server and the available authentication infrastructure differ by organization.
+By N1, the delivery server accepts requests that specify user IDs only from the servers of the website and the app. A request from the SDK changes only the values linked to the visitor ID of that request. In contrast, a request of R1 changes the values of the user IDs that the sender specifies. The sender is a server of the website or the app, or in some cases a batch job that runs in another cloud. Also, each organization runs this product in its own environment, so the load balancer in front of the delivery server and the available authentication infrastructure differ by organization.
 
 ### Chosen: an API key
 
 The delivery server accepts the requests of R1 on the public listener, and requires an API key in the request. The servers of the website and the app put the API key in the Authorization header and send the request over HTTPS. The delivery server rejects requests whose API key does not match. Major tools also identify requests from servers by a secret. /users/track of Braze requires an API key with the users.track permission ([Braze](https://www.braze.com/docs/api/endpoints/user_data/post_user_track)). The Measurement Protocol of GA4 requires an api_secret, and its documentation advises using it in trusted environments such as server-to-server communication ([Google](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events)).
 
-With this method, the sender can send requests from any network, with curl alone. In exchange, the sender holds a fixed secret, and if the API key leaks, a third party can also send requests. However, the requests of R1 only rewrite values, and have no function to read them. Therefore, the damage of a leak is limited to a third party changing which users popups are shown to. Since the damage stays within this range, the method of identifying the sender only needs strength that matches this damage. To prepare for a leak, the delivery server accepts several API keys at the same time, so that the operator can replace an API key without stopping the requests.
+With this method, the sender can send requests from any network, with curl alone. In exchange, the sender holds a fixed secret, and if the API key leaks, a third party can also send requests. However, the requests of R1 only rewrite values, and have no function to read them. Therefore, the damage of a leak is limited to a third party changing which users popups are shown to. Since the damage stays within this range, the method of identifying the sender only needs strength that matches this damage. To prepare for a leak, the delivery server accepts several API keys at the same time, so that the engineer can replace an API key without stopping the requests.
 
 ### Rejected: identifying by network
 
@@ -47,7 +47,7 @@ However, the secret is more likely to leak on the sender's side, from the config
 
 Another option is for the sender to get a short-lived access token from an authorization server, and to send requests with that token. With this method, a leaked token can be used only for a short time.
 
-However, the sender holds a client secret to get the token, so a fixed secret remains, as with an API key. Furthermore, each organization would need to provide an authorization server, which does not fit the premise that Madeleine can run in any environment. This method is worth its cost when the damage of a leak is large, for example when the requests read users' data.
+However, the sender holds a client secret to get the token, so a fixed secret remains, as with an API key. Furthermore, each organization would need to provide an authorization server, which does not fit the premise that this product can run in any environment. This method is worth its cost when the damage of a leak is large, for example when the requests read users' data.
 
 ## Detailed design
 
@@ -70,7 +70,7 @@ The delivery server checks the whole request before writing. If even one user or
 
 ### How API keys are held
 
-The operator creates an API key from 32 random bytes, and lists its SHA-256 hash in the configuration of the delivery server. The delivery server accepts a request only when the hash of the received API key matches one of the configured hashes. The delivery server does not hold the API key itself, so even if its configuration leaks, the API key cannot be learned from it. An API key is a random value that cannot be guessed, so a slow hash function like those for passwords is not needed. To replace an API key, the operator adds the new hash, then changes the API key of the sender, and then deletes the old hash.
+The engineer creates an API key from 32 random bytes, and lists its SHA-256 hash in the configuration of the delivery server. The delivery server accepts a request only when the hash of the received API key matches one of the configured hashes. The delivery server does not hold the API key itself, so even if its configuration leaks, the API key cannot be learned from it. An API key is a random value that cannot be guessed, so a slow hash function like those for passwords is not needed. To replace an API key, the engineer adds the new hash, then changes the API key of the sender, and then deletes the old hash.
 
 ### How CSV files are read
 

@@ -60,6 +60,8 @@ The delivery server decides the popup for users in the control group by the same
 
 In this design, the process that selects the popup, the waiting time and the time when the popup leaves the candidates are the same for both groups. For example, a popup without behavior conditions is shown 5 seconds after a page view. For users who leave the page within 5 seconds, no event is sent in either group, and the popup stays in the candidates at the next page view.
 
+On the devices of users in the control group, the app's SDK also loads the image and checks whether the screen where the triggering event occurred is still in front before it sends popup_holdout, as it does for the shown group. If the SDK sent popup_holdout when it received the decision, users who left the screen while the image loaded would drop out of the count of the shown group only. Users who leave a screen right away are less likely to purchase, so the purchase rate of the shown group would come out higher than it really is. In exchange, the devices of users in the control group also download images that are never shown.
+
 ### Rejected alternative: The delivery server does not return the decision to users in the control group
 
 If the delivery server did not return the popup decided for a user in the control group, the SDK would not change, and no events would be added. In that case, the delivery server needs to choose between returning the next popup whose delivery conditions match instead, and returning nothing.

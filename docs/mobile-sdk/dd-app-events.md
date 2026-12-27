@@ -42,7 +42,7 @@ The check of the Origin header also prevents a page on another site from making 
 
 Therefore, even if the delivery server does not check the Origin header, senders cannot do anything more than before. Sending events with made-up visitor IDs is something that programs other than browsers, which can fake the Origin header, can already do on the website's intake (DD: Protecting event intake).
 
-On the website, the delivery server issues the visitor ID. This is because Safari's ITP keeps cookies longer only when a response from the same IP address as the website wrote them with Set-Cookie (DD: Collecting events). Apps have no such constraint, and only the SDK reads and writes the visitor ID. Therefore, the SDK generates the visitor ID. When the SDK generates it, the SDK can attach a visitor ID to the first event even if the app is offline when it launches for the first time. In addition, the website's SDK waits to send the next events until the first response returns, but the app's SDK does not pay this wait.
+On the website, the delivery server issues the visitor ID. This is because Safari's ITP keeps cookies longer only when a response from the same IP address as the website wrote them with Set-Cookie (DD: Collecting events). Apps have no such constraint, and only the SDK reads and writes the visitor ID. Therefore, the SDK generates the visitor ID. When the SDK generates it, the SDK can attach a visitor ID to the first event even if the app is offline when it launches for the first time. In addition, the website's SDK waits to send the next events until the first response returns, but the app's SDK can send them without waiting.
 
 ### Rejected alternative: The SDK attaches the cookie and the Origin header
 

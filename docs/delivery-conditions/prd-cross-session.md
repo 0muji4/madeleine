@@ -6,7 +6,7 @@ A user's consideration does not always end within one session. About 70% of user
 
 ## Approach
 
-The delivery server of this product records each user's events with a visitor ID and retains them without an expiration. The visitor ID stays the same for 400 days in the same browser. Therefore, if the period that behavior conditions count is extended to the past N days, the marketer can set the condition in the example above without writing code (Figure 1).
+The delivery server of this product records each user's events with a visitor ID and retains them without an expiration. The expiration of the visitor ID is extended to about 400 days later each time the user visits in the same browser. Therefore, if the period that behavior conditions count is extended to the past N days, the marketer can set the condition in the example above without writing code (Figure 1).
 
 ![Figure 1 Comparison of the current state and the state after the change](images/prd-cross-session-1.png)
 
@@ -44,7 +44,7 @@ Table 2 shows an example in which three users open a page at 2026-12-21 10:00 du
 
 #### N1 The delivery server records events that arrive from the same browser after 30 days as events of the same user as before.
 
-If the delivery server can no longer identify the user, it cannot count the behavior that the user performed in the past N days. 30 days is the upper limit of N set in R1. The delivery server must meet this requirement even when the browser, like Safari, limits the lifetime of cookies to a short period.
+If the delivery server can no longer identify the user, it cannot count the behavior that the user performed in the past N days. 30 days is the upper limit of N set in R1. However, this requirement excludes users who return after 8 days or more when Safari has limited the retention period of the visitor ID cookie to 7 days (DD: Collecting events). This is because the browser imposes this limit, and the delivery server cannot remove it.
 
 ## Out of scope
 

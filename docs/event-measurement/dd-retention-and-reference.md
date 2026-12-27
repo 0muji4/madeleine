@@ -107,7 +107,9 @@ Both methods meet the 10 seconds of N3. Therefore, we settle the trade-off by ho
 
 ### Exported files
 
-The delivery server exports one month of records split into files by the day of the occurrence time. By reading and exporting one day at a time, the delivery server keeps the export from occupying the disk that the writes use for long. Each monthly table has a BRIN index on the occurrence time, and the delivery server finds one day's rows through this index ([PostgreSQL](https://www.postgresql.org/docs/current/brin.html)).
+The delivery server exports one month of records split into files by the day of the occurrence time. By reading and exporting one day at a time, the delivery server keeps the export from occupying the disk that the writes use for long.
+
+To find one day's rows, the delivery server puts a BRIN index on the occurrence time on each monthly table. A BRIN index holds only the minimum and maximum occurrence time for each range of consecutive pages of the table, so that PostgreSQL can skip the pages outside the range it reads ([PostgreSQL](https://www.postgresql.org/docs/current/brin.html)). The BRIN index increases the time to record events by about 4%. Recording 200,000 events in batches of 20 took 1.72 seconds in a table with only the other indexes, and 1.79 seconds with the BRIN index added. The export runs only once a month, but it reads the table in about 30 parts, one day at a time, so without this index it would read the entire table for one month about 30 times.
 
 The file names are split into levels by date, such as events/year=2027/month=01/day=05.parquet. External tables in Amazon Athena and BigQuery can narrow the files they read by date from names in this form. The columns of the files are the same as those of the records in PostgreSQL.
 

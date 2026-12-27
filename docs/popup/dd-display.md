@@ -138,6 +138,8 @@ The SDK sends display, click, and close actions as events named popup\_impressio
 
 The SDK sends popup\_impression at the moment it actually renders the popup. If the user leaves the page within 5 seconds and the SDK does not show the popup, the SDK does not send popup\_impression, so the website shows the same popup on the next visit.
 
+The delivery server also counts these three events per popup ID in the in-memory aggregate of the live view (DD: Live view). The live view shows, for each popup, its headline and the number of displays, clicks, and close actions in the last 30 minutes. The delivery server reads the headlines from PostgreSQL each time it displays the live view.
+
 ## References
 
 - PostgreSQL "[Partial Indexes](https://www.postgresql.org/docs/current/indexes-partial.html)"

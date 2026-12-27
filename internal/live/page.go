@@ -6,10 +6,13 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // chartHeight is the height in pixels of the bar chart of active users per minute.
@@ -44,6 +47,11 @@ var pageTemplate = template.Must(template.New("live").Parse(`<!DOCTYPE html>
 <tr><th>Event name</th><th>Events</th></tr>
 {{range .Events}}<tr><td>{{.Name}}</td><td>{{.Count}}</td></tr>
 {{end}}</table>
+<h2>Popups (past 30 minutes)</h2>
+<table id="popups">
+<tr><th>Headline</th><th>Displays</th><th>Clicks</th><th>Closes</th></tr>
+{{range .Popups}}<tr><td><a href="/popups/{{.ID}}">{{.Headline}}</a></td><td>{{.Displays}}</td><td>{{.Clicks}}</td><td>{{.Closes}}</td></tr>
+{{end}}</table>
 `))
 
 type pageData struct {
@@ -53,6 +61,7 @@ type pageData struct {
 	Bars                    []bar
 	FirstMinute, LastMinute string
 	Pages, Events           []count
+	Popups                  []popupRow
 }
 
 type bar struct {
@@ -65,27 +74,40 @@ type count struct {
 	Count int
 }
 
+type popupRow struct {
+	ID, Headline string
+	PopupCounts
+}
+
 // Pages serves the page that shows the numbers of active users and events in the past 30 minutes.
 type Pages struct {
 	aggregation *Aggregation
+	pool        *pgxpool.Pool
 	location    *time.Location
 }
 
-// NewPages returns the page that shows the numbers of aggregation. It shows times in location.
-func NewPages(aggregation *Aggregation, location *time.Location) *Pages {
-	return &Pages{aggregation: aggregation, location: location}
+// NewPages returns the page that shows the numbers of aggregation. It reads the headlines of popups from pool, and shows times in location.
+func NewPages(aggregation *Aggregation, pool *pgxpool.Pool, location *time.Location) *Pages {
+	return &Pages{aggregation: aggregation, pool: pool, location: location}
 }
 
 // Show returns the live view page.
 func (p *Pages) Show(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().In(p.location)
-	if err := writePage(w, p.aggregation.Snapshot(now), now); err != nil {
+	s := p.aggregation.Snapshot(now)
+	headlines, err := listHeadlines(r.Context(), p.pool, slices.Collect(maps.Keys(s.Popups)))
+	if err != nil {
+		log.Printf("live: listing the headlines of popups: %v", err)
+		http.Error(w, "reading the popups failed", http.StatusInternalServerError)
+		return
+	}
+	if err := writePage(w, s, headlines, now); err != nil {
 		log.Printf("live: rendering the live view: %v", err)
 	}
 }
 
-// writePage writes to w the page that shows the numbers s at now.
-func writePage(w io.Writer, s Snapshot, now time.Time) error {
+// writePage writes to w the page that shows the numbers s at now. headlines holds the headline of each popup ID.
+func writePage(w io.Writer, s Snapshot, headlines map[string]string, now time.Time) error {
 	data := pageData{
 		At:          now.Format(time.TimeOnly),
 		ActiveUsers: s.ActiveUsers,
@@ -95,6 +117,7 @@ func writePage(w io.Writer, s Snapshot, now time.Time) error {
 		LastMinute:  s.FirstMinute.Add((windowMinutes - 1) * time.Minute).Format(minuteLayout),
 		Pages:       sortedCounts(s.Pages),
 		Events:      sortedCounts(s.Events),
+		Popups:      popupRows(s.Popups, headlines),
 	}
 	highest := max(slices.Max(s.UsersPerMinute[:]), 1)
 	for i, users := range s.UsersPerMinute {
@@ -128,4 +151,16 @@ func sortedCounts(counts map[string]int) []count {
 		return cmp.Or(cmp.Compare(b.Count, a.Count), strings.Compare(a.Name, b.Name))
 	})
 	return sorted
+}
+
+// popupRows returns the rows of the popups in headlines, in descending order of displays, and by headline and ID for equal displays.
+func popupRows(popups map[string]PopupCounts, headlines map[string]string) []popupRow {
+	var rows []popupRow
+	for id, headline := range headlines {
+		rows = append(rows, popupRow{ID: id, Headline: headline, PopupCounts: popups[id]})
+	}
+	slices.SortFunc(rows, func(a, b popupRow) int {
+		return cmp.Or(cmp.Compare(b.Displays, a.Displays), strings.Compare(a.Headline, b.Headline), strings.Compare(a.ID, b.ID))
+	})
+	return rows
 }

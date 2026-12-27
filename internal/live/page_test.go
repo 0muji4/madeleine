@@ -17,6 +17,7 @@ type shownPage struct {
 	ActiveUsers   string
 	Bars          []shownBar
 	Pages, Events [][]string
+	Popups        [][]string
 }
 
 // shownBar is the label and the height in pixels of the bar for one minute.
@@ -26,9 +27,10 @@ type shownBar struct {
 
 func TestWritePageShowsTheSnapshot(t *testing.T) {
 	tests := []struct {
-		name     string
-		snapshot Snapshot
-		want     shownPage
+		name      string
+		snapshot  Snapshot
+		headlines map[string]string
+		want      shownPage
 	}{
 		{
 			name:     "four visitors",
@@ -61,12 +63,41 @@ func TestWritePageShowsTheSnapshot(t *testing.T) {
 				Events:      [][]string{{"page_view", "6"}},
 			},
 		},
+		{
+			name: "popups with different and equal displays, and an ID that no popup has",
+			snapshot: Snapshot{
+				ActiveUsers: 5,
+				FirstMinute: time.Date(2026, 12, 16, 10, 1, 0, 0, time.UTC),
+				Events:      map[string]int{"popup_impression": 6, "popup_click": 2, "popup_close": 3},
+				Popups: map[string]PopupCounts{
+					saleID:                                 {Displays: 1, Clicks: 1},
+					couponID:                               {Displays: 3, Clicks: 1, Closes: 2},
+					"c61e8f05-2d9b-4a73-9f40-8b5d1e7a3c26": {Displays: 1, Closes: 1},
+					"unknown":                              {Displays: 1},
+				},
+			},
+			headlines: map[string]string{
+				saleID:                                 "Year-end sale now on",
+				couponID:                               "10% off your cart",
+				"c61e8f05-2d9b-4a73-9f40-8b5d1e7a3c26": "Free shipping",
+			},
+			want: shownPage{
+				Refresh:     "5",
+				ActiveUsers: "5 users in the past 30 minutes",
+				Events:      [][]string{{"popup_impression", "6"}, {"popup_close", "3"}, {"popup_click", "2"}},
+				Popups: [][]string{
+					{"10% off your cart", "3", "1", "2"},
+					{"Free shipping", "1", "0", "1"},
+					{"Year-end sale now on", "1", "1", "0"},
+				},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var body bytes.Buffer
 
-			if err := writePage(&body, tt.snapshot, exampleNow); err != nil {
+			if err := writePage(&body, tt.snapshot, tt.headlines, exampleNow); err != nil {
 				t.Fatal(err)
 			}
 
@@ -97,6 +128,8 @@ func shown(t *testing.T, body io.Reader) shownPage {
 			page.Pages = rows(n)
 		case attribute(n, "id") == "events":
 			page.Events = rows(n)
+		case attribute(n, "id") == "popups":
+			page.Popups = rows(n)
 		}
 	}
 	return page

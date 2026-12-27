@@ -324,28 +324,29 @@ The design documents in `docs/` record the requirements and the design decisions
    - [Runbook: Checking the visitor ID cookie in Safari](docs/event-measurement/runbook-safari-cookie.md)
 5. Operator pages
    - [PRD: Operator pages](docs/operator-pages/prd-operator-pages.md), [DD: Operator pages](docs/operator-pages/dd-operator-pages.md)
-6. Popups
+6. Live view
+   - [PRD: Live view](docs/live-view/prd-live-view.md), [DD: Live view](docs/live-view/dd-live-view.md)
+7. Popups
    - [PRD: Registering popups](docs/popup/prd-registration.md), [DD: Registering popups](docs/popup/dd-registration.md)
    - [PRD: Displaying popups](docs/popup/prd-display.md), [DD: Displaying popups](docs/popup/dd-display.md)
-   - [PRD: Showing popups again](docs/popup/prd-redisplay.md), [DD: Showing popups again](docs/popup/dd-redisplay.md)
-   - [PRD: Popup priority](docs/popup/prd-priority.md), [DD: Popup priority](docs/popup/dd-priority.md)
-   - [PRD: Suppressing popup display](docs/popup/prd-suppression.md), [DD: Suppressing popup display](docs/popup/dd-suppression.md)
-7. Delivery conditions
+8. Delivery conditions
    - [PRD: In-session delivery conditions](docs/delivery-conditions/prd-in-session.md), [DD: In-session delivery conditions](docs/delivery-conditions/dd-in-session.md)
    - [PRD: Cross-session delivery conditions](docs/delivery-conditions/prd-cross-session.md), [DD: Cross-session delivery conditions](docs/delivery-conditions/dd-cross-session.md)
    - [PRD: Behavior conditions on event parameter values](docs/delivery-conditions/prd-event-parameters.md), [DD: Behavior conditions on event parameter values](docs/delivery-conditions/dd-event-parameters.md)
-8. Live view
-   - [PRD: Live view](docs/live-view/prd-live-view.md), [DD: Live view](docs/live-view/dd-live-view.md)
 9. Linking user IDs
    - [PRD: Linking user IDs](docs/user-id/prd-user-id.md), [DD: Linking user IDs](docs/user-id/dd-user-id.md)
-10. Measuring effectiveness
+10. Mobile SDK
+    - [PRD: Measuring app events](docs/mobile-sdk/prd-app-events.md), [DD: Measuring app events](docs/mobile-sdk/dd-app-events.md)
+    - [PRD: Showing popups in apps](docs/mobile-sdk/prd-app-popups.md), [DD: Showing popups in apps](docs/mobile-sdk/dd-app-popups.md)
+11. Measuring effectiveness
     - [PRD: Control groups](docs/effect-measurement/prd-control-group.md), [DD: Control groups](docs/effect-measurement/dd-control-group.md)
     - [PRD: Comparing effectiveness](docs/effect-measurement/prd-comparison.md), [DD: Comparing effectiveness](docs/effect-measurement/dd-comparison.md)
     - [PRD: Judging effectiveness](docs/effect-measurement/prd-judgment.md), [DD: Judging effectiveness](docs/effect-measurement/dd-judgment.md)
-11. Mobile SDK
-    - [PRD: Measuring app events](docs/mobile-sdk/prd-app-events.md), [DD: Measuring app events](docs/mobile-sdk/dd-app-events.md)
-    - [PRD: Showing popups in apps](docs/mobile-sdk/prd-app-popups.md), [DD: Showing popups in apps](docs/mobile-sdk/dd-app-popups.md)
-12. Delivery conditions on user attributes
+12. Showing popups again, priority, and suppression
+    - [PRD: Showing popups again](docs/popup/prd-redisplay.md), [DD: Showing popups again](docs/popup/dd-redisplay.md)
+    - [PRD: Popup priority](docs/popup/prd-priority.md), [DD: Popup priority](docs/popup/dd-priority.md)
+    - [PRD: Suppressing popup display](docs/popup/prd-suppression.md), [DD: Suppressing popup display](docs/popup/dd-suppression.md)
+13. Delivery conditions on user attributes
     - [PRD: Delivery conditions on first-use time](docs/user-attributes/prd-first-use.md), [DD: Delivery conditions on first-use time](docs/user-attributes/dd-first-use.md)
     - [PRD: Delivery conditions on language and app version](docs/user-attributes/prd-language-and-version.md), [DD: Delivery conditions on language and app version](docs/user-attributes/dd-language-and-version.md)
     - [PRD: Delivery conditions on user properties](docs/user-attributes/prd-user-properties.md), [DD: Delivery conditions on user properties](docs/user-attributes/dd-user-properties.md)

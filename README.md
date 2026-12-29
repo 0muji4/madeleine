@@ -19,9 +19,10 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 - **Event measurement.** The SDKs measure page views on the website, screen views in the apps, and custom events, and send them to the delivery server. The delivery server records each event in PostgreSQL once, even when an SDK sends it again.
 - **Operator pages with passkeys.** Marketers and engineers open the operator pages in the browsers of their own devices and log in with passkeys, so there are no passwords to guess or to enter on a fake login page.
 - **Popups without a release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the delivery period and the places to show them on: pages of the website and screens of the iOS and Android apps.
-- **Behavior conditions.** A popup can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days. An event condition can also require values of the event's parameters, such as a category or a price range.
+- **Audiences.** Marketers choose the users who see a popup by their behavior, first-use time, language, country, app version and user properties. Some conditions can be required of every user, and others can be put in "or" groups, of which a user needs to match one. The operator pages describe the audience in a sentence.
+- **Behavior conditions.** A condition can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days. An event condition can also require values of the event's parameters, such as a category or a price range.
 - **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
-- **User properties.** A popup can require values of attributes of users, such as a plan or a membership rank. The website and the apps set them through the SDKs, your servers set them by user ID, and marketers import them from CSV files.
+- **User properties.** A condition can require values of attributes of users, such as a plan, a membership rank or the time of registration. The website and the apps set them through the SDKs, your servers set them by user ID, and marketers import them from CSV files.
 - **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
 - **Control groups and conversion rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the conversion rates of the two groups and, after the delivery period and the conversion window have passed, shows whether the popup raised or lowered the conversion rate. It also tells when the ratio of the two groups drifts from the registered percentage.
 
@@ -63,7 +64,7 @@ npm run dev
 
 Then show a popup:
 
-1. Open http://localhost:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the first row of the behavior conditions, enter `add_to_cart` as the event name and `1` as the count, and choose "At least".
+1. Open http://localhost:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the shared conditions of the audience, choose "Number of events" and press "Add a condition". In the row, enter `add_to_cart` as the event name and `1` as the times, and choose "At least". Then press "Register".
 2. Open http://localhost:5173/items/123 and click "Add to cart". The popup appears.
 
 The recorded events are at http://localhost:8081/visitors, and the live view is at http://localhost:8081/live.
@@ -100,6 +101,7 @@ track('add_to_cart', {item_id: 'A-1001', price: 2980});
 
 // When the website learns or changes an attribute of the user, set it as a user property. Pass null to clear it.
 setUserProperty('plan', 'free');
+setUserProperty('registered_at', new Date());
 
 // When the member logs out without a page load, remove the user ID.
 setUserId();
@@ -141,6 +143,7 @@ Madeleine.setUserID(nil)
 
 // When the app learns or changes an attribute of the user, set it as a user property. Pass nil to clear it.
 Madeleine.setUserProperty("plan", "free")
+Madeleine.setUserProperty("registered_at", .time(Date()))
 
 // Suppress popups while a payment sheet is open.
 Madeleine.startPopupSuppression("checkout_sheet")
@@ -181,6 +184,7 @@ Madeleine.setUserId(null)
 
 // When the app learns or changes an attribute of the user, set it as a user property. Pass null to clear it.
 Madeleine.setUserProperty("plan", "free")
+Madeleine.setUserProperty("registered_at", Date())
 
 // Suppress popups while a payment sheet is open.
 Madeleine.startPopupSuppression("checkout_sheet")
@@ -218,7 +222,7 @@ Set the attributes that are decided outside the website and the apps, such as a 
 The names and the values follow the same rules in the SDKs, in requests and in CSV files:
 
 - A name starts with a letter and has up to 40 letters, digits and underscores. The delivery server accepts up to 25 names.
-- A value is a string of up to 100 characters or a number.
+- A value is a string of up to 100 characters, a number or a time.
 
 By user ID, the user ID also has a limit of 256 characters.
 
@@ -234,14 +238,14 @@ printf %s "$API_KEY" | openssl dgst -sha256 -r
 
 Set the 64 hexadecimal digits of the hash in `API_KEY_HASHES` of the delivery server, and keep the API key on the servers that send the requests. Do not put the API key in the website or the apps, because anyone who has it can change the user properties of every user.
 
-Send the values over HTTPS to `/madeleine/v1/user-properties` under the origin of your website. One request can have up to 1,000 users. `null` clears a value.
+Send the values over HTTPS to `/madeleine/v1/user-properties` under the origin of your website. One request can have up to 1,000 users. A time is an object whose `time` is in the format of RFC 3339 with a UTC offset. `null` clears a value.
 
 ```sh
 curl https://www.example.com/madeleine/v1/user-properties \
   -H "Authorization: Bearer $API_KEY" \
   -d '{
     "users": [
-      {"user_id": "u-1001", "properties": {"rank": "gold", "points": 1200}},
+      {"user_id": "u-1001", "properties": {"rank": "gold", "points": 1200, "registered_at": {"time": "2026-12-01T09:00:00+09:00"}}},
       {"user_id": "u-2002", "properties": {"rank": "silver", "coupon": null}}
     ]
   }'
@@ -265,7 +269,7 @@ u-1001,gold,1200
 u-2002,silver,300
 ```
 
-A cell with only an integer or a decimal is a number, and any other cell is a string. An empty cell does not change the value. The page shows the number of imported rows, and the lines that were not imported with the reasons.
+A cell with only an integer or a decimal is a number. A time in the format of RFC 3339 with a UTC offset, such as 2026-12-01T09:00:00+09:00, is a time. Any other cell is a string. An empty cell does not change the value. The page shows the number of imported rows, and the lines that were not imported with the reasons.
 
 ## Configuration
 

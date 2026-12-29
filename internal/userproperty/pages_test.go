@@ -30,6 +30,8 @@ func TestImportCSVReadsCells(t *testing.T) {
 		{name: "comma_in_quotes", file: "user_id,points\nu-1,\"1,200\"\n", want: []Value{{UserID: "u-1", Name: "points", Value: "1,200"}}},
 		{name: "space_and_number", file: "user_id,points\nu-1, 1200\n", want: []Value{{UserID: "u-1", Name: "points", Value: " 1200"}}},
 		{name: "exponent", file: "user_id,points\nu-1,1e5\n", want: []Value{{UserID: "u-1", Name: "points", Value: "1e5"}}},
+		{name: "time", file: "user_id,registered_at\nu-1,2026-12-01T09:00:00+09:00\n", want: []Value{{UserID: "u-1", Name: "registered_at", Value: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}}},
+		{name: "time_without_an_offset", file: "user_id,registered_at\nu-1,2026-12-01T09:00:00\n", want: []Value{{UserID: "u-1", Name: "registered_at", Value: "2026-12-01T09:00:00"}}},
 		{name: "numeric_user_id", file: "user_id,rank\n0012,gold\n", want: []Value{{UserID: "0012", Name: "rank", Value: "gold"}}},
 		{name: "empty_cell", file: "user_id,rank,points\nu-1,,5\n", want: []Value{{UserID: "u-1", Name: "points", Value: 5.0}}},
 		{name: "byte_order_mark", file: "\uFEFFuser_id,rank\nu-1,gold\n", want: []Value{{UserID: "u-1", Name: "rank", Value: "gold"}}},

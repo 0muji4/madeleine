@@ -10,9 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/0muji4/madeleine/internal/collect"
-	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 )
 
 var errNotFound = errors.New("not found")
@@ -23,120 +20,79 @@ const popupColumns = `
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
 			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
-			starts_at, ends_at, registered_at, behavior_match, holdout_percent,
+			starts_at, ends_at, registered_at, holdout_percent,
 			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
-			coalesce(redisplay_days, 0) AS redisplay_days, priority, first_used_from, first_used_before, languages, countries,
-			array_to_string(app_version_from, '.') AS app_version_from, array_to_string(app_version_before, '.') AS app_version_before,
+			coalesce(redisplay_days, 0) AS redisplay_days, priority,
 			(
-				SELECT json_agg(to_jsonb(c) || jsonb_build_object('parameter_conditions', (
+				SELECT coalesce(json_agg(to_jsonb(c) || jsonb_build_object('parameter_conditions', (
 					SELECT json_agg(pc ORDER BY pc.ordinal)
-					FROM popup_behavior_parameter_conditions AS pc
-					WHERE pc.popup_id = c.popup_id AND pc.condition_ordinal = c.ordinal
-				)) ORDER BY c.ordinal)
-				FROM popup_behavior_conditions AS c
+					FROM popup_parameter_conditions AS pc
+					WHERE pc.popup_id = c.popup_id AND pc.group_number = c.group_number AND pc.condition_ordinal = c.ordinal
+				)) ORDER BY c.group_number, c.ordinal), '[]')
+				FROM popup_conditions AS c
 				WHERE c.popup_id = popups.popup_id
-			) AS behavior_conditions,
-			(
-				SELECT json_agg(c ORDER BY c.ordinal)
-				FROM popup_user_property_conditions AS c
-				WHERE c.popup_id = popups.popup_id
-			) AS user_property_conditions`
+			) AS audience`
 
-// insertPopup registers p as a new popup with its behavior conditions and returns the ID that the delivery server assigned.
-// If img is given, it stores it as the image that p.ImageHash refers to.
-func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) (string, error) {
+// insertPopup registers p as a new popup and returns the ID that the delivery server assigned.
+func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup) (string, error) {
 	var id string
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if err := insertImage(ctx, tx, img); err != nil {
-			return err
-		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
-				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, behavior_match, holdout_percent,
-				conversion_event_name, conversion_window_days, first_used_from, first_used_before, languages, app_version_from, app_version_before,
-				countries, redisplay_days, priority
+				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, holdout_percent,
+				conversion_event_name, conversion_window_days, redisplay_days, priority
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
-				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13, $14, nullif($15, ''), nullif($16, 0),
-				$17, $18, $19, $20, $21, $22, nullif($23, 0), $24
+				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13,
+				nullif($14, ''), nullif($15, 0), nullif($16, 0), $17
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
-			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore, p.Languages, p.AppVersionFrom, p.AppVersionBefore,
-			p.Countries, p.RedisplayDays, p.Priority).Scan(&id)
+			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.HoldoutPercent,
+			p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority).Scan(&id)
 		if err != nil {
 			return err
 		}
-		if err := insertBehaviorConditions(ctx, tx, id, p.BehaviorConditions); err != nil {
-			return err
-		}
-		return insertUserPropertyConditions(ctx, tx, id, p.UserPropertyConditions)
+		return insertAudience(ctx, tx, id, p.Audience)
 	})
 	return id, err
 }
 
-// updatePopup changes the popup whose ID is p.ID to the values of p, including its behavior conditions. It does not change the registration time.
-// If img is given, it stores it as the image that p.ImageHash refers to. If there is no such popup, it returns errNotFound.
-func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, img *uploadedImage) error {
+// updatePopup changes the popup whose ID is p.ID to the values of p. It does not change the registration time.
+// If there is no such popup, it returns errNotFound.
+func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if err := insertImage(ctx, tx, img); err != nil {
-			return err
-		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE popups
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
 				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
-				behavior_match = $14, holdout_percent = $15, conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0),
-				first_used_from = $18, first_used_before = $19, languages = $20, app_version_from = $21, app_version_before = $22,
-				countries = $23, redisplay_days = nullif($24, 0), priority = $25
+				holdout_percent = $14, conversion_event_name = nullif($15, ''), conversion_window_days = nullif($16, 0),
+				redisplay_days = nullif($17, 0), priority = $18
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
-			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.BehaviorMatch, p.HoldoutPercent,
-			p.ConversionEventName, p.ConversionWindowDays, p.FirstUsedFrom, p.FirstUsedBefore, p.Languages, p.AppVersionFrom, p.AppVersionBefore,
-			p.Countries, p.RedisplayDays, p.Priority)
+			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt,
+			p.HoldoutPercent, p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return errNotFound
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM popup_behavior_conditions WHERE popup_id = $1`, p.ID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM popup_conditions WHERE popup_id = $1`, p.ID); err != nil {
 			return err
 		}
-		if err := insertBehaviorConditions(ctx, tx, p.ID, p.BehaviorConditions); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM popup_user_property_conditions WHERE popup_id = $1`, p.ID); err != nil {
-			return err
-		}
-		return insertUserPropertyConditions(ctx, tx, p.ID, p.UserPropertyConditions)
+		return insertAudience(ctx, tx, p.ID, p.Audience)
 	})
 }
 
-// insertBehaviorConditions stores conditions, in order, as the behavior conditions of the popup whose ID is popupID.
-func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, conditions []BehaviorCondition) error {
-	for i, c := range conditions {
-		_, err := tx.Exec(ctx, `
-			INSERT INTO popup_behavior_conditions (popup_id, ordinal, event_name, path, path_match, times, comparison, days)
-			VALUES ($1, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), $6, $7, nullif($8, 0))`,
-			popupID, i+1, c.EventName, c.Path, c.PathMatch, c.Times, c.Comparison, c.Days)
-		if err != nil {
-			return err
-		}
-		for j, pc := range c.ParameterConditions {
-			var number *float64
-			if pc.Comparison != "in" && pc.Comparison != "is" {
-				number = &pc.Number
-			}
-			_, err := tx.Exec(ctx, `
-				INSERT INTO popup_behavior_parameter_conditions (popup_id, condition_ordinal, ordinal, name, comparison, string_values, number, bool)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-				popupID, i+1, j+1, pc.Name, pc.Comparison, pc.StringValues, number, pc.Bool)
-			if err != nil {
+// insertAudience stores a, in order, as the audience of the popup whose ID is popupID.
+func insertAudience(ctx context.Context, tx pgx.Tx, popupID string, a Audience) error {
+	for number := range len(a.Groups) + 1 {
+		for i, c := range *a.place(number) {
+			if err := insertCondition(ctx, tx, popupID, number, i+1, c); err != nil {
 				return err
 			}
 		}
@@ -144,17 +100,29 @@ func insertBehaviorConditions(ctx context.Context, tx pgx.Tx, popupID string, co
 	return nil
 }
 
-// insertUserPropertyConditions stores conditions, in order, as the user property conditions of the popup whose ID is popupID.
-func insertUserPropertyConditions(ctx context.Context, tx pgx.Tx, popupID string, conditions []UserPropertyCondition) error {
-	for i, c := range conditions {
-		var number *float64
-		if c.Comparison != "in" {
-			number = &c.Number
-		}
+// insertCondition stores c as the condition ordinal of the group groupNumber of the popup whose ID is popupID.
+func insertCondition(ctx context.Context, tx pgx.Tx, popupID string, groupNumber, ordinal int, c Condition) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO popup_conditions (
+			popup_id, group_number, ordinal, item, comparison, event_name, path, path_match, times, past_days,
+			property_name, string_values, includes_no_value, number, time, days, version
+		)
+		VALUES (
+			$1, $2, $3, $4, $5, nullif($6, ''), nullif($7, ''), nullif($8, ''), nullif($9, 0), nullif($10, 0),
+			nullif($11, ''), $12, $13, $14, $15, nullif($16, 0), nullif($17, '')
+		)`,
+		popupID, groupNumber, ordinal, c.Item, c.Comparison, c.EventName, c.Path, c.PathMatch, c.Times, c.PastDays,
+		c.PropertyName, c.StringValues, c.IncludesNoValue, c.Number, c.Time, c.Days, c.Version)
+	if err != nil {
+		return err
+	}
+	for i, pc := range c.ParameterConditions {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO popup_user_property_conditions (popup_id, ordinal, name, comparison, string_values, number)
-			VALUES ($1, $2, $3, $4, $5, $6)`,
-			popupID, i+1, c.Name, c.Comparison, c.StringValues, number)
+			INSERT INTO popup_parameter_conditions (
+				popup_id, group_number, condition_ordinal, ordinal, name, comparison, string_values, includes_no_value, number, bool
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			popupID, groupNumber, ordinal, i+1, pc.Name, pc.Comparison, pc.StringValues, pc.IncludesNoValue, pc.Number, pc.Bool)
 		if err != nil {
 			return err
 		}
@@ -171,12 +139,9 @@ func listUserPropertyNames(ctx context.Context, pool *pgxpool.Pool) ([]string, e
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// insertImage stores img if it is not stored yet. It does nothing if img is nil.
-func insertImage(ctx context.Context, tx pgx.Tx, img *uploadedImage) error {
-	if img == nil {
-		return nil
-	}
-	_, err := tx.Exec(ctx, `
+// insertImage stores img if it is not stored yet.
+func insertImage(ctx context.Context, pool *pgxpool.Pool, img uploadedImage) error {
+	_, err := pool.Exec(ctx, `
 		INSERT INTO images (hash, content_type, content, width, height)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (hash) DO NOTHING`,
@@ -229,29 +194,29 @@ const userRanges = `
 		SELECT $1, '-infinity', NULL WHERE NOT EXISTS (SELECT FROM latest)
 	)`
 
-// popupsNotShown returns, highest priority first and newest first among the same priority, the popups whose delivery period includes at, whose language, app version and country conditions client meets,
-// and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID, and whose other conditions on users that user meets.
+// candidateUser is the user of the latest period of a visitor, to whom popups may be shown.
+type candidateUser struct {
+	// Key is u: and the user ID while logged in, and v: and the visitor ID otherwise.
+	Key string `db:"user_key"`
+	// FirstUsedAt is nil if the delivery server has no event of the user.
+	FirstUsedAt *time.Time `db:"first_used_at"`
+}
+
+// popupsNotShown returns, highest priority first and newest first among the same priority, the popups whose delivery period includes at
+// and that are not yet shown to, or held out from, the user of the latest period of the visitor visitorID.
 // A popup with RedisplayDays counts only the displays and holdouts within RedisplayDays × 24 hours before at.
-// It also returns the key of that user: u: and the user ID while logged in, and v: and the visitor ID otherwise.
-func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, client collect.Client, at time.Time) ([]Popup, string, error) {
-	// A version such as 3.2.0-beta meets no range, because the app may or may not include the features of a given version.
-	var version *Version
-	if v, ok := ParseVersion(client.AppVersion); ok {
-		version = &v
-	}
+// It also returns that user, unless there is no such popup.
+func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, at time.Time) ([]Popup, candidateUser, error) {
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	rows, err := pool.Query(ctx, `
-		WITH`+userRanges+`,
-		user_key AS (
-			SELECT coalesce((SELECT 'u:' || user_id FROM latest), 'v:' || $1) AS key
-		),
-		first_use AS (
-			-- The first period of a visitor ID starts at -infinity and begins at the visitor's first use. Every other period begins at its start.
-			SELECT min(CASE WHEN ranges.started_at = '-infinity' THEN f.first_used_at ELSE ranges.started_at END) AS first_used_at
-			FROM ranges LEFT JOIN visitor_first_uses AS f USING (visitor_id)
-		)
+		WITH`+userRanges+`
 		SELECT`+popupColumns+`,
-			(SELECT key FROM user_key) AS user_key
+			coalesce((SELECT 'u:' || user_id FROM latest), 'v:' || $1) AS user_key,
+			(
+				-- The first period of a visitor ID starts at -infinity and begins at the visitor's first use. Every other period begins at its start.
+				SELECT min(CASE WHEN ranges.started_at = '-infinity' THEN f.first_used_at ELSE ranges.started_at END)
+				FROM ranges LEFT JOIN visitor_first_uses AS f USING (visitor_id)
+			) AS first_used_at
 		FROM popups
 		LEFT JOIN LATERAL (
 			SELECT true AS shown
@@ -267,46 +232,54 @@ func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, visitorID string, c
 			LIMIT 1
 		) AS impression ON true
 		WHERE starts_at <= $2 AND $2 < ends_at + interval '1 minute' AND impression.shown IS NULL
-			AND (first_used_from IS NULL OR (SELECT first_used_at FROM first_use) >= first_used_from)
-			AND (first_used_before IS NULL OR (SELECT first_used_at FROM first_use) < first_used_before)
-			-- A registered language matches the same language and the language with any region or other subtag, such as ja and ja-JP.
-			AND (languages IS NULL OR EXISTS (SELECT FROM unnest(languages) AS l WHERE l = $3 OR starts_with($3, l || '-')))
-			-- The website has no app version.
-			AND ($4 OR ((app_version_from IS NULL OR $5::int[] >= app_version_from) AND (app_version_before IS NULL OR $5::int[] < app_version_before)))
-			-- A request whose country was not found has an empty country, which matches no list.
-			AND (countries IS NULL OR $6 = ANY (countries))
-			-- A condition on a user property that the user has no value of, or a value of the other kind, does not match.
-			AND NOT EXISTS (
-				SELECT
-				FROM popup_user_property_conditions AS c
-				LEFT JOIN user_properties AS p ON p.user_key = (SELECT key FROM user_key) AND p.name = c.name
-				WHERE c.popup_id = popups.popup_id AND NOT coalesce(CASE c.comparison
-					WHEN 'in' THEN p.string_value = ANY (c.string_values)
-					WHEN 'at_least' THEN p.number_value >= c.number
-					WHEN 'at_most' THEN p.number_value <= c.number
-					WHEN 'greater_than' THEN p.number_value > c.number
-					WHEN 'less_than' THEN p.number_value < c.number
-				END, false)
-			)
-		ORDER BY priority DESC, registered_at DESC, popup_id`, visitorID, at, strings.ToLower(client.Language), client.Platform == madeleinev1.Platform_PLATFORM_UNSPECIFIED, version, client.Country)
+		ORDER BY priority DESC, registered_at DESC, popup_id`, visitorID, at)
 	if err != nil {
-		return nil, "", err
+		return nil, candidateUser{}, err
 	}
-	// Every row has the key of the same user.
 	type popupForUser struct {
 		Popup
-		UserKey string `db:"user_key"`
+		candidateUser
 	}
 	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[popupForUser])
 	if err != nil {
-		return nil, "", err
+		return nil, candidateUser{}, err
 	}
 	popups := make([]Popup, len(found))
-	var userKey string
+	// Every row has the same user.
+	var u candidateUser
 	for i, f := range found {
-		popups[i], userKey = f.Popup, f.UserKey
+		popups[i], u = f.Popup, f.candidateUser
 	}
-	return popups, userKey, nil
+	return popups, u, nil
+}
+
+// userProperties returns the values, each a string, a float64 or a time.Time, of the user properties of the user whose key is userKey, by name.
+func userProperties(ctx context.Context, pool *pgxpool.Pool, userKey string) (map[string]any, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT name, string_value, number_value, time_value
+		FROM user_properties
+		WHERE user_key = $1`, userKey)
+	if err != nil {
+		return nil, err
+	}
+	properties := map[string]any{}
+	var name string
+	var stringValue *string
+	var numberValue *float64
+	var timeValue *time.Time
+	_, err = pgx.ForEachRow(rows, []any{&name, &stringValue, &numberValue, &timeValue}, func() error {
+		// A cleared property has a row without a value.
+		switch {
+		case stringValue != nil:
+			properties[name] = *stringValue
+		case numberValue != nil:
+			properties[name] = *numberValue
+		case timeValue != nil:
+			properties[name] = *timeValue
+		}
+		return nil
+	})
+	return properties, err
 }
 
 // sessionStart returns the occurrence time of the first event of the session that includes the event that the user of the latest period of the visitor visitorID caused at at.
@@ -366,16 +339,21 @@ var numberOperators = map[string]string{"at_least": ">=", "at_most": "<=", "grea
 
 // countMatchingEvents counts, up to c.Times, the c.EventName events that meet all of c's parameter conditions
 // among the newest readLimit such events that the user of the latest period of the visitor visitorID caused from from to to.
-func countMatchingEvents(ctx context.Context, pool *pgxpool.Pool, visitorID string, c BehaviorCondition, from, to time.Time, readLimit int) (int, error) {
+func countMatchingEvents(ctx context.Context, pool *pgxpool.Pool, visitorID string, c Condition, from, to time.Time, readLimit int) (int, error) {
 	args := []any{visitorID, c.EventName, from, to, readLimit, c.Times}
 	filters := make([]string, len(c.ParameterConditions))
 	for i, pc := range c.ParameterConditions {
 		args = append(args, pc.Name)
 		value := fmt.Sprintf("params -> $%d::text", len(args))
 		switch pc.Comparison {
-		case "in":
-			args = append(args, pc.StringValues)
-			filters[i] = fmt.Sprintf("jsonb_typeof(%s) = 'string' AND (%[1]s) #>> '{}' = ANY ($%d::text[])", value, len(args))
+		case "in", "not_in":
+			args = append(args, pc.StringValues, pc.IncludesNoValue)
+			filters[i] = fmt.Sprintf("CASE WHEN %s IS NULL THEN $%d ELSE jsonb_typeof(%[1]s) = 'string' AND (%[1]s) #>> '{}' = ANY ($%[3]d::text[]) END", value, len(args), len(args)-1)
+			if pc.Comparison == "not_in" {
+				filters[i] = "NOT " + filters[i]
+			}
+		case "no_value":
+			filters[i] = value + " IS NULL"
 		case "is":
 			args = append(args, *pc.Bool)
 			filters[i] = fmt.Sprintf("%s = to_jsonb($%d::boolean)", value, len(args))

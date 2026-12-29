@@ -17,7 +17,7 @@ import (
 type Value struct {
 	UserID string
 	Name   string
-	// Value is a string or a float64, or nil to clear the value.
+	// Value is a string, a float64 or a time.Time, or nil to clear the value.
 	Value any
 }
 
@@ -57,7 +57,7 @@ func CheckName(name string) error {
 // maxStringLength is the maximum number of characters of a string value.
 const maxStringLength = 100
 
-// CheckValue returns an error if value, which is nil, a string or a float64, cannot be the value of a user property.
+// CheckValue returns an error if value, which is nil, a string, a float64 or a time.Time, cannot be the value of a user property.
 func CheckValue(value any) error {
 	switch v := value.(type) {
 	case nil:
@@ -73,8 +73,14 @@ func CheckValue(value any) error {
 			return errors.New("the number is out of range")
 		}
 		return nil
+	case time.Time:
+		// Times in JSON have four digits for the year, and PostgreSQL accepts more.
+		if year := v.UTC().Year(); year < 1 || year > 9999 {
+			return errors.New("the time is out of range")
+		}
+		return nil
 	default:
-		return errors.New("the value is not a string or a number")
+		return errors.New("the value is not a string, a number or a time")
 	}
 }
 

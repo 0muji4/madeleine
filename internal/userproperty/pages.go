@@ -40,7 +40,7 @@ UTF-8, up to {{.MaxFileMB}} MB
 u-1001,gold,1200
 u-2002,silver,300
 </pre>
-<p>A cell with only an integer or a decimal, such as 1200 or 12.5, is a number. Any other cell is a string. An empty cell does not change the value.
+<p>A cell with only an integer or a decimal, such as 1200 or 12.5, is a number. A time with a UTC offset, such as 2026-12-01T09:00:00+09:00, is a time. Any other cell is a string. An empty cell does not change the value.
 `))
 
 type importData struct {

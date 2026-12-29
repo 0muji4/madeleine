@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -62,84 +63,50 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	}
 }
 
-func TestPagesShowRegisteredBehaviorConditions(t *testing.T) {
-	t.Parallel()
-	pool := pgtest.NewPool(t)
-	pages := NewPages(pool, jst)
-	want := validForm()
-	want["condition_path"][0] = "/items/"
-	want["condition_path_match"][0] = "prefix"
-	want["condition_times"][0] = "3"
-	want["condition_event_name"][1] = "add_to_cart"
-	want["condition_times"][1] = "1"
-	want["condition_comparison"][1] = "less_than"
-	want["condition_days"][1] = "1"
-	popup, err := parseForm(want, jst)
-	if err != nil {
-		t.Fatalf("parsing the form of table 1: %v", err)
+// setUserProperties makes names selectable as user properties.
+func setUserProperties(t *testing.T, pool *pgxpool.Pool, names ...string) {
+	t.Helper()
+	var properties []collect.UserProperty
+	for _, name := range names {
+		properties = append(properties, collect.UserProperty{Name: name, Value: "free", SetAt: time.Now()})
 	}
-	id := registerPopup(t, pool, popup)
-	req := httptest.NewRequest(http.MethodGet, "/popups/"+id, nil)
-	req.SetPathValue("id", id)
-	rec := httptest.NewRecorder()
-
-	pages.Edit(rec, req)
-
-	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
-		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
-	}
-}
-
-func TestPagesShowRegisteredParameterConditions(t *testing.T) {
-	t.Parallel()
-	pool := pgtest.NewPool(t)
-	pages := NewPages(pool, jst)
-	want := validForm()
-	want["condition_path"][0], want["condition_path_match"][0], want["condition_times"][0] = "/items/", "prefix", "3"
-	want["condition_event_name"][1], want["condition_times"][1], want["condition_days"][1] = "add_to_cart", "1", "7"
-	want["parameter_condition"] = []string{"2", "2", "2", "1", "1"}
-	want["parameter_name"] = []string{"category", "price", "gift", "", ""}
-	want["parameter_comparison"] = []string{"in", "at_least", "is", "in", "in"}
-	want["parameter_value"] = []string{"sneakers, sandals", "10000", "true", "", ""}
-	rec := httptest.NewRecorder()
-	pages.Create(rec, formRequest("/popups", want))
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("POST /popups: status = %d, want %d\n%s", rec.Code, http.StatusSeeOther, rec.Body)
-	}
-	popups, err := listPopups(t.Context(), pool)
-	if err != nil {
-		t.Fatalf("listing popups: %v", err)
-	}
-	id := popups[0].ID
-	req := httptest.NewRequest(http.MethodGet, "/popups/"+id, nil)
-	req.SetPathValue("id", id)
-	rec = httptest.NewRecorder()
-
-	pages.Edit(rec, req)
-
-	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
-		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
-	}
-}
-
-func TestPagesShowRegisteredAttributeConditions(t *testing.T) {
-	t.Parallel()
-	pool := pgtest.NewPool(t)
-	pages := NewPages(pool, jst)
-	want := validForm()
-	want.Set("first_used_from", "2026-01-01T00:00")
-	want.Set("first_used_before", "2026-10-01T00:00")
-	want.Set("languages", "ja, en-us")
-	want.Set("countries", "JP, US")
-	want.Set("app_version_from", "3.2")
-	want.Set("app_version_before", "4")
-	want["property_name"] = []string{"plan", "points", ""}
-	want["property_comparison"] = []string{"in", "at_least", "in"}
-	want["property_value"] = []string{"free, trial", "100", ""}
-	properties := []collect.UserProperty{{Name: "plan", Value: "free", SetAt: time.Now()}, {Name: "points", Value: 120.0, SetAt: time.Now()}}
 	if err := (&record.Recorder{Pool: pool}).SetUserProperties(t.Context(), "v-7f3a", properties); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// emptyParameterRows enters in form the event parameter condition rows from to 5, which are empty and belong to the audience row condition.
+func emptyParameterRows(form url.Values, from int, condition string) {
+	for row := from; row <= 5; row++ {
+		enterParameter(form, row, map[string]string{"condition": condition, "name": "", "comparison": "in", "value": ""})
+	}
+}
+
+func TestPagesShowTheRegisteredAudience(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	setUserProperties(t, pool, "plan", "points", "registered_at")
+	want := validForm()
+	want["group"] = []string{"1", "2"}
+	want.Set("new_item.1", "behavior")
+	want.Set("new_item.2", "behavior")
+	enterCondition(want, 1, map[string]string{"item": "language", "place": "0", "comparison": "not_in", "value": "ja, en-us", "no_value": "1"})
+	enterCondition(want, 2, map[string]string{"item": "first_use", "place": "0", "comparison": "from", "time": "2026-01-01T00:00", "value": ""})
+	enterCondition(want, 3, map[string]string{"item": "behavior", "place": "1", "comparison": "at_least", "times": "3", "event_name": "", "path": "/items/", "path_match": "prefix", "past_days": ""})
+	enterCondition(want, 4, map[string]string{"item": "behavior", "place": "1", "comparison": "less_than", "times": "1", "event_name": "add_to_cart", "path": "", "path_match": "exact", "past_days": "7"})
+	enterCondition(want, 5, map[string]string{"item": "app_version", "place": "1", "comparison": "before", "value": "3.10.0"})
+	enterCondition(want, 6, map[string]string{"item": "first_use", "place": "2", "comparison": "days_less_than", "time": "", "value": "14"})
+	enterCondition(want, 7, map[string]string{"item": "country", "place": "2", "comparison": "in", "value": "", "no_value": "1"})
+	enterCondition(want, 8, map[string]string{"item": "user_property", "place": "2", "comparison": "at_most", "property_name": "points", "value": "99.5"})
+	enterCondition(want, 9, map[string]string{"item": "user_property", "place": "2", "comparison": "days_at_least", "property_name": "registered_at", "value": "30"})
+	enterCondition(want, 10, map[string]string{"item": "user_property", "place": "2", "comparison": "no_value", "property_name": "plan", "value": ""})
+	enterParameter(want, 1, map[string]string{"condition": "4", "name": "category", "comparison": "in", "value": "sneakers, sandals", "no_value": "1"})
+	enterParameter(want, 2, map[string]string{"condition": "4", "name": "price", "comparison": "at_least", "value": "10000"})
+	enterParameter(want, 3, map[string]string{"condition": "4", "name": "gift", "comparison": "is", "value": "false"})
+	enterParameter(want, 4, map[string]string{"condition": "4", "name": "coupon", "comparison": "no_value", "value": ""})
+	// An empty row belongs to the first audience row with a condition on behavior.
+	emptyParameterRows(want, 5, "3")
 	rec := httptest.NewRecorder()
 	pages.Create(rec, formRequest("/popups", want))
 	if rec.Code != http.StatusSeeOther {
@@ -158,6 +125,135 @@ func TestPagesShowRegisteredAttributeConditions(t *testing.T) {
 
 	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
 		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
+	}
+}
+
+func TestPagesChangeTheAudienceWithButtons(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	country := map[string]string{"item": "country", "comparison": "in", "value": "JP"}
+	language := map[string]string{"item": "language", "comparison": "not_in", "value": "ja"}
+	tests := []struct {
+		name string
+		// button and value are the name and the value of the pressed button.
+		button, value string
+		enter         func(form url.Values)
+		want          func(form url.Values)
+		wantText      string
+	}{
+		{
+			name:   "add_a_condition_to_a_group",
+			button: "add_condition", value: "1",
+			enter: func(form url.Values) {
+				form["group"] = []string{"1"}
+				form.Set("new_item.1", "language")
+				enterCondition(form, 1, country)
+				form.Set(conditionField(1, "place"), "0")
+			},
+			want: func(form url.Values) {
+				form["group"] = []string{"1"}
+				form.Set("new_item.1", "behavior")
+				enterCondition(form, 1, country)
+				form.Set(conditionField(1, "place"), "0")
+				enterCondition(form, 2, map[string]string{"item": "language", "place": "1", "comparison": "in", "value": ""})
+			},
+			wantText: "Users whose country is JP",
+		},
+		{
+			name:   "add_a_group",
+			button: "add_group", value: "1",
+			enter:    func(form url.Values) {},
+			want:     func(form url.Values) { form["group"] = []string{"1"}; form.Set("new_item.1", "behavior") },
+			wantText: "Every user",
+		},
+		{
+			name:   "remove_a_condition",
+			button: "remove_condition", value: "1",
+			enter: func(form url.Values) {
+				form["group"] = []string{"1"}
+				form.Set("new_item.1", "behavior")
+				enterCondition(form, 1, country)
+				form.Set(conditionField(1, "place"), "0")
+				enterCondition(form, 2, language)
+				form.Set(conditionField(2, "place"), "1")
+			},
+			want: func(form url.Values) {
+				form["group"] = []string{"1"}
+				form.Set("new_item.1", "behavior")
+				enterCondition(form, 1, language)
+				form.Set(conditionField(1, "place"), "1")
+			},
+			wantText: "Users whose language is not ja",
+		},
+		{
+			name:   "update_the_description_of_a_rejected_condition",
+			button: "update_description", value: "1",
+			enter: func(form url.Values) {
+				enterCondition(form, 1, map[string]string{"item": "country", "place": "0", "comparison": "in", "value": "JPN"})
+			},
+			want: func(form url.Values) {
+				enterCondition(form, 1, map[string]string{"item": "country", "place": "0", "comparison": "in", "value": "JPN"})
+			},
+			wantText: "Condition 1: enter two-letter country codes such as JP, separated by commas.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form, want := validForm(), validForm()
+			// The buttons work before the marketer enters the required fields.
+			form.Set("headline", "")
+			want.Set("headline", "")
+			tt.enter(form)
+			tt.want(want)
+			form.Set(tt.button, tt.value)
+			rec := httptest.NewRecorder()
+
+			pages.Create(rec, formRequest("/popups", form))
+
+			if rec.Code != http.StatusOK {
+				t.Errorf("POST /popups with %s=%s: status = %d, want %d", tt.button, tt.value, rec.Code, http.StatusOK)
+			}
+			if !strings.Contains(rec.Body.String(), "<strong>"+tt.wantText+"</strong>") {
+				t.Errorf("POST /popups with %s=%s: body does not contain %q:\n%s", tt.button, tt.value, tt.wantText, rec.Body)
+			}
+			if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+				t.Errorf("POST /popups with %s=%s: submitted form mismatch (-want +got):\n%s", tt.button, tt.value, diff)
+			}
+		})
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	if len(popups) != 0 {
+		t.Errorf("POST /popups with the buttons of the audience registered %d popups, want 0", len(popups))
+	}
+}
+
+func TestPagesKeepTheUploadedImageWhenChangingTheAudience(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	pages := NewPages(pool, jst)
+	image := encode(t, "png", 960, 540)
+	form := validForm()
+	form.Set("add_group", "1")
+	withGroup := httptest.NewRecorder()
+	registered := httptest.NewRecorder()
+
+	pages.Create(withGroup, multipartRequest(t, "/popups", form, image))
+	pages.Create(registered, multipartRequest(t, "/popups", submittedValues(t, withGroup.Body), nil))
+
+	if registered.Code != http.StatusSeeOther {
+		t.Fatalf("POST /popups with the form after adding a group: status = %d, want %d\n%s", registered.Code, http.StatusSeeOther, registered.Body)
+	}
+	popups, err := listPopups(t.Context(), pool)
+	if err != nil {
+		t.Fatalf("listing popups: %v", err)
+	}
+	sum := sha256.Sum256(image)
+	if want := hex.EncodeToString(sum[:]); len(popups) != 1 || popups[0].ImageHash != want {
+		t.Errorf("POST /popups with the form after adding a group: popups = %+v, want 1 popup with image hash %s", popups, want)
 	}
 }
 
@@ -169,7 +265,7 @@ func (loadedDatabase) Loaded() bool { return true }
 func TestPagesWarnWithoutADatabaseOfCountries(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	const warning = "a popup with countries is shown to no user"
+	const warning = "the country of every user has no value"
 	tests := []struct {
 		name     string
 		database interface{ Loaded() bool }
@@ -193,25 +289,22 @@ func TestPagesWarnWithoutADatabaseOfCountries(t *testing.T) {
 	}
 }
 
-func TestPagesChangeBehaviorConditions(t *testing.T) {
+func TestPagesReplaceTheAudience(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
-	registered := validForm()
-	registered["condition_event_name"][0] = "add_to_cart"
-	registered["condition_times"][0] = "1"
-	registered["condition_event_name"][1] = "view_item"
-	registered["condition_times"][1] = "3"
-	popup, err := parseForm(registered, jst)
+	popup, err := parseForm(validForm(), jst)
 	if err != nil {
-		t.Fatalf("parsing the registered form: %v", err)
+		t.Fatalf("parsing a valid form: %v", err)
+	}
+	popup.Audience = Audience{
+		Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", ParameterConditions: []ParameterCondition{{Name: "gift", Comparison: "no_value"}}}},
+		Groups: [][]Condition{{{Item: "app_version", Comparison: "no_value"}}},
 	}
 	id := registerPopup(t, pool, popup)
 	target := "/popups/" + id
 	want := validForm()
-	want.Set("behavior_match", "any")
-	want["condition_path"][0] = "/cart"
-	want["condition_times"][0] = "1"
+	enterCondition(want, 1, map[string]string{"item": "country", "place": "0", "comparison": "in", "value": "JP"})
 	update := formRequest(target, want)
 	update.SetPathValue("id", id)
 	edit := httptest.NewRequest(http.MethodGet, target, nil)
@@ -356,51 +449,20 @@ func TestPagesRejectInvalidDaysBeforeShowingAgain(t *testing.T) {
 	}
 }
 
-func TestPagesListBehaviorConditions(t *testing.T) {
+func TestPagesListAudiences(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
-	table1, err := parseForm(validForm(), jst)
+	popup, err := parseForm(validForm(), jst)
 	if err != nil {
 		t.Fatalf("parsing a valid form: %v", err)
 	}
-	table1.BehaviorConditions = []BehaviorCondition{
-		{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
-		{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
-	}
-	cart := table1
-	cart.BehaviorMatch = "any"
-	cart.BehaviorConditions = []BehaviorCondition{{Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "at_least"}}
-	// This is the popup of Table 1 in PRD: Cross-session delivery conditions.
-	pastDay := table1
-	pastDay.Path = "/"
-	pastDay.BehaviorConditions = []BehaviorCondition{
-		{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
-		{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
-	}
-	// This is the popup of Table 2 in PRD: Behavior conditions on event parameter values, with a condition on a boolean added.
-	gift := true
-	sneakers := table1
-	sneakers.BehaviorConditions = []BehaviorCondition{
-		{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 7, ParameterConditions: []ParameterCondition{
-			{Name: "category", Comparison: "in", StringValues: []string{"sneakers", "sandals"}},
-			{Name: "price", Comparison: "at_least", Number: 10000},
-			{Name: "gift", Comparison: "is", Bool: &gift},
-		}},
-	}
-	registerPopup(t, pool, table1)
-	registerPopup(t, pool, cart)
-	registerPopup(t, pool, pastDay)
-	registerPopup(t, pool, sneakers)
+	registerPopup(t, pool, popup)
+	popup.Audience = Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}}
+	registerPopup(t, pool, popup)
 	want := []string{
-		"Match all",
-		"page views of paths starting with /items/ at least 3 times",
-		"add_to_cart fewer than 1 time",
-		"Match any",
-		"page views of /cart at least 1 time",
-		"In the past 1 day, add_to_cart at least 1 time",
-		"In the past 1 day, purchase fewer than 1 time",
-		"In the past 7 days, add_to_cart (category is sneakers or sandals, price is at least 10000, gift is true) at least 1 time",
+		"<td>Every user</td>",
+		"<td>Users who had add_to_cart fewer than 1 time in this session</td>",
 	}
 	rec := httptest.NewRecorder()
 
@@ -413,72 +475,30 @@ func TestPagesListBehaviorConditions(t *testing.T) {
 	}
 }
 
-func TestPagesRejectInvalidBehaviorConditions(t *testing.T) {
+func TestPagesShowRejectedConditionsAsEntered(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	pages := NewPages(pool, jst)
-	zeroTimes := validForm()
-	zeroTimes["condition_event_name"][0] = "add_to_cart"
-	zeroTimes["condition_times"][0] = "0"
-	zeroDays := validForm()
-	zeroDays["condition_event_name"][0] = "add_to_cart"
-	zeroDays["condition_times"][0] = "1"
-	zeroDays["condition_days"][0] = "0"
-	days31 := validForm()
-	days31["condition_event_name"][0] = "add_to_cart"
-	days31["condition_times"][0] = "1"
-	days31["condition_days"][0] = "31"
-	// The delivery server shows a rejected form with the values entered. A count or a number of days of 0 is shown as an empty input.
-	zeroTimesShown := validForm()
-	zeroTimesShown["condition_event_name"][0] = "add_to_cart"
-	zeroDaysShown := validForm()
-	zeroDaysShown["condition_event_name"][0] = "add_to_cart"
-	zeroDaysShown["condition_times"][0] = "1"
-	parameterOnPageView := validForm()
-	parameterOnPageView["condition_path"][0], parameterOnPageView["condition_path_match"][0], parameterOnPageView["condition_times"][0] = "/items/", "prefix", "3"
-	parameterOnPageView["parameter_name"][0], parameterOnPageView["parameter_value"][0] = "category", "sneakers"
-	priceInYen := validForm()
-	priceInYen["condition_event_name"][0], priceInYen["condition_times"][0] = "add_to_cart", "1"
-	priceInYen["parameter_name"][0], priceInYen["parameter_comparison"][0], priceInYen["parameter_value"][0] = "price", "at_least", "10000 yen"
+	form := validForm()
+	enterCondition(form, 1, map[string]string{"item": "behavior", "place": "0", "comparison": "at_least", "times": "1", "event_name": "add_to_cart", "path": "", "path_match": "exact", "past_days": "31"})
+	enterParameter(form, 1, map[string]string{"condition": "1", "name": "price", "comparison": "at_least", "value": "10000 yen"})
+	emptyParameterRows(form, 2, "1")
 	// A number that could not be parsed is shown as an empty input.
-	priceInYenShown := validForm()
-	priceInYenShown["condition_event_name"][0], priceInYenShown["condition_times"][0] = "add_to_cart", "1"
-	priceInYenShown["parameter_name"][0], priceInYenShown["parameter_comparison"][0] = "price", "at_least"
-	tests := []struct {
-		name        string
-		form        url.Values
-		wantMessage string
-		wantForm    url.Values
-	}{
-		{name: "zero_times", form: zeroTimes, wantMessage: "Enter an integer of 1 or more as the count of the behavior condition.", wantForm: zeroTimesShown},
-		{name: "zero_days", form: zeroDays, wantMessage: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty.", wantForm: zeroDaysShown},
-		{name: "31_days", form: days31, wantMessage: "Enter an integer from 1 to 30 as the days of the behavior condition, or leave it empty.", wantForm: days31},
-		{name: "parameter_on_page_view", form: parameterOnPageView, wantMessage: "Event parameter conditions apply only to behavior conditions with an event name.", wantForm: parameterOnPageView},
-		{name: "price_in_yen", form: priceInYen, wantMessage: "Enter a number in each event parameter condition that compares numbers.", wantForm: priceInYenShown},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
+	want := maps.Clone(form)
+	want.Set(parameterField(1, "value"), "")
+	const wantMessage = `<p role="alert">Condition 1: enter an integer from 1 to 30 as the past days, or leave it empty.</p>`
+	rec := httptest.NewRecorder()
 
-			pages.Create(rec, formRequest("/popups", tt.form))
+	pages.Create(rec, formRequest("/popups", form))
 
-			if rec.Code != http.StatusBadRequest {
-				t.Errorf("POST /popups with %s: status = %d, want %d", tt.name, rec.Code, http.StatusBadRequest)
-			}
-			if !strings.Contains(rec.Body.String(), tt.wantMessage) {
-				t.Errorf("POST /popups with %s: body does not contain %q:\n%s", tt.name, tt.wantMessage, rec.Body)
-			}
-			if diff := cmp.Diff(tt.wantForm, submittedValues(t, rec.Body)); diff != "" {
-				t.Errorf("POST /popups with %s: submitted form mismatch (-want +got):\n%s", tt.name, diff)
-			}
-		})
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST /popups with an invalid condition: status = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
-	popups, err := listPopups(t.Context(), pool)
-	if err != nil {
-		t.Fatalf("listing popups: %v", err)
+	if !strings.Contains(rec.Body.String(), wantMessage) {
+		t.Errorf("POST /popups with an invalid condition: body does not contain %q:\n%s", wantMessage, rec.Body)
 	}
-	if len(popups) != 0 {
-		t.Errorf("POST /popups with invalid behavior conditions registered %d popups, want 0", len(popups))
+	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
+		t.Errorf("POST /popups with an invalid condition: submitted form mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -1075,6 +1095,9 @@ func TestPagesChangeTheImage(t *testing.T) {
 			target := "/popups/" + id
 			form := validForm()
 			form.Set("image_url", tt.imageURL)
+			if tt.oldImage != nil {
+				form.Set("image_hash", oldHash)
+			}
 			if tt.remove {
 				form.Set("remove_image", "on")
 			}
@@ -1138,28 +1161,21 @@ func TestPagesRejectAnImageFileWithAURL(t *testing.T) {
 func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string) string {
 	t.Helper()
 	p := Popup{
-		Headline:      "Year-end sale now on",
-		Body:          "10% off everything. Until December 31.",
-		ImageURL:      imageURL,
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		Priority:      2,
+		Headline:    "Year-end sale now on",
+		Body:        "10% off everything. Until December 31.",
+		ImageURL:    imageURL,
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Priority:    2,
 	}
-	var img *uploadedImage
 	if image != nil {
-		checked, err := checkImage(image)
-		if err != nil {
-			t.Fatalf("checking an image: %v", err)
-		}
-		img = &checked
-		p.ImageHash = hex.EncodeToString(checked.hash[:])
+		p.ImageHash = storeImage(t, pool, image)
 	}
-	id, err := insertPopup(t.Context(), pool, p, img)
+	id, err := insertPopup(t.Context(), pool, p)
 	if err != nil {
 		t.Fatalf("storing a popup: %v", err)
 	}

@@ -6,7 +6,6 @@ import (
 	"html/template"
 	"io"
 	"log"
-	"math"
 	"mime/multipart"
 	"net/http"
 	"regexp"
@@ -22,7 +21,7 @@ import (
 
 // Pages serves the pages on which marketers register popups.
 type Pages struct {
-	// CountryDatabase finds the countries of users. When it is nil or has no loaded file, the form warns that popups with countries are shown to no user.
+	// CountryDatabase finds the countries of users. When it is nil or has no loaded file, the form warns that the country of every user has no value.
 	CountryDatabase interface{ Loaded() bool }
 	// Storage has the exported events. The results need it after the exporter drops months of events.
 	Storage export.Storage
@@ -48,55 +47,29 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.In(location).Format(datetimeLayout)
 	},
-	"join":       strings.Join,
 	"priorities": func() []priority { return priorities },
 	// priorityName returns the Name of the priority whose Value is value.
 	"priorityName": func(value int) string {
 		i := slices.IndexFunc(priorities, func(l priority) bool { return l.Value == value })
 		return priorities[i].Name
 	},
-	// propertyValue formats the value of a user property condition as the marketer enters it. A number that could not be parsed is empty.
-	"propertyValue": func(c UserPropertyCondition) string {
-		switch {
-		case c.Comparison == "in":
-			return strings.Join(c.StringValues, ", ")
-		case math.IsNaN(c.Number):
-			return ""
-		default:
-			return strconv.FormatFloat(c.Number, 'g', -1, 64)
-		}
+	"items":                func() []item { return items },
+	"parameterComparisons": func() []choice { return parameterComparisons },
+	// comparisons returns the comparisons to choose from for the item whose Value is value.
+	"comparisons": func(value string) []choice {
+		it, _ := findItem(value)
+		return it.Comparisons
 	},
-	// parameterValue formats the value of an event parameter condition as the marketer enters it. A number that could not be parsed is empty.
-	"parameterValue": func(c ParameterCondition) string {
-		switch {
-		case c.Comparison == "in":
-			return strings.Join(c.StringValues, ", ")
-		case c.Comparison == "is":
-			if c.Bool == nil {
-				return ""
-			}
-			return strconv.FormatBool(*c.Bool)
-		case math.IsNaN(c.Number):
-			return ""
-		default:
-			return strconv.FormatFloat(c.Number, 'g', -1, 64)
-		}
+	// itemName returns the Name of the item whose Value is value.
+	"itemName": func(value string) string {
+		it, _ := findItem(value)
+		return it.Name
 	},
-	// parameterText describes an event parameter condition in the list of popups, such as "price is at least 10000".
-	"parameterText": func(c ParameterCondition) string {
-		switch c.Comparison {
-		case "in":
-			return c.Name + " is " + strings.Join(c.StringValues, " or ")
-		case "is":
-			return c.Name + " is " + strconv.FormatBool(*c.Bool)
-		default:
-			return c.Name + " is " + strings.ReplaceAll(c.Comparison, "_", " ") + " " + strconv.FormatFloat(c.Number, 'g', -1, 64)
-		}
-	},
-	// rowNumber is the number of the row at index i, as the form shows it.
-	"rowNumber": func(i int) int { return i + 1 },
+	"positive":       positive,
+	"conditionField": conditionField,
+	"parameterField": parameterField,
 	"datetime": func(t time.Time, location *time.Location) string {
-		return t.In(location).Format("2006-01-02 15:04")
+		return t.In(location).Format(displayLayout)
 	},
 }
 
@@ -107,16 +80,13 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 <h1>Popups</h1>
 <p><a href="/popups/new">Register a popup</a></p>
 <table>
-<tr><th>Headline</th><th>Where to show</th><th>Delivery period</th><th>Priority</th><th>Behavior conditions</th><th>Control group</th><th>Registered at</th><th>Results</th></tr>
+<tr><th>Headline</th><th>Where to show</th><th>Delivery period</th><th>Priority</th><th>Audience</th><th>Control group</th><th>Registered at</th><th>Results</th></tr>
 {{range .Popups}}<tr>
 <td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
 <td>{{if .Path}}Website: {{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})<br>{{end}}{{with .IOSScreen}}iOS app: {{.}}<br>{{end}}{{with .AndroidScreen}}Android app: {{.}}{{end}}</td>
 <td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}{{with .RedisplayDays}}<br>Shown again every {{.}} {{if eq . 1}}day{{else}}days{{end}}{{end}}</td>
 <td>{{priorityName .Priority}}</td>
-<td>{{if .BehaviorConditions}}{{if eq .BehaviorMatch "all"}}Match all{{else}}Match any{{end}}
-<ul>
-{{range .BehaviorConditions}}<li>{{with .Days}}In the past {{.}} {{if eq . 1}}day{{else}}days{{end}}, {{end}}{{if .EventName}}{{.EventName}}{{with .ParameterConditions}} ({{range $i, $c := .}}{{if $i}}, {{end}}{{parameterText $c}}{{end}}){{end}}{{else}}page views of {{if eq .PathMatch "exact"}}{{.Path}}{{else}}paths starting with {{.Path}}{{end}}{{end}} {{if eq .Comparison "at_least"}}at least{{else}}fewer than{{end}} {{.Times}} {{if eq .Times 1}}time{{else}}times{{end}}
-{{end}}</ul>{{else}}None{{end}}</td>
+<td>{{.Audience.Sentence $.Location}}</td>
 <td>{{if .HoldoutPercent}}{{.HoldoutPercent}}%{{else}}None{{end}}</td>
 <td>{{datetime .RegisteredAt $.Location}}</td>
 <td><a href="/popups/{{.ID}}/results">Results</a></td>
@@ -133,13 +103,14 @@ var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse
 {{else}}<title>Register a popup</title>
 <h1>Register a popup</h1>
 {{end}}{{with .Message}}<p role="alert">{{.}}</p>
-{{end}}<form method="post" action="{{if .Popup.ID}}/popups/{{.Popup.ID}}{{else}}/popups{{end}}" enctype="multipart/form-data">
+{{end}}<form method="post" action="{{.Action}}" enctype="multipart/form-data">
+{{/* Enter in an input presses the first button of the form. */}}<p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 <p><label>Headline <input name="headline" value="{{.Popup.Headline}}" required></label>
 <p><label>Body <textarea name="body">{{.Popup.Body}}</textarea></label>
 <p><label>Image <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif"></label>
 JPEG, PNG, WebP or GIF, up to 960 pixels wide and 200KB
 <p><label>Or image URL <input type="url" name="image_url" value="{{.Popup.ImageURL}}" placeholder="https://"></label>
-{{with .Popup.ImageHash}}<p><img src="/madeleine/images/{{.}}" alt="Registered image" width="240"><br>
+{{with .Popup.ImageHash}}<input type="hidden" name="image_hash" value="{{.}}"><p><img src="/madeleine/images/{{.}}" alt="Current image" width="240"><br>
 Choosing a new image replaces it. <label><input type="checkbox" name="remove_image"> Remove the image</label>
 {{end}}<p><label>Button label <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
 <p><label>Button URL <input name="button_url" value="{{.Popup.ButtonURL}}" placeholder="/sale" required></label>
@@ -168,84 +139,55 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 <p><label>Priority <select name="priority">
 {{range priorities}}<option value="{{.Value}}"{{if eq .Value $.Popup.Priority}} selected{{end}}>{{.Name}}</option>
 {{end}}</select></label>
-<fieldset>
-<legend>First-use time</legend>
-<p>The popup is shown only to users who started using the website or the app in this range. The first-use time is the time of the user's earliest event that the delivery server recorded. Leave an end empty for no limit on that side.
-<p><label>At or after <input type="datetime-local" name="first_used_from" value="{{with .Popup.FirstUsedFrom}}{{inputDatetime . $.Location}}{{end}}"></label>
-<label>Before <input type="datetime-local" name="first_used_before" value="{{with .Popup.FirstUsedBefore}}{{inputDatetime . $.Location}}{{end}}"></label>
-</fieldset>
-<fieldset>
-<legend>Language, country and app version</legend>
-<p><label>Languages <input name="languages" value="{{join .Popup.Languages ", "}}" placeholder="ja, en-US"></label>
-The popup is shown only to users whose most preferred language matches one of these language tags. A tag without a region, such as en, matches every region of that language. Leave it empty for every language.
-<p><label>Countries <input name="countries" value="{{join .Popup.Countries ", "}}" placeholder="JP, US"></label>
-The popup is shown only to users whose IP address is in one of these countries, as two-letter country codes. Leave it empty for every country.
-{{if .CountriesUnavailable}}<strong>The delivery server has no database of countries, so a popup with countries is shown to no user.</strong>{{end}}
-<p><label>App version from <input name="app_version_from" value="{{with .Popup.AppVersionFrom}}{{.}}{{end}}" placeholder="3.2.0"></label>
-<label>before <input name="app_version_before" value="{{with .Popup.AppVersionBefore}}{{.}}{{end}}" placeholder="4.0.0"></label>
-In the app, the popup is shown only in versions at or above the first and below the second. Leave either empty for no limit on that side. The website has no app version, so these do not apply to it.
-</fieldset>
-<fieldset>
-<legend>User property conditions</legend>
-<p>Conditions on the values that the website and the app set as user properties. The popup is shown only to users who meet all of them. A user without a value of the property does not meet its condition. Empty rows are not registered.
-<table>
-<tr><th>User property</th><th>Comparison</th><th>Value</th></tr>
-{{range .PropertyRows}}<tr>
-<td><select name="property_name"><option value="">None</option>{{$name := .Name}}{{range $.PropertyNames}}<option value="{{.}}"{{if eq . $name}} selected{{end}}>{{.}}</option>{{end}}</select></td>
-<td><select name="property_comparison">
-<option value="in"{{if eq .Comparison "in"}} selected{{end}}>Is one of</option>
-<option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>At least</option>
-<option value="at_most"{{if eq .Comparison "at_most"}} selected{{end}}>At most</option>
-<option value="greater_than"{{if eq .Comparison "greater_than"}} selected{{end}}>Greater than</option>
-<option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>Less than</option>
-</select></td>
-<td><input name="property_value" value="{{propertyValue .}}" placeholder="free, trial"></td>
+<fieldset id="audience">
+<legend>Audience</legend>
+<p>The users to whom the popup is shown. A user must meet all the shared conditions and, if there are "or" groups, all the conditions of at least one group. Without conditions, the popup is shown to every user. Empty rows and empty groups are not registered.
+<p><strong>{{.Description}}</strong>
+<p><button name="update_description" value="1" formaction="{{.Action}}#audience" formnovalidate>Update the description</button>
+{{if .CountriesUnavailable}}<p><strong>The delivery server has no database of countries, so the country of every user has no value.</strong>
+{{end}}{{range $place := .Places}}<fieldset>
+<legend>{{if .Number}}"Or" group {{.Number}}{{else}}Shared conditions{{end}}</legend>
+{{if .Number}}<input type="hidden" name="group" value="{{.Number}}">
+{{end}}{{if .Rows}}<table>
+<tr><th>Row</th><th>Item</th><th>Comparison</th><th>Value</th><th></th></tr>
+{{range $row := .Rows}}<tr>
+<td>{{.Number}}</td>
+<td><input type="hidden" name="{{conditionField .Number "item"}}" value="{{.Item}}"><input type="hidden" name="{{conditionField .Number "place"}}" value="{{$place.Number}}">{{itemName .Item}}{{if eq .Item "user_property"}} <select name="{{conditionField .Number "property_name"}}"><option value="">Choose</option>{{range $.PropertyNames}}<option value="{{.}}"{{if eq . $row.PropertyName}} selected{{end}}>{{.}}</option>{{end}}</select>{{end}}</td>
+{{if eq .Item "behavior"}}<td><select name="{{conditionField .Number "comparison"}}">{{range comparisons .Item}}<option value="{{.Value}}"{{if eq .Value $row.Comparison}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+<label><input type="number" name="{{conditionField .Number "times"}}" value="{{positive .Times}}" min="1"> times</label></td>
+<td><label>Event name <input name="{{conditionField .Number "event_name"}}" value="{{.EventName}}" placeholder="add_to_cart"></label>
+<label>or page view path <input name="{{conditionField .Number "path"}}" value="{{.Path}}" placeholder="/items/"></label>
+<select name="{{conditionField .Number "path_match"}}" aria-label="Path match"><option value="exact">Exact match</option><option value="prefix"{{if eq .PathMatch "prefix"}} selected{{end}}>Prefix match</option></select><br>
+<label>In the past <input type="number" name="{{conditionField .Number "past_days"}}" value="{{positive .PastDays}}" min="1" max="30"> days (empty for this session)</label></td>
+{{else}}<td><select name="{{conditionField .Number "comparison"}}">{{range comparisons .Item}}<option value="{{.Value}}"{{if eq .Value $row.Comparison}} selected{{end}}>{{.Name}}</option>{{end}}</select></td>
+<td>{{if eq .Item "first_use"}}<label>Time <input type="datetime-local" name="{{conditionField .Number "time"}}" value="{{with .Time}}{{inputDatetime . $.Location}}{{end}}"></label>
+<label>or N days <input type="number" name="{{conditionField .Number "value"}}" value="{{.Value}}" min="1"></label>{{else}}<input name="{{conditionField .Number "value"}}" value="{{.Value}}" placeholder="{{.Placeholder}}">{{end}}
+{{if .HasList}}<label><input type="checkbox" name="{{conditionField .Number "no_value"}}" value="1"{{if .IncludesNoValue}} checked{{end}}> No value</label>{{end}}</td>
+{{end}}<td><button name="remove_condition" value="{{.Number}}" formaction="{{$.Action}}#audience" formnovalidate>Remove</button></td>
 </tr>
 {{end}}</table>
-<p>For "Is one of", enter the strings separated by commas. The other comparisons compare numbers.
+{{end}}<p><select name="new_item.{{.Number}}" aria-label="Item">{{range items}}<option value="{{.Value}}">{{.Name}}</option>{{end}}</select>
+<button name="add_condition" value="{{.Number}}" formaction="{{$.Action}}#audience" formnovalidate>Add a condition</button>
 </fieldset>
-<fieldset>
-<legend>Behavior conditions</legend>
-<p>Conditions on the number of events. In each row, enter either an event name or a page view path. A row without days counts the events in this session, and a row with days counts the events in that many past days. Empty rows are not registered.
-<p><label>Combination <select name="behavior_match">
-<option value="all"{{if eq .Popup.BehaviorMatch "all"}} selected{{end}}>Match all</option>
-<option value="any"{{if eq .Popup.BehaviorMatch "any"}} selected{{end}}>Match any</option>
-</select></label>
-<table>
-<tr><th>Row</th><th>Period</th><th>Event name</th><th>Page view path</th><th>Path match</th><th>Count</th><th>Comparison</th></tr>
-{{range $i, $c := .ConditionRows}}<tr>
-<td>{{rowNumber $i}}</td>
-<td>Past <input type="number" name="condition_days" value="{{if gt .Days 0}}{{.Days}}{{end}}" min="1" max="30"> days</td>
-<td><input name="condition_event_name" value="{{.EventName}}" placeholder="add_to_cart"></td>
-<td><input name="condition_path" value="{{.Path}}" placeholder="/items/"></td>
-<td><select name="condition_path_match"><option value="exact"{{if eq .PathMatch "exact"}} selected{{end}}>Exact match</option><option value="prefix"{{if eq .PathMatch "prefix"}} selected{{end}}>Prefix match</option></select></td>
-<td><input type="number" name="condition_times" value="{{with .Times}}{{.}}{{end}}" min="1"> times</td>
-<td><select name="condition_comparison"><option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>At least</option><option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>Fewer than</option></select></td>
-</tr>
-{{end}}</table>
+{{end}}<p><button name="add_group" value="1" formaction="{{.Action}}#audience" formnovalidate>Add a group</button>
+<p>For "Is one of" and "Is none of", enter the values separated by commas, such as ja, en-US for languages and JP, US for countries. Check "No value" to include the users who have no value in the list. A language without a region, such as en, matches every region of that language. An app version is numbers separated by dots, such as 3.2.0, and has no value on the website. For the days, enter N.
 </fieldset>
-<fieldset>
+{{with .BehaviorRowNumbers}}<fieldset>
 <legend>Event parameter conditions</legend>
-<p>Conditions on the event parameters of the behavior conditions with an event name. A behavior condition counts only the events that meet all of its parameter conditions. An event without the parameter, or with a value of another type, does not meet the condition. Empty rows are not registered.
+<p>Conditions on the event parameters of the audience rows with an event name. Such a row counts only the events that meet all of its parameter conditions. Empty rows are not registered.
 <table>
-<tr><th>Behavior condition</th><th>Parameter</th><th>Comparison</th><th>Value</th></tr>
-{{range .ParameterRows}}<tr>
-<td><select name="parameter_condition">{{$row := .Condition}}{{range $i, $c := $.ConditionRows}}<option value="{{rowNumber $i}}"{{if eq (rowNumber $i) $row}} selected{{end}}>Row {{rowNumber $i}}</option>{{end}}</select></td>
-<td><input name="parameter_name" value="{{.Name}}" placeholder="category"></td>
-<td><select name="parameter_comparison">
-<option value="in"{{if eq .Comparison "in"}} selected{{end}}>Is one of</option>
-<option value="at_least"{{if eq .Comparison "at_least"}} selected{{end}}>At least</option>
-<option value="at_most"{{if eq .Comparison "at_most"}} selected{{end}}>At most</option>
-<option value="greater_than"{{if eq .Comparison "greater_than"}} selected{{end}}>Greater than</option>
-<option value="less_than"{{if eq .Comparison "less_than"}} selected{{end}}>Less than</option>
-<option value="is"{{if eq .Comparison "is"}} selected{{end}}>Is true or false</option>
-</select></td>
-<td><input name="parameter_value" value="{{parameterValue .ParameterCondition}}" placeholder="sneakers, sandals"></td>
+<tr><th>Audience row</th><th>Parameter</th><th>Comparison</th><th>Value</th></tr>
+{{$numbers := .}}{{range $row := $.ParameterRows}}<tr>
+<td><select name="{{parameterField .Number "condition"}}" aria-label="Audience row">{{range $numbers}}<option value="{{.}}"{{if eq . $row.Condition}} selected{{end}}>Row {{.}}</option>{{end}}</select></td>
+<td><input name="{{parameterField .Number "name"}}" value="{{.Name}}" placeholder="category" aria-label="Parameter"></td>
+<td><select name="{{parameterField .Number "comparison"}}" aria-label="Comparison">{{range parameterComparisons}}<option value="{{.Value}}"{{if eq .Value $row.Comparison}} selected{{end}}>{{.Name}}</option>{{end}}</select></td>
+<td><input name="{{parameterField .Number "value"}}" value="{{.Value}}" placeholder="sneakers, sandals" aria-label="Value">
+<label><input type="checkbox" name="{{parameterField .Number "no_value"}}" value="1"{{if .IncludesNoValue}} checked{{end}}> No value</label></td>
 </tr>
 {{end}}</table>
-<p>For "Is one of", enter the strings separated by commas. For "Is true or false", enter true or false. The other comparisons compare numbers.
+<p>For "Is one of" and "Is none of", enter the strings separated by commas, and check "No value" to include the events without the parameter in the list. For "Is true or false", enter true or false. "Has no value" needs no value. The other comparisons compare numbers.
 </fieldset>
-<p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required{{if .HoldoutLocked}} readonly{{end}}> %</label>
+{{end}}<p><label>Control group <input type="number" name="holdout_percent" value="{{.Popup.HoldoutPercent}}" min="0" max="50" required{{if .HoldoutLocked}} readonly{{end}}> %</label>
 The percentage of the users who match the delivery conditions that are not shown the popup, to compare their behavior with the users who see it. 0 shows the popup to every user.
 {{if .HoldoutLocked}}It cannot change after the delivery starts, because the two groups would then contain users from different periods. To show the popup to every user, register a new popup without a control group.{{end}}
 <p><label>Conversion event <input name="conversion_event_name" value="{{.Popup.ConversionEventName}}" placeholder="purchase"{{if .ConversionLocked}} readonly{{end}}></label>
@@ -288,51 +230,128 @@ func (d formData) Checked(platform string) bool {
 	return slices.Contains(d.Platforms, platform)
 }
 
-// conditionRowCount is the number of behavior condition rows in the form.
-const conditionRowCount = 5
-
-// ConditionRows returns the behavior condition rows of the form: the popup's conditions followed by empty rows.
-func (d formData) ConditionRows() []BehaviorCondition {
-	rows := make([]BehaviorCondition, conditionRowCount)
-	copy(rows, d.Popup.BehaviorConditions)
-	return rows
+// Action returns the path to which the form is sent.
+func (d formData) Action() string {
+	if d.Popup.ID == "" {
+		return "/popups"
+	}
+	return "/popups/" + d.Popup.ID
 }
 
-// parameterRowCount is the number of event parameter condition rows in the form when the popup has fewer conditions.
-const parameterRowCount = 5
+// Description returns the sentence of the entered audience, or why the audience cannot be registered.
+func (d formData) Description() string {
+	audience, err := d.Popup.Audience.entered()
+	if invalid, ok := errors.AsType[*formError](err); ok {
+		return invalid.message
+	}
+	return audience.Sentence(d.Location)
+}
 
-// parameterRow is an event parameter condition row of the form, with the number of the behavior condition row it belongs to.
+// audiencePlace is the shared conditions, whose Number is 0, or an "or" group.
+type audiencePlace struct {
+	Number int
+	Rows   []conditionRow
+}
+
+// conditionRow is a condition with its row number, counted from 1 over all places.
+type conditionRow struct {
+	Number int
+	Condition
+}
+
+// Places returns the shared conditions and the groups of the audience.
+func (d formData) Places() []audiencePlace {
+	places := make([]audiencePlace, len(d.Popup.Audience.Groups)+1)
+	row := 0
+	for number := range places {
+		places[number].Number = number
+		for _, c := range *d.Popup.Audience.place(number) {
+			row++
+			places[number].Rows = append(places[number].Rows, conditionRow{Number: row, Condition: c})
+		}
+	}
+	return places
+}
+
+// BehaviorRowNumbers returns the numbers of the rows with a condition on behavior.
+func (d formData) BehaviorRowNumbers() []int {
+	var numbers []int
+	for _, place := range d.Places() {
+		for _, row := range place.Rows {
+			if row.Item == "behavior" {
+				numbers = append(numbers, row.Number)
+			}
+		}
+	}
+	return numbers
+}
+
+// Value returns the value of c as the marketer enters it, except a time. A value that could not be parsed is empty.
+func (c Condition) Value() string {
+	switch c.Comparison {
+	case "in", "not_in":
+		return strings.Join(c.StringValues, ", ")
+	case "days_at_least", "days_less_than":
+		return positive(c.Days)
+	case "from", "before":
+		return c.Version
+	}
+	return formatNumber(c.Number)
+}
+
+// Placeholder returns an example of the value of c.
+func (c Condition) Placeholder() string {
+	return map[string]string{"language": "ja, en-US", "country": "JP, US", "app_version": "3.2.0", "user_property": "free, trial"}[c.Item]
+}
+
+// HasList reports whether c can compare with a list of values.
+func (c Condition) HasList() bool {
+	it, _ := findItem(c.Item)
+	return offers(it.Comparisons, "in")
+}
+
+// positive formats n, a number in the form. It returns an empty string if n is not entered or could not be parsed.
+func positive(n int) string {
+	if n < 1 {
+		return ""
+	}
+	return strconv.Itoa(n)
+}
+
+// minParameterRows is the minimum number of event parameter condition rows in the form.
+const minParameterRows = 5
+
+// parameterRow is an event parameter condition row of the form, with the number of the audience row it belongs to.
 type parameterRow struct {
+	Number    int
 	Condition int
 	ParameterCondition
 }
 
-// ParameterRows returns the event parameter condition rows of the form: the popup's conditions followed by empty rows.
-// An empty row belongs to the first behavior condition row, compares with "in" and shows an empty value.
-func (d formData) ParameterRows() []parameterRow {
-	var rows []parameterRow
-	for i, c := range d.Popup.BehaviorConditions {
-		for _, pc := range c.ParameterConditions {
-			rows = append(rows, parameterRow{Condition: i + 1, ParameterCondition: pc})
-		}
+// Value returns the value of c as the marketer enters it. A value that could not be parsed is empty.
+func (c ParameterCondition) Value() string {
+	switch {
+	case c.Comparison == "in" || c.Comparison == "not_in":
+		return strings.Join(c.StringValues, ", ")
+	case c.Bool != nil:
+		return strconv.FormatBool(*c.Bool)
 	}
-	for len(rows) < parameterRowCount {
-		rows = append(rows, parameterRow{Condition: 1, ParameterCondition: ParameterCondition{Comparison: "in"}})
-	}
-	return rows
+	return formatNumber(c.Number)
 }
 
-// propertyRowCount is the number of user property condition rows in the form.
-const propertyRowCount = 3
-
-// PropertyRows returns the user property condition rows of the form: the popup's conditions followed by empty rows.
-// An empty row compares with "in" and shows an empty value.
-func (d formData) PropertyRows() []UserPropertyCondition {
-	rows := make([]UserPropertyCondition, propertyRowCount)
-	for i := range rows {
-		rows[i].Comparison = "in"
+// ParameterRows returns the event parameter condition rows of the form: the conditions of the audience followed by one or more empty rows.
+func (d formData) ParameterRows() []parameterRow {
+	var rows []parameterRow
+	for _, place := range d.Places() {
+		for _, row := range place.Rows {
+			for _, pc := range row.ParameterConditions {
+				rows = append(rows, parameterRow{Number: len(rows) + 1, Condition: row.Number, ParameterCondition: pc})
+			}
+		}
 	}
-	copy(rows, d.Popup.UserPropertyConditions)
+	for empty := max(1, minParameterRows-len(rows)); empty > 0; empty-- {
+		rows = append(rows, parameterRow{Number: len(rows) + 1, ParameterCondition: ParameterCondition{Comparison: "in"}})
+	}
 	return rows
 }
 
@@ -362,17 +381,16 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 
 // NewForm shows the form for registering a popup.
 func (p *Pages) NewForm(w http.ResponseWriter, r *http.Request) {
-	p.renderForm(w, r, http.StatusOK, formData{Popup: Popup{PathMatch: "exact", BehaviorMatch: "all", Priority: defaultPriority}, Platforms: []string{"web"}, Location: p.location})
+	p.renderForm(w, r, http.StatusOK, formData{Popup: Popup{PathMatch: "exact", Priority: defaultPriority}, Platforms: []string{"web"}, Location: p.location})
 }
 
 // Create registers the popup in the form and moves to the list.
 func (p *Pages) Create(w http.ResponseWriter, r *http.Request) {
-	popup, img, err := p.readForm(w, r)
-	if err != nil {
-		p.renderInvalid(w, r, Popup{}, err)
+	popup, ok := p.popupInForm(w, r, Popup{})
+	if !ok {
 		return
 	}
-	if _, err := insertPopup(r.Context(), p.pool, popup, img); err != nil {
+	if _, err := insertPopup(r.Context(), p.pool, popup); err != nil {
 		log.Printf("popup: registering a popup: %v", err)
 		http.Error(w, "registering the popup failed", http.StatusInternalServerError)
 		return
@@ -408,13 +426,12 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	popup, img, err := p.readForm(w, r)
-	if err != nil {
-		p.renderInvalid(w, r, current, err)
+	popup, ok := p.popupInForm(w, r, current)
+	if !ok {
 		return
 	}
 	if p.started(current) && popup.HoldoutPercent != current.HoldoutPercent {
-		p.renderInvalid(w, r, current, &formError{
+		p.renderInvalid(w, r, current, popup.ImageHash, &formError{
 			field:   "holdout_percent",
 			message: "The control group percentage cannot change after the delivery starts.",
 		})
@@ -422,25 +439,21 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.conversionLocked(current) &&
 		(popup.ConversionEventName != current.ConversionEventName || popup.ConversionWindowDays != current.ConversionWindowDays) {
-		p.renderInvalid(w, r, current, &formError{
+		p.renderInvalid(w, r, current, popup.ImageHash, &formError{
 			field:   "conversion_event_name",
 			message: "The conversion event and the conversion window cannot change after the delivery of a popup with a control group starts.",
 		})
 		return
 	}
 	if p.judged(current) && (!popup.StartsAt.Equal(current.StartsAt) || !popup.EndsAt.Equal(current.EndsAt)) {
-		p.renderInvalid(w, r, current, &formError{
+		p.renderInvalid(w, r, current, popup.ImageHash, &formError{
 			field:   "ends_at",
 			message: "The delivery period cannot change after the verdict appears.",
 		})
 		return
 	}
 	popup.ID = current.ID
-	// Browsers cannot put the registered image in a file input, so keep the registered image unless the marketer specifies an image again.
-	if img == nil && popup.ImageURL == "" && r.PostFormValue("remove_image") == "" {
-		popup.ImageHash = current.ImageHash
-	}
-	err = updatePopup(r.Context(), p.pool, popup, img)
+	err := updatePopup(r.Context(), p.pool, popup)
 	if errors.Is(err, errNotFound) {
 		http.NotFound(w, r)
 		return
@@ -496,36 +509,68 @@ func (p *Pages) popupInPath(w http.ResponseWriter, r *http.Request) (Popup, bool
 // maxFormBytes is the maximum size of a form that holds a 200KB image and the text fields.
 const maxFormBytes = 1 << 20
 
-// readForm reads the form that the marketer sent and returns the popup and the uploaded image.
-// The image is nil if none was uploaded. If a value is rejected, it returns a formError.
-func (p *Pages) readForm(w http.ResponseWriter, r *http.Request) (Popup, *uploadedImage, error) {
+// popupInForm returns the popup in the form that the marketer sent. It returns false after writing the response
+// if the form cannot be registered, or if the marketer pressed a button for the audience instead of registering. current is the popup that the form changes.
+func (p *Pages) popupInForm(w http.ResponseWriter, r *http.Request, current Popup) (Popup, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	if err := r.ParseMultipartForm(maxFormBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		invalid := &formError{field: "form", message: "The form could not be read. Submit it again."}
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			return Popup{}, nil, &formError{field: "image", message: imageTooLargeMessage}
+			invalid = &formError{field: "image", message: imageTooLargeMessage}
 		}
-		return Popup{}, nil, &formError{field: "form", message: "The form could not be read. Submit it again."}
+		p.renderInvalid(w, r, current, current.ImageHash, invalid)
+		return Popup{}, false
+	}
+	imageHash, err := p.receiveImage(r)
+	if _, ok := errors.AsType[*formError](err); err != nil && !ok {
+		log.Printf("popup: storing an image: %v", err)
+		http.Error(w, "storing the image failed", http.StatusInternalServerError)
+		return Popup{}, false
+	}
+	audience := audienceInForm(r.PostForm, p.location)
+	if pressAudienceButton(r.PostForm, &audience) {
+		p.renderEntered(w, r, http.StatusOK, current, imageHash, audience, err)
+		return Popup{}, false
+	}
+	if err != nil {
+		p.renderInvalid(w, r, current, imageHash, err)
+		return Popup{}, false
 	}
 	popup, err := parseForm(r.PostForm, p.location)
 	if err != nil {
-		return Popup{}, nil, err
+		p.renderInvalid(w, r, current, imageHash, err)
+		return Popup{}, false
+	}
+	popup.ID, popup.ImageHash = current.ID, imageHash
+	return popup, true
+}
+
+// imageHashPattern matches a hexadecimal SHA-256.
+var imageHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// receiveImage stores the image that the marketer uploaded, and returns the hash of the image of the popup, which is empty if there is none.
+// Browsers do not send the file again with the next form, so the form holds the hash. If the image is rejected, it returns the hash that the form holds and a formError.
+func (p *Pages) receiveImage(r *http.Request) (string, error) {
+	hash := r.PostForm.Get("image_hash")
+	byURL := strings.TrimSpace(r.PostForm.Get("image_url")) != ""
+	if byURL || r.PostForm.Has("remove_image") || !imageHashPattern.MatchString(hash) {
+		hash = ""
 	}
 	if r.MultipartForm == nil || len(r.MultipartForm.File["image"]) == 0 {
-		return popup, nil, nil
+		return hash, nil
 	}
-	if popup.ImageURL != "" {
-		return Popup{}, nil, &formError{field: "image", message: "Specify the image with either a file or a URL, not both."}
+	if byURL {
+		return hash, &formError{field: "image", message: "Specify the image with either a file or a URL, not both."}
 	}
 	content, err := readFile(r.MultipartForm.File["image"][0])
 	if err != nil {
-		return Popup{}, nil, &formError{field: "image", message: "The image could not be read. Choose it again."}
+		return hash, &formError{field: "image", message: "The image could not be read. Choose it again."}
 	}
 	img, err := checkImage(content)
 	if err != nil {
-		return Popup{}, nil, err
+		return hash, err
 	}
-	popup.ImageHash = hex.EncodeToString(img.hash[:])
-	return popup, &img, nil
+	return hex.EncodeToString(img.hash[:]), insertImage(r.Context(), p.pool, img)
 }
 
 func readFile(header *multipart.FileHeader) ([]byte, error) {
@@ -538,59 +583,54 @@ func readFile(header *multipart.FileHeader) ([]byte, error) {
 }
 
 // renderInvalid shows with status 400 the form with the values the marketer entered, together with the reason for rejecting them.
-// Browsers cannot put a value in a file input, so the form shows the image of current.
-func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Popup, reason error) {
-	message := "The entered values could not be accepted."
+func (p *Pages) renderInvalid(w http.ResponseWriter, r *http.Request, current Popup, imageHash string, reason error) {
+	p.renderEntered(w, r, http.StatusBadRequest, current, imageHash, audienceInForm(r.PostForm, p.location), reason)
+}
+
+// renderEntered shows with status the form with the values the marketer entered, except that its image is the one of imageHash and its audience is audience.
+// If reason is not nil, it also shows the reason for rejecting a value. current is the popup that the form changes.
+func (p *Pages) renderEntered(w http.ResponseWriter, r *http.Request, status int, current Popup, imageHash string, audience Audience, reason error) {
+	var message string
 	if invalid, ok := errors.AsType[*formError](reason); ok {
 		message = invalid.message
 	}
 	form := r.PostForm
 	popup := Popup{
-		ID:                 current.ID,
-		Headline:           form.Get("headline"),
-		Body:               form.Get("body"),
-		ImageHash:          current.ImageHash,
-		ImageURL:           form.Get("image_url"),
-		ButtonLabel:        form.Get("button_label"),
-		ButtonURL:          form.Get("button_url"),
-		Path:               form.Get("path"),
-		PathMatch:          form.Get("path_match"),
-		IOSScreen:          form.Get("ios_screen"),
-		AndroidScreen:      form.Get("android_screen"),
-		BehaviorMatch:      form.Get("behavior_match"),
-		BehaviorConditions: behaviorConditionsInForm(form),
-		// Show the user property conditions as the marketer entered them, except a number that could not be parsed.
-		UserPropertyConditions: userPropertyConditionsInForm(form),
+		ID:                  current.ID,
+		Headline:            form.Get("headline"),
+		Body:                form.Get("body"),
+		ImageHash:           imageHash,
+		ImageURL:            form.Get("image_url"),
+		ButtonLabel:         form.Get("button_label"),
+		ButtonURL:           form.Get("button_url"),
+		Path:                form.Get("path"),
+		PathMatch:           form.Get("path_match"),
+		IOSScreen:           form.Get("ios_screen"),
+		AndroidScreen:       form.Get("android_screen"),
+		Audience:            audience,
+		ConversionEventName: form.Get("conversion_event_name"),
 	}
+	// Show a number or a time that cannot be parsed as an empty input.
 	popup.HoldoutPercent, _ = strconv.Atoi(form.Get("holdout_percent"))
-	popup.ConversionEventName = form.Get("conversion_event_name")
 	popup.ConversionWindowDays, _ = strconv.Atoi(form.Get("conversion_window_days"))
 	popup.RedisplayDays, _ = strconv.Atoi(form.Get("redisplay_days"))
 	popup.Priority, _ = strconv.Atoi(form.Get("priority"))
+	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
+	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
 	// The read-only fields show the registered values, which the marketer cannot edit back.
-	holdoutLocked, conversionLocked := p.started(current), p.conversionLocked(current)
+	holdoutLocked, conversionLocked, periodLocked := p.started(current), p.conversionLocked(current), p.judged(current)
 	if holdoutLocked {
 		popup.HoldoutPercent = current.HoldoutPercent
 	}
 	if conversionLocked {
 		popup.ConversionEventName, popup.ConversionWindowDays = current.ConversionEventName, current.ConversionWindowDays
 	}
-	// Show a time that cannot be parsed as an empty input.
-	popup.StartsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("starts_at"), p.location)
-	popup.EndsAt, _ = time.ParseInLocation(datetimeLayout, form.Get("ends_at"), p.location)
-	if p.judged(current) {
+	if periodLocked {
 		popup.StartsAt, popup.EndsAt = current.StartsAt, current.EndsAt
 	}
-	popup.FirstUsedFrom, _ = parseOptionalTime(form.Get("first_used_from"), p.location)
-	popup.FirstUsedBefore, _ = parseOptionalTime(form.Get("first_used_before"), p.location)
-	// Show the languages and the countries as the marketer entered them.
-	popup.Languages = []string{form.Get("languages")}
-	popup.Countries = []string{form.Get("countries")}
-	popup.AppVersionFrom, _ = parseOptionalVersion(form.Get("app_version_from"))
-	popup.AppVersionBefore, _ = parseOptionalVersion(form.Get("app_version_before"))
-	p.renderForm(w, r, http.StatusBadRequest, formData{
+	p.renderForm(w, r, status, formData{
 		Popup: popup, Platforms: form["platform"], ShowsAgain: form.Get("redisplay") == "again", Message: message,
-		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, PeriodLocked: p.judged(current), Location: p.location,
+		HoldoutLocked: holdoutLocked, ConversionLocked: conversionLocked, PeriodLocked: periodLocked, Location: p.location,
 	})
 }
 

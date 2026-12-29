@@ -124,25 +124,25 @@ func (r *Recorder) Record(ctx context.Context, events []collect.Event) error {
 const setUserPropertiesSQL = `
 WITH input AS (
 	SELECT DISTINCT ON (name) *
-	FROM unnest($2::text[], $3::text[], $4::float8[], $5::timestamptz[]) AS input (name, string_value, number_value, set_at)
+	FROM unnest($2::text[], $3::text[], $4::float8[], $5::timestamptz[], $6::timestamptz[]) AS input (name, string_value, number_value, time_value, set_at)
 	ORDER BY name, set_at DESC
 ), new_names AS (
 	INSERT INTO user_property_names (name)
 	SELECT name FROM input
 	WHERE name NOT IN (SELECT name FROM user_property_names)
 	ORDER BY name
-	LIMIT greatest(0, $6 - (SELECT count(*) FROM user_property_names))
+	LIMIT greatest(0, $7 - (SELECT count(*) FROM user_property_names))
 	RETURNING name
 )
-INSERT INTO user_properties (user_key, name, string_value, number_value, set_at)
+INSERT INTO user_properties (user_key, name, string_value, number_value, time_value, set_at)
 SELECT
 	-- The same key as the user key of control groups.
 	coalesce((SELECT 'u:' || user_id FROM user_periods WHERE visitor_id = $1 ORDER BY started_at DESC LIMIT 1), 'v:' || $1),
-	name, string_value, number_value, set_at
+	name, string_value, number_value, time_value, set_at
 FROM input
 WHERE name IN (SELECT name FROM user_property_names UNION ALL SELECT name FROM new_names)
 ON CONFLICT (user_key, name) DO UPDATE
-SET string_value = excluded.string_value, number_value = excluded.number_value, set_at = excluded.set_at
+SET string_value = excluded.string_value, number_value = excluded.number_value, time_value = excluded.time_value, set_at = excluded.set_at
 WHERE user_properties.set_at < excluded.set_at`
 
 // SetUserProperties stores properties as the values of the user of the latest period of the visitor visitorID, in one SQL statement.
@@ -151,12 +151,13 @@ func (r *Recorder) SetUserProperties(ctx context.Context, visitorID string, prop
 		return nil
 	}
 	n := len(properties)
-	names, stringValues, numberValues, setAts := make([]string, n), make([]*string, n), make([]*float64, n), make([]time.Time, n)
+	names, setAts := make([]string, n), make([]time.Time, n)
+	stringValues, numberValues, timeValues := make([]*string, n), make([]*float64, n), make([]*time.Time, n)
 	for i, p := range properties {
 		names[i], setAts[i] = p.Name, p.SetAt
-		stringValues[i], numberValues[i] = userPropertyColumns(p.Value)
+		stringValues[i], numberValues[i], timeValues[i] = userPropertyColumns(p.Value)
 	}
-	_, err := r.Pool.Exec(ctx, setUserPropertiesSQL, visitorID, names, stringValues, numberValues, setAts, userproperty.MaxNames)
+	_, err := r.Pool.Exec(ctx, setUserPropertiesSQL, visitorID, names, stringValues, numberValues, timeValues, setAts, userproperty.MaxNames)
 	return err
 }
 
@@ -169,22 +170,22 @@ ORDER BY name
 LIMIT greatest(0, $2 - (SELECT count(*) FROM user_property_names))
 ON CONFLICT DO NOTHING`
 
-// setUserPropertiesByUserIDSQL stores the values of the users with the user IDs $1 as set at $5, except those of which a value set later is stored.
+// setUserPropertiesByUserIDSQL stores the values of the users with the user IDs $1 as set at $6, except those of which a value set later is stored.
 // When the input has two values of the same name for the same user, it stores the last one.
 // A value set at the same time as the stored one replaces it, so that the last row for a user in a CSV file also wins when the rows are in different transactions.
 // It writes in order of user ID and name, so that two transactions that write the same rows do not wait for each other.
 const setUserPropertiesByUserIDSQL = `
-INSERT INTO user_properties (user_key, name, string_value, number_value, set_at)
-SELECT 'u:' || user_id, name, string_value, number_value, $5
+INSERT INTO user_properties (user_key, name, string_value, number_value, time_value, set_at)
+SELECT 'u:' || user_id, name, string_value, number_value, time_value, $6
 FROM (
 	SELECT DISTINCT ON (user_id, name) *
-	FROM unnest($1::text[], $2::text[], $3::text[], $4::float8[])
-		WITH ORDINALITY AS input (user_id, name, string_value, number_value, position)
+	FROM unnest($1::text[], $2::text[], $3::text[], $4::float8[], $5::timestamptz[])
+		WITH ORDINALITY AS input (user_id, name, string_value, number_value, time_value, position)
 	ORDER BY user_id, name, position DESC
 ) AS last_values
 ORDER BY user_id, name
 ON CONFLICT (user_key, name) DO UPDATE
-SET string_value = excluded.string_value, number_value = excluded.number_value, set_at = excluded.set_at
+SET string_value = excluded.string_value, number_value = excluded.number_value, time_value = excluded.time_value, set_at = excluded.set_at
 WHERE user_properties.set_at <= excluded.set_at`
 
 // AcceptUserPropertyNames accepts names in one transaction. It implements userproperty.Store.
@@ -215,24 +216,27 @@ func (r *Recorder) AcceptUserPropertyNames(ctx context.Context, names []string) 
 // SetUserPropertiesByUserID stores values as set at setAt in one SQL statement. It implements userproperty.Store.
 func (r *Recorder) SetUserPropertiesByUserID(ctx context.Context, values []userproperty.Value, setAt time.Time) error {
 	n := len(values)
-	userIDs, names, stringValues, numberValues := make([]string, n), make([]string, n), make([]*string, n), make([]*float64, n)
+	userIDs, names := make([]string, n), make([]string, n)
+	stringValues, numberValues, timeValues := make([]*string, n), make([]*float64, n), make([]*time.Time, n)
 	for i, v := range values {
 		userIDs[i], names[i] = v.UserID, v.Name
-		stringValues[i], numberValues[i] = userPropertyColumns(v.Value)
+		stringValues[i], numberValues[i], timeValues[i] = userPropertyColumns(v.Value)
 	}
-	_, err := r.Pool.Exec(ctx, setUserPropertiesByUserIDSQL, userIDs, names, stringValues, numberValues, setAt)
+	_, err := r.Pool.Exec(ctx, setUserPropertiesByUserIDSQL, userIDs, names, stringValues, numberValues, timeValues, setAt)
 	return err
 }
 
-// userPropertyColumns returns the values of the columns string_value and number_value for value. Both are nil for a cleared value.
-func userPropertyColumns(value any) (*string, *float64) {
+// userPropertyColumns returns the values of the columns string_value, number_value and time_value for value. All are nil for a cleared value.
+func userPropertyColumns(value any) (*string, *float64, *time.Time) {
 	switch v := value.(type) {
 	case string:
-		return &v, nil
+		return &v, nil, nil
 	case float64:
-		return nil, &v
+		return nil, &v, nil
+	case time.Time:
+		return nil, nil, &v
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
 // DeleteExpiredEventIDs deletes from recent_event_ids the event IDs that arrived more than 15 minutes before now.

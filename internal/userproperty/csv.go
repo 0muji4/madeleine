@@ -266,8 +266,11 @@ func parseRow(names, record []string) ([]Value, error) {
 // numberPattern matches an integer or a decimal without spaces or commas.
 var numberPattern = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
 
-// parseCell returns cell as a float64 if it is a number, and as a string otherwise.
+// parseCell returns cell as a float64 if it is a number, as a time.Time if it is an RFC 3339 time with a UTC offset, and as a string otherwise.
 func parseCell(cell string) any {
+	if t, err := time.Parse(time.RFC3339, cell); err == nil {
+		return t
+	}
 	if !numberPattern.MatchString(cell) {
 		return cell
 	}

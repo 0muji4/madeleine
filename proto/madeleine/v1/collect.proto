@@ -24,11 +24,13 @@ message CollectRequest {
 message UserProperty {
   // Starts with a letter and has up to 40 letters, digits and underscores.
   string name = 1;
-  // Neither is set when the website or the app cleared the value.
+  // None is set when the website or the app cleared the value.
   oneof value {
     // Up to 100 characters.
     string string_value = 2;
     double number_value = 3;
+    // Unix time in milliseconds.
+    int64 time_value_ms = 5;
   }
   // The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
   int64 set_at_ms = 4;

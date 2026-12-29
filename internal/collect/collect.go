@@ -106,7 +106,7 @@ func (l Locator) country(r *http.Request) string {
 // UserProperty is a value that the website or the app set as an attribute of the user, with its corrected time of setting.
 type UserProperty struct {
 	Name string
-	// Value is a string or a float64, or nil when the website or the app cleared the value.
+	// Value is a string, a float64 or a time.Time, or nil when the website or the app cleared the value.
 	Value any
 	SetAt time.Time
 }
@@ -280,6 +280,8 @@ func userProperties(req *madeleinev1.CollectRequest, receivedAt time.Time) []Use
 			property.Value = value.StringValue
 		case *madeleinev1.UserProperty_NumberValue:
 			property.Value = value.NumberValue
+		case *madeleinev1.UserProperty_TimeValueMs:
+			property.Value = time.UnixMilli(value.TimeValueMs)
 		}
 		if userproperty.CheckValue(property.Value) != nil {
 			continue

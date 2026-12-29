@@ -175,12 +175,13 @@ type UserProperty struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Starts with a letter and has up to 40 letters, digits and underscores.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// Neither is set when the website or the app cleared the value.
+	// None is set when the website or the app cleared the value.
 	//
 	// Types that are valid to be assigned to Value:
 	//
 	//	*UserProperty_StringValue
 	//	*UserProperty_NumberValue
+	//	*UserProperty_TimeValueMs
 	Value isUserProperty_Value `protobuf_oneof:"value"`
 	// The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
 	SetAtMs       int64 `protobuf:"varint,4,opt,name=set_at_ms,json=setAtMs,proto3" json:"set_at_ms,omitempty"`
@@ -250,6 +251,15 @@ func (x *UserProperty) GetNumberValue() float64 {
 	return 0
 }
 
+func (x *UserProperty) GetTimeValueMs() int64 {
+	if x != nil {
+		if x, ok := x.Value.(*UserProperty_TimeValueMs); ok {
+			return x.TimeValueMs
+		}
+	}
+	return 0
+}
+
 func (x *UserProperty) GetSetAtMs() int64 {
 	if x != nil {
 		return x.SetAtMs
@@ -270,9 +280,16 @@ type UserProperty_NumberValue struct {
 	NumberValue float64 `protobuf:"fixed64,3,opt,name=number_value,json=numberValue,proto3,oneof"`
 }
 
+type UserProperty_TimeValueMs struct {
+	// Unix time in milliseconds.
+	TimeValueMs int64 `protobuf:"varint,5,opt,name=time_value_ms,json=timeValueMs,proto3,oneof"`
+}
+
 func (*UserProperty_StringValue) isUserProperty_Value() {}
 
 func (*UserProperty_NumberValue) isUserProperty_Value() {}
+
+func (*UserProperty_TimeValueMs) isUserProperty_Value() {}
 
 // One event that the SDK measured.
 type Event struct {
@@ -717,11 +734,12 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\blanguage\x18\x05 \x01(\tR\blanguage\x12\x1f\n" +
 	"\vapp_version\x18\x06 \x01(\tR\n" +
 	"appVersion\x12C\n" +
-	"\x0fuser_properties\x18\a \x03(\v2\x1a.madeleine.v1.UserPropertyR\x0euserProperties\"\x91\x01\n" +
+	"\x0fuser_properties\x18\a \x03(\v2\x1a.madeleine.v1.UserPropertyR\x0euserProperties\"\xb7\x01\n" +
 	"\fUserProperty\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
 	"\fstring_value\x18\x02 \x01(\tH\x00R\vstringValue\x12#\n" +
-	"\fnumber_value\x18\x03 \x01(\x01H\x00R\vnumberValue\x12\x1a\n" +
+	"\fnumber_value\x18\x03 \x01(\x01H\x00R\vnumberValue\x12$\n" +
+	"\rtime_value_ms\x18\x05 \x01(\x03H\x00R\vtimeValueMs\x12\x1a\n" +
 	"\tset_at_ms\x18\x04 \x01(\x03R\asetAtMsB\a\n" +
 	"\x05value\"\xb1\x02\n" +
 	"\x05Event\x12\x19\n" +
@@ -812,6 +830,7 @@ func file_madeleine_v1_collect_proto_init() {
 	file_madeleine_v1_collect_proto_msgTypes[1].OneofWrappers = []any{
 		(*UserProperty_StringValue)(nil),
 		(*UserProperty_NumberValue)(nil),
+		(*UserProperty_TimeValueMs)(nil),
 	}
 	file_madeleine_v1_collect_proto_msgTypes[3].OneofWrappers = []any{
 		(*Value_StringValue)(nil),

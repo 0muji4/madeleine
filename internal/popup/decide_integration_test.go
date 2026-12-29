@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -30,14 +31,13 @@ func TestDecideFollowsTheExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:      "Year-end sale now on",
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:    "Year-end sale now on",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 	})
 	decider := NewDecider(pool)
 
@@ -76,24 +76,22 @@ func TestDecideMatchesPaths(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	items := registerPopup(t, pool, Popup{
-		Headline:      "Year-end sale now on",
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:    "Year-end sale now on",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 	})
 	cart := registerPopup(t, pool, Popup{
-		Headline:      "Almost at free shipping",
-		ButtonLabel:   "Find items",
-		ButtonURL:     "/items/",
-		Path:          "/cart",
-		PathMatch:     "exact",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:    "Almost at free shipping",
+		ButtonLabel: "Find items",
+		ButtonURL:   "/items/",
+		Path:        "/cart",
+		PathMatch:   "exact",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
@@ -139,27 +137,24 @@ func TestDecideMatchesScreens(t *testing.T) {
 		AndroidScreen: "ItemActivity",
 		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
 	})
 	cart := registerPopup(t, pool, Popup{
-		Headline:      "Almost at free shipping",
-		ButtonLabel:   "Find items",
-		ButtonURL:     "/items/",
-		IOSScreen:     "CartViewController",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:    "Almost at free shipping",
+		ButtonLabel: "Find items",
+		ButtonURL:   "/items/",
+		IOSScreen:   "CartViewController",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 	})
 	// The behavior condition makes add_to_cart a trigger, so that the iOS add_to_cart below reaches the decision of the cart popup.
 	registerPopup(t, pool, Popup{
-		Headline:           "Complete your order",
-		ButtonLabel:        "Go to checkout",
-		ButtonURL:          "/checkout",
-		AndroidScreen:      "CheckoutActivity",
-		StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:      "all",
-		BehaviorConditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "at_least"}},
+		Headline:      "Complete your order",
+		ButtonLabel:   "Go to checkout",
+		ButtonURL:     "/checkout",
+		AndroidScreen: "CheckoutActivity",
+		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience:      Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"}}},
 	})
 	decider := NewDecider(pool)
 	const visitor = "QH4X7KD2MZB6JW3RNT5YPVLC2E"
@@ -204,14 +199,13 @@ func TestDecideChoosesTheNewestPopupNotShownToTheVisitor(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	register := func(headline string) string {
 		return registerPopup(t, pool, Popup{
-			Headline:      headline,
-			ButtonLabel:   "Shop the sale",
-			ButtonURL:     "/sale",
-			Path:          "/items/",
-			PathMatch:     "prefix",
-			StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-			EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-			BehaviorMatch: "all",
+			Headline:    headline,
+			ButtonLabel: "Shop the sale",
+			ButtonURL:   "/sale",
+			Path:        "/items/",
+			PathMatch:   "prefix",
+			StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+			EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		})
 	}
 	older := register("Year-end sale now on")
@@ -323,18 +317,17 @@ func TestDecideFollowsTheInSessionExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for the items in your cart",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/cart",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
-			{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
-		},
+		Headline:    "A coupon for the items in your cart",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/cart",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+		}},
 	})
 	decider := NewDecider(pool)
 	steps := []struct {
@@ -371,17 +364,16 @@ func TestDecideCountsEventsInTheSession(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "Did anything catch your eye?",
-		ButtonLabel:   "See the rankings",
-		ButtonURL:     "/ranking",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
-		},
+		Headline:    "Did anything catch your eye?",
+		ButtonLabel: "See the rankings",
+		ButtonURL:   "/ranking",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
+		}},
 	})
 	decider := NewDecider(pool)
 	// The page view at 10:30 comes 30 minutes after the previous event, so it is the first event of a new session.
@@ -414,17 +406,16 @@ func TestDecideReadsAtMostTenThousandPageViews(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "Did anything catch your eye?",
-		ButtonLabel:   "See the rankings",
-		ButtonURL:     "/ranking",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
-		},
+		Headline:    "Did anything catch your eye?",
+		ButtonLabel: "See the rankings",
+		ButtonURL:   "/ranking",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+		}},
 	})
 	// Each visitor opened an item page, kept reloading the cart page, and opened an item page again.
 	tests := []struct {
@@ -481,18 +472,17 @@ func TestDecideCountsEventsInThePastNDays(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 1 in PRD: Cross-session delivery conditions.
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for the items in your cart",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/cart",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
-			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
-		},
+		Headline:    "A coupon for the items in your cart",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/cart",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+		}},
 	})
 	// Each visitor opened a page at at, after the events of earlier.
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
@@ -575,21 +565,20 @@ func TestDecideFollowsTheEventParameterExampleInThePRD(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 2 in PRD: Behavior conditions on event parameter values.
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for sneakers",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/sneakers",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 7, ParameterConditions: []ParameterCondition{
+		Headline:    "A coupon for sneakers",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/sneakers",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 7, ParameterConditions: []ParameterCondition{
 				{Name: "category", Comparison: "in", StringValues: []string{"sneakers"}},
-				{Name: "price", Comparison: "at_least", Number: 10000},
+				{Name: "price", Comparison: "at_least", Number: new(10000.0)},
 			}},
-			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 7},
-		},
+			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 7},
+		}},
 	})
 	// Each visitor added an item to the cart at addedAt and opened a page at at.
 	addedAt := time.Date(2026, 12, 18, 15, 0, 0, 0, jst)
@@ -646,18 +635,16 @@ func TestDecideFollowsTheRedisplayExampleInThePRD(t *testing.T) {
 		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
 		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		RedisplayDays: 7,
-		BehaviorMatch: "all",
 	})
 	// This newer popup is shown only once, so it would replace weekly if it were shown again.
 	once := registerPopup(t, pool, Popup{
-		Headline:      "Free shipping this month",
-		ButtonLabel:   "See the details",
-		ButtonURL:     "/shipping",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:    "Free shipping this month",
+		ButtonLabel: "See the details",
+		ButtonURL:   "/shipping",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	shownAt := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
@@ -693,24 +680,23 @@ func TestDecideComparesEventParameters(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	gift := true
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "Free gift wrapping",
-		ButtonLabel:   "Wrap your gift",
-		ButtonURL:     "/gift-wrapping",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 7, ParameterConditions: []ParameterCondition{
+		Headline:    "Free gift wrapping",
+		ButtonLabel: "Wrap your gift",
+		ButtonURL:   "/gift-wrapping",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 7, ParameterConditions: []ParameterCondition{
 				{Name: "category", Comparison: "in", StringValues: []string{"sneakers", "sandals"}},
 				{Name: "gift", Comparison: "is", Bool: &gift},
-				{Name: "price", Comparison: "greater_than", Number: 9999.5},
-				{Name: "price", Comparison: "at_most", Number: 20000},
-				{Name: "quantity", Comparison: "less_than", Number: 3},
+				{Name: "price", Comparison: "greater_than", Number: new(9999.5)},
+				{Name: "price", Comparison: "at_most", Number: new(20000.0)},
+				{Name: "quantity", Comparison: "less_than", Number: new(3.0)},
 				{Name: "size", Comparison: "in", StringValues: []string{"27"}},
 			}},
-		},
+		}},
 	})
 	// Each visitor added an item to the cart at addedAt and opened a page at at.
 	addedAt := time.Date(2026, 12, 21, 9, 0, 0, 0, jst)
@@ -763,19 +749,18 @@ func TestDecideReadsAtMostTenThousandEventsForParameterConditions(t *testing.T) 
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for sneakers",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/sneakers",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1, ParameterConditions: []ParameterCondition{
+		Headline:    "A coupon for sneakers",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/sneakers",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1, ParameterConditions: []ParameterCondition{
 				{Name: "category", Comparison: "in", StringValues: []string{"sneakers"}},
 			}},
-		},
+		}},
 	})
 	// Each user added sneakers to the cart on a computer, added other items again and again, half of them on the computer
 	// and the rest on a smartphone, and opened a page on the smartphone. The limit applies to the events of both browsers combined.
@@ -832,18 +817,17 @@ func TestDecideCombinesThisSessionAndThePastNDays(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	popup := registerPopup(t, pool, Popup{
-		Headline:      "Did anything catch your eye?",
-		ButtonLabel:   "See the rankings",
-		ButtonURL:     "/ranking",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
-			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least", Days: 1},
-		},
+		Headline:    "Did anything catch your eye?",
+		ButtonLabel: "See the rankings",
+		ButtonURL:   "/ranking",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
+			{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least", PastDays: 1},
+		}},
 	})
 	// Each visitor opened /items/103 at at, after the page views of earlier. A page view 5 minutes before at belongs to the same session as at.
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
@@ -911,65 +895,57 @@ func TestDecideJudgesBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	tests := []struct {
-		name       string
-		match      string
-		conditions []BehaviorCondition
-		earlier    []collect.Event
-		later      []collect.Event
-		wantShown  bool
+		name      string
+		audience  Audience
+		earlier   []collect.Event
+		later     []collect.Event
+		wantShown bool
 	}{
 		{
-			name:  "any_met_by_the_second_condition",
-			match: "any",
-			conditions: []BehaviorCondition{
-				{EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
-				{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
-			},
+			name: "one_group_met",
+			audience: Audience{Groups: [][]Condition{
+				{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"}},
+				{{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}},
+			}},
 			earlier:   []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
 			wantShown: true,
 		},
 		{
-			name:  "any_met_by_none",
-			match: "any",
-			conditions: []BehaviorCondition{
-				{EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
-				{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"},
-			},
+			name: "no_group_met",
+			audience: Audience{Groups: [][]Condition{
+				{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"}},
+				{{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}},
+			}},
 			wantShown: false,
 		},
 		{
-			name:       "less_than_only_at_the_first_page_view",
-			match:      "all",
-			conditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
-			wantShown:  true,
+			name:      "less_than_only_at_the_first_page_view",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}},
+			wantShown: true,
 		},
 		{
-			name:       "less_than_only_after_the_event",
-			match:      "all",
-			conditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
-			earlier:    []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
-			wantShown:  false,
+			name:      "less_than_only_after_the_event",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}},
+			earlier:   []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown: false,
 		},
 		{
-			name:       "less_than_only_before_a_later_event",
-			match:      "all",
-			conditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
-			later:      []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/102", OccurredAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}},
-			wantShown:  true,
+			name:      "less_than_only_before_a_later_event",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}},
+			later:     []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/102", OccurredAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}},
+			wantShown: true,
 		},
 		{
-			name:       "page_views_on_other_paths",
-			match:      "all",
-			conditions: []BehaviorCondition{{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}},
-			earlier:    []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/cart", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
-			wantShown:  false,
+			name:      "page_views_on_other_paths",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}}},
+			earlier:   []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/cart", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown: false,
 		},
 		{
-			name:       "custom_events_on_the_path",
-			match:      "all",
-			conditions: []BehaviorCondition{{Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}},
-			earlier:    []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
-			wantShown:  false,
+			name:      "custom_events_on_the_path",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 2, Comparison: "at_least"}}},
+			earlier:   []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown: false,
 		},
 	}
 	for _, tt := range tests {
@@ -977,15 +953,14 @@ func TestDecideJudgesBehaviorConditions(t *testing.T) {
 			t.Parallel()
 			pool := pgtest.NewPool(t)
 			popup := registerPopup(t, pool, Popup{
-				Headline:           "A coupon for the items in your cart",
-				ButtonLabel:        "Get the coupon",
-				ButtonURL:          "/coupons/cart",
-				Path:               "/items/",
-				PathMatch:          "prefix",
-				StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-				EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-				BehaviorMatch:      tt.match,
-				BehaviorConditions: tt.conditions,
+				Headline:    "A coupon for the items in your cart",
+				ButtonLabel: "Get the coupon",
+				ButtonURL:   "/coupons/cart",
+				Path:        "/items/",
+				PathMatch:   "prefix",
+				StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+				EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+				Audience:    tt.audience,
 			})
 			pageView := collect.Event{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/102", OccurredAt: at, ReceivedAt: at}
 			events := slices.Concat(tt.earlier, []collect.Event{pageView}, tt.later)
@@ -1008,40 +983,42 @@ func TestDecideJudgesBehaviorConditions(t *testing.T) {
 	}
 }
 
-func TestDecideWaitsOnlyForPopupsWithoutBehaviorConditions(t *testing.T) {
+func TestDecideWaitsOnlyWhenNoMatchedConditionIsOnBehavior(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	viewedItem := Condition{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 1, Comparison: "at_least"}
+	added := Condition{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"}
+	japanese := Condition{Item: "language", Comparison: "in", StringValues: []string{"ja"}}
 	tests := []struct {
 		name        string
-		conditions  []BehaviorCondition
+		audience    Audience
 		wantDelayMs uint32
 	}{
-		{name: "without_behavior_conditions", wantDelayMs: 5000},
-		{
-			name:        "with_behavior_conditions",
-			conditions:  []BehaviorCondition{{Path: "/items/", PathMatch: "prefix", Times: 1, Comparison: "at_least"}},
-			wantDelayMs: 0,
-		},
+		{name: "every_user", wantDelayMs: 5000},
+		{name: "shared_language", audience: Audience{Shared: []Condition{japanese}}, wantDelayMs: 5000},
+		{name: "shared_behavior", audience: Audience{Shared: []Condition{viewedItem}}, wantDelayMs: 0},
+		{name: "shared_behavior_and_language_group", audience: Audience{Shared: []Condition{viewedItem}, Groups: [][]Condition{{japanese}}}, wantDelayMs: 0},
+		{name: "language_group_and_unmet_behavior_group", audience: Audience{Groups: [][]Condition{{japanese}, {added}}}, wantDelayMs: 5000},
+		{name: "language_group_and_met_behavior_group", audience: Audience{Groups: [][]Condition{{japanese}, {viewedItem}}}, wantDelayMs: 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			pool := pgtest.NewPool(t)
 			registerPopup(t, pool, Popup{
-				Headline:           "Year-end sale now on",
-				ButtonLabel:        "Shop the sale",
-				ButtonURL:          "/sale",
-				Path:               "/items/",
-				PathMatch:          "prefix",
-				StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-				EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-				BehaviorMatch:      "all",
-				BehaviorConditions: tt.conditions,
+				Headline:    "Year-end sale now on",
+				ButtonLabel: "Shop the sale",
+				ButtonURL:   "/sale",
+				Path:        "/items/",
+				PathMatch:   "prefix",
+				StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+				EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+				Audience:    tt.audience,
 			})
 			events := []collect.Event{{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at, ReceivedAt: at}}
 			recordEvents(t, pool, events)
 
-			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{}, events, at)
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{Language: "ja"}, events, at)
 
 			if err != nil {
 				t.Fatalf("Decide() failed: %v", err)
@@ -1056,29 +1033,242 @@ func TestDecideWaitsOnlyForPopupsWithoutBehaviorConditions(t *testing.T) {
 	}
 }
 
+func TestDecideFollowsTheOrGroupExampleInThePRD(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// This is the example of R2 in PRD: In-session delivery conditions.
+	coupon := registerPopup(t, pool, Popup{
+		Headline:    "A coupon for your first item",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/first",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{
+			Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
+			Groups: [][]Condition{
+				{{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"}},
+				{{Item: "behavior", EventName: "search", Times: 2, Comparison: "at_least"}},
+			},
+		},
+	})
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	event := func(visitorID, name, url string, minute int) collect.Event {
+		occurredAt := at.Add(time.Duration(minute) * time.Minute)
+		return collect.Event{VisitorID: visitorID, Name: name, Params: map[string]any{}, URL: url, OccurredAt: occurredAt, ReceivedAt: occurredAt}
+	}
+	tests := []struct {
+		name   string
+		events []collect.Event
+		want   []string
+	}{
+		{
+			name:   "three_item_pages",
+			events: []collect.Event{event("v-7f3a", "page_view", "/items/101", 0), event("v-7f3a", "page_view", "/items/102", 1), event("v-7f3a", "page_view", "/items/103", 2)},
+			want:   []string{coupon},
+		},
+		{
+			name:   "two_searches",
+			events: []collect.Event{event("v-2c9d", "search", "/search", 0), event("v-2c9d", "search", "/search", 1)},
+			want:   []string{coupon},
+		},
+		{
+			name:   "one_search_and_two_item_pages",
+			events: []collect.Event{event("v-91be", "search", "/search", 0), event("v-91be", "page_view", "/items/101", 1), event("v-91be", "page_view", "/items/102", 2)},
+			want:   nil,
+		},
+		{
+			name:   "two_searches_after_adding_to_the_cart",
+			events: []collect.Event{event("v-4d6e", "add_to_cart", "/items/101", 0), event("v-4d6e", "search", "/search", 1), event("v-4d6e", "search", "/search", 2)},
+			want:   nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recordEvents(t, pool, tt.events)
+			trigger := tt.events[len(tt.events)-1]
+
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), trigger.VisitorID, collect.Client{}, []collect.Event{trigger}, trigger.OccurredAt)
+
+			if err != nil {
+				t.Fatalf("Decide() failed: %v", err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide() popup IDs mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestDecideShowsAGroupWithoutBehaviorConditionsOnlyAtAView(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	// This is the example of R2 in PRD: Delivery conditions on first-use time.
+	registerPopup(t, pool, Popup{
+		Headline:    "Free shipping on your first order",
+		ButtonLabel: "Shop now",
+		ButtonURL:   "/items/",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Groups: [][]Condition{
+			{{Item: "first_use", Comparison: "days_less_than", Days: 14}},
+			{{Item: "behavior", EventName: "add_to_cart", Times: 2, Comparison: "at_least"}},
+		}},
+	})
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	events := []collect.Event{
+		{VisitorID: "v-7f3a", Name: "page_view", Params: map[string]any{}, URL: "/items/101", OccurredAt: at, ReceivedAt: at},
+		{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)},
+		{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(2 * time.Second), ReceivedAt: at.Add(2 * time.Second)},
+	}
+	recordEvents(t, pool, events)
+	want := map[string]uint32{"page_view": 5000, "second add_to_cart": 0}
+	names := []string{"page_view", "first add_to_cart", "second add_to_cart"}
+
+	got := map[string]uint32{}
+	for i, e := range events {
+		decisions, _, err := NewDecider(pool).Decide(t.Context(), "v-7f3a", collect.Client{}, []collect.Event{e}, e.OccurredAt)
+		if err != nil {
+			t.Fatalf("Decide() for the %s failed: %v", names[i], err)
+		}
+		for _, d := range decisions {
+			got[names[i]] = d.GetDelayMs()
+		}
+	}
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Decide() delays in milliseconds by event mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestDecideMatchesListsOfEventParameters(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	const (
+		sneakers = "sneakers"
+		tshirts  = "tshirts"
+		number   = "a number"
+		missing  = "no category"
+	)
+	categories := map[string]map[string]any{
+		sneakers: {"category": "sneakers"},
+		tshirts:  {"category": "tshirts"},
+		number:   {"category": 27},
+		missing:  {},
+	}
+	tests := []struct {
+		name      string
+		condition ParameterCondition
+		// want are the keys of categories of the events that the condition counts.
+		want []string
+	}{
+		{name: "in", condition: ParameterCondition{Comparison: "in", StringValues: []string{"sneakers"}}, want: []string{sneakers}},
+		{name: "in_or_no_value", condition: ParameterCondition{Comparison: "in", StringValues: []string{"sneakers"}, IncludesNoValue: true}, want: []string{missing, sneakers}},
+		{name: "not_in", condition: ParameterCondition{Comparison: "not_in", StringValues: []string{"sneakers"}}, want: []string{number, missing, tshirts}},
+		{name: "not_in_nor_no_value", condition: ParameterCondition{Comparison: "not_in", StringValues: []string{"sneakers"}, IncludesNoValue: true}, want: []string{number, tshirts}},
+		{name: "no_value", condition: ParameterCondition{Comparison: "no_value"}, want: []string{missing}},
+		{name: "any_value", condition: ParameterCondition{Comparison: "not_in", StringValues: []string{}, IncludesNoValue: true}, want: []string{number, sneakers, tshirts}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := pgtest.NewPool(t)
+			tt.condition.Name = "category"
+			registerPopup(t, pool, Popup{
+				Headline:    "Free gift wrapping",
+				ButtonLabel: "Wrap your gift",
+				ButtonURL:   "/gift-wrapping",
+				Path:        "/",
+				PathMatch:   "prefix",
+				StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+				EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+				Audience: Audience{Shared: []Condition{
+					{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", ParameterConditions: []ParameterCondition{tt.condition}},
+				}},
+			})
+			var got []string
+			for _, category := range slices.Sorted(maps.Keys(categories)) {
+				e := collect.Event{VisitorID: "v-" + category, Name: "add_to_cart", Params: categories[category], URL: "/items/101", OccurredAt: at, ReceivedAt: at}
+				recordEvents(t, pool, []collect.Event{e})
+				decisions, _, err := NewDecider(pool).Decide(t.Context(), e.VisitorID, collect.Client{}, []collect.Event{e}, at)
+				if err != nil {
+					t.Fatalf("Decide() for the event with %s failed: %v", category, err)
+				}
+				if len(decisions) > 0 {
+					got = append(got, category)
+				}
+			}
+
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("events that show the popup mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestDecideCountsTheDaysSinceATimeOfAUserProperty(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
+	registered := map[string]time.Time{"v-7f3a": at.Add(-14*24*time.Hour + time.Minute), "v-2c9d": at.Add(-14 * 24 * time.Hour)}
+	for visitorID, registeredAt := range registered {
+		properties := []collect.UserProperty{{Name: "registered_at", Value: registeredAt, SetAt: at.Add(-time.Hour)}}
+		if err := (&record.Recorder{Pool: pool}).SetUserProperties(t.Context(), visitorID, properties); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offer := registerPopup(t, pool, Popup{
+		Headline:    "Only within 2 weeks of registration",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/new",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience:    Audience{Shared: []Condition{{Item: "user_property", PropertyName: "registered_at", Comparison: "days_less_than", Days: 14}}},
+	})
+	want := map[string][]string{"v-7f3a": {offer}, "v-2c9d": nil}
+
+	got := map[string][]string{}
+	for visitorID := range registered {
+		events := []collect.Event{{VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/", OccurredAt: at, ReceivedAt: at}}
+		recordEvents(t, pool, events)
+		decisions, _, err := NewDecider(pool).Decide(t.Context(), visitorID, collect.Client{}, events, at)
+		if err != nil {
+			t.Fatalf("Decide(%q) failed: %v", visitorID, err)
+		}
+		got[visitorID] = popupIDs(decisions)
+	}
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Decide() popup IDs by visitor ID mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestDecideJudgesOnEventsUsedInBehaviorConditions(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:           "A coupon for the items in your cart",
-		ButtonLabel:        "Get the coupon",
-		ButtonURL:          "/coupons/cart",
-		Path:               "/items/",
-		PathMatch:          "prefix",
-		StartsAt:           time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:      "all",
-		BehaviorConditions: []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "at_least"}},
+		Headline:    "A coupon for the items in your cart",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/cart",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience:    Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"}}},
 	})
 	registerPopup(t, pool, Popup{
-		Headline:      "Year-end sale now on",
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:    "Year-end sale now on",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 	})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	events := []collect.Event{
@@ -1102,28 +1292,27 @@ func TestDecideJudgesOnEventsUsedInBehaviorConditions(t *testing.T) {
 func TestDecideReturnsConditionEventNamesOfPopupsNotShown(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	register := func(startsAt time.Time, conditions []BehaviorCondition) string {
+	register := func(startsAt time.Time, conditions []Condition) string {
 		return registerPopup(t, pool, Popup{
-			Headline:           "A coupon for the items in your cart",
-			ButtonLabel:        "Get the coupon",
-			ButtonURL:          "/coupons/cart",
-			Path:               "/items/",
-			PathMatch:          "prefix",
-			StartsAt:           startsAt,
-			EndsAt:             time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-			BehaviorMatch:      "all",
-			BehaviorConditions: conditions,
+			Headline:    "A coupon for the items in your cart",
+			ButtonLabel: "Get the coupon",
+			ButtonURL:   "/coupons/cart",
+			Path:        "/items/",
+			PathMatch:   "prefix",
+			StartsAt:    startsAt,
+			EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+			Audience:    Audience{Shared: conditions},
 		})
 	}
 	inPeriod := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
-	register(inPeriod, []BehaviorCondition{
-		{EventName: "view_item", Times: 2, Comparison: "at_least"},
-		{EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
-		{Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "less_than"},
+	register(inPeriod, []Condition{
+		{Item: "behavior", EventName: "view_item", Times: 2, Comparison: "at_least"},
+		{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+		{Item: "behavior", Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "less_than"},
 	})
-	register(inPeriod, []BehaviorCondition{{EventName: "add_to_cart", Times: 1, Comparison: "at_least"}})
-	register(time.Date(2026, 12, 25, 0, 0, 0, 0, jst), []BehaviorCondition{{EventName: "search", Times: 1, Comparison: "at_least"}})
-	shown := register(inPeriod, []BehaviorCondition{{EventName: "begin_checkout", Times: 1, Comparison: "at_least"}})
+	register(inPeriod, []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"}})
+	register(time.Date(2026, 12, 25, 0, 0, 0, 0, jst), []Condition{{Item: "behavior", EventName: "search", Times: 1, Comparison: "at_least"}})
+	shown := register(inPeriod, []Condition{{Item: "behavior", EventName: "begin_checkout", Times: 1, Comparison: "at_least"}})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	recordEvents(t, pool, []collect.Event{impression("v-7f3a", shown, at.Add(-time.Hour))})
 	want := []string{"add_to_cart", "view_item"}
@@ -1156,14 +1345,13 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 			now := time.Now()
 			startsAt := now.Add(-time.Hour).Truncate(time.Minute)
 			id := registerPopup(t, pool, Popup{
-				Headline:      "Year-end sale now on",
-				ButtonLabel:   "Shop the sale",
-				ButtonURL:     "/sale",
-				Path:          "/items/",
-				PathMatch:     "prefix",
-				StartsAt:      startsAt,
-				EndsAt:        now.Add(time.Hour).Truncate(time.Minute),
-				BehaviorMatch: "all",
+				Headline:    "Year-end sale now on",
+				ButtonLabel: "Shop the sale",
+				ButtonURL:   "/sale",
+				Path:        "/items/",
+				PathMatch:   "prefix",
+				StartsAt:    startsAt,
+				EndsAt:      now.Add(time.Hour).Truncate(time.Minute),
 			})
 			recorder := &record.Recorder{Pool: pool}
 			if err := recorder.CreateEventPartitions(t.Context(), startsAt); err != nil {
@@ -1224,7 +1412,6 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 		PathMatch:      "prefix",
 		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:  "all",
 		HoldoutPercent: 20,
 	})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
@@ -1279,7 +1466,6 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 		PathMatch:      "prefix",
 		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:  "all",
 		HoldoutPercent: 20,
 	}
 	sale.ID = registerPopup(t, pool, sale)
@@ -1338,7 +1524,6 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 		PathMatch:      "prefix",
 		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:  "all",
 		HoldoutPercent: 20,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
@@ -1370,41 +1555,38 @@ func TestDecideFollowsThePriorityExampleInThePRD(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	// These are the popups of Table 2 in PRD: Popup priority, registered in this order.
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for your cart",
-		ButtonLabel:   "Use the coupon",
-		ButtonURL:     "/cart",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 11, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		Priority:      3,
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
-			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
-		},
+		Headline:    "A coupon for your cart",
+		ButtonLabel: "Use the coupon",
+		ButtonURL:   "/cart",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 11, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Priority:    3,
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+		}},
 	})
 	sale := registerPopup(t, pool, Popup{
-		Headline:      "Year-end sale now on",
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		Priority:      2,
-		BehaviorMatch: "all",
+		Headline:    "Year-end sale now on",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Priority:    2,
 	})
 	shipping := registerPopup(t, pool, Popup{
-		Headline:      "Free shipping this month",
-		ButtonLabel:   "See the details",
-		ButtonURL:     "/shipping",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 10, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		Priority:      2,
-		BehaviorMatch: "all",
+		Headline:    "Free shipping this month",
+		ButtonLabel: "See the details",
+		ButtonURL:   "/shipping",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 10, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Priority:    2,
 	})
 	const withCart, withoutCart, shownShipping = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG", "H4N8WQ2RTZ6KJ3MXVB9PDCY7SE", "T6YBX3QK9PWM2HJR8DVZ4CNE7G"
 	at := time.Date(2026, 12, 15, 10, 0, 0, 0, jst)
@@ -1451,7 +1633,6 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 		StartsAt:       time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
 		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		RedisplayDays:  7,
-		BehaviorMatch:  "all",
 		HoldoutPercent: 20,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
@@ -1483,14 +1664,13 @@ func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:      "Members-only sale",
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 9, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2027, 3, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
+		Headline:    "Members-only sale",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 9, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 3, 31, 23, 59, 0, 0, jst),
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	recordEvents(t, pool, []collect.Event{impression(visitorID, sale, time.Date(2026, 9, 15, 12, 0, 0, 0, jst))})
@@ -1524,15 +1704,14 @@ func TestDecideFollowsTheFirstUseExampleInThePRD(t *testing.T) {
 	// This is the popup of Table 1 in PRD: Delivery conditions on first-use time.
 	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
 	guide := registerPopup(t, pool, Popup{
-		Headline:      "How to find recipes",
-		ButtonLabel:   "Read the guide",
-		ButtonURL:     "/guide",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		FirstUsedFrom: &firstUsedFrom,
+		Headline:    "How to find recipes",
+		ButtonLabel: "Read the guide",
+		ButtonURL:   "/guide",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience:    Audience{Shared: []Condition{{Item: "first_use", Comparison: "from", Time: &firstUsedFrom}}},
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
@@ -1574,15 +1753,14 @@ func TestDecideShowsAPopupOnlyToUsersWhoStartedBeforeTheEnd(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	firstUsedBefore := time.Date(2026, 10, 1, 0, 0, 0, 0, jst)
 	gift := registerPopup(t, pool, Popup{
-		Headline:        "A gift for using the service for 3 months",
-		ButtonLabel:     "Get the gift",
-		ButtonURL:       "/gift",
-		Path:            "/",
-		PathMatch:       "prefix",
-		StartsAt:        time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-		EndsAt:          time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:   "all",
-		FirstUsedBefore: &firstUsedBefore,
+		Headline:    "A gift for using the service for 3 months",
+		ButtonLabel: "Get the gift",
+		ButtonURL:   "/gift",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience:    Audience{Shared: []Condition{{Item: "first_use", Comparison: "before", Time: &firstUsedBefore}}},
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
@@ -1617,15 +1795,14 @@ func TestDecideTakesTheFirstUseFromThePeriodsOfTheUser(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	firstUsedFrom := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
 	guide := registerPopup(t, pool, Popup{
-		Headline:      "How to find recipes",
-		ButtonLabel:   "Read the guide",
-		ButtonURL:     "/guide",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		FirstUsedFrom: &firstUsedFrom,
+		Headline:    "How to find recipes",
+		ButtonLabel: "Read the guide",
+		ButtonURL:   "/guide",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience:    Audience{Shared: []Condition{{Item: "first_use", Comparison: "from", Time: &firstUsedFrom}}},
 	})
 	// u-1001 started on v-7f3a in 2026 and logged out of it on 2027-01-09. On 2027-01-08, u-1001 started using v-5e21.
 	recordEvents(t, pool, []collect.Event{
@@ -1665,18 +1842,18 @@ func TestDecideFollowsTheLanguageAndVersionExampleInThePRD(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 1 in PRD: Delivery conditions on language and app version.
-	from, _ := ParseVersion("3.2.0")
 	saving := registerPopup(t, pool, Popup{
-		Headline:       "Save recipes to cook later",
-		ButtonLabel:    "Try it",
-		ButtonURL:      "/saved",
-		IOSScreen:      "home",
-		AndroidScreen:  "home",
-		StartsAt:       time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-		EndsAt:         time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:  "all",
-		Languages:      []string{"ja"},
-		AppVersionFrom: &from,
+		Headline:      "Save recipes to cook later",
+		ButtonLabel:   "Try it",
+		ButtonURL:     "/saved",
+		IOSScreen:     "home",
+		AndroidScreen: "home",
+		StartsAt:      time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "language", Comparison: "in", StringValues: []string{"ja"}},
+			{Item: "app_version", Comparison: "from", Version: "3.2.0"},
+		}},
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
@@ -1711,21 +1888,22 @@ func TestDecideFollowsTheLanguageAndVersionExampleInThePRD(t *testing.T) {
 	}
 }
 
-func TestDecideChecksAppVersionsOnlyInApps(t *testing.T) {
+func TestDecideTreatsTheVersionOfTheWebsiteAsNoValue(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
-	before, _ := ParseVersion("4")
 	update := registerPopup(t, pool, Popup{
-		Headline:         "A new version is available",
-		ButtonLabel:      "Update",
-		ButtonURL:        "/update",
-		Path:             "/",
-		PathMatch:        "prefix",
-		IOSScreen:        "home",
-		StartsAt:         time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-		EndsAt:           time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:    "all",
-		AppVersionBefore: &before,
+		Headline:    "A new version is available",
+		ButtonLabel: "Update",
+		ButtonURL:   "/update",
+		Path:        "/",
+		PathMatch:   "prefix",
+		IOSScreen:   "home",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Groups: [][]Condition{
+			{{Item: "app_version", Comparison: "before", Version: "4"}},
+			{{Item: "app_version", Comparison: "no_value"}},
+		}},
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
@@ -1790,15 +1968,14 @@ func TestDecideFollowsTheUserPropertyExampleInThePRD(t *testing.T) {
 	}
 	// This is the popup of Table 1 in PRD: Delivery conditions on user properties.
 	upgrade := registerPopup(t, pool, Popup{
-		Headline:               "Try the premium plan",
-		ButtonLabel:            "See the plans",
-		ButtonURL:              "/plans",
-		Path:                   "/",
-		PathMatch:              "prefix",
-		StartsAt:               time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-		EndsAt:                 time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch:          "all",
-		UserPropertyConditions: []UserPropertyCondition{{Name: "plan", Comparison: "in", StringValues: []string{"free"}}},
+		Headline:    "Try the premium plan",
+		ButtonLabel: "See the plans",
+		ButtonURL:   "/plans",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience:    Audience{Shared: []Condition{{Item: "user_property", PropertyName: "plan", Comparison: "in", StringValues: []string{"free"}}}},
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
@@ -1859,15 +2036,14 @@ func TestDecideComparesNumberUserProperties(t *testing.T) {
 				t.Fatal(err)
 			}
 			reward := registerPopup(t, pool, Popup{
-				Headline:               "Exchange your points",
-				ButtonLabel:            "See the rewards",
-				ButtonURL:              "/rewards",
-				Path:                   "/",
-				PathMatch:              "prefix",
-				StartsAt:               time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-				EndsAt:                 time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-				BehaviorMatch:          "all",
-				UserPropertyConditions: []UserPropertyCondition{{Name: "points", Comparison: tt.comparison, Number: 100}},
+				Headline:    "Exchange your points",
+				ButtonLabel: "See the rewards",
+				ButtonURL:   "/rewards",
+				Path:        "/",
+				PathMatch:   "prefix",
+				StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+				EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+				Audience:    Audience{Shared: []Condition{{Item: "user_property", PropertyName: "points", Comparison: tt.comparison, Number: new(100.0)}}},
 			})
 			var want []string
 			if tt.wantShown {
@@ -1893,15 +2069,14 @@ func TestDecideFollowsTheCountryExampleInThePRD(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 1 in PRD: Delivery conditions on country.
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "Free shipping within Japan",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/shipping",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		Countries:     []string{"JP"},
+		Headline:    "Free shipping within Japan",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/shipping",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2027, 1, 1, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2027, 1, 31, 23, 59, 0, 0, jst),
+		Audience:    Audience{Shared: []Condition{{Item: "country", Comparison: "in", StringValues: []string{"JP"}}}},
 	})
 	decider := NewDecider(pool)
 	at := time.Date(2027, 1, 10, 10, 0, 0, 0, jst)
@@ -1950,7 +2125,7 @@ func registerPopup(t *testing.T, pool *pgxpool.Pool, p Popup) string {
 	if p.Priority == 0 {
 		p.Priority = defaultPriority
 	}
-	id, err := insertPopup(t.Context(), pool, p, nil)
+	id, err := insertPopup(t.Context(), pool, p)
 	if err != nil {
 		t.Fatalf("registering a popup: %v", err)
 	}
@@ -1989,18 +2164,17 @@ func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	// This is the popup of Table 2 in PRD: Linking user IDs.
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for the items in your cart",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/cart",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
-			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
-		},
+		Headline:    "A coupon for the items in your cart",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/cart",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+		}},
 	})
 	decider := NewDecider(pool)
 	steps := []struct {
@@ -2042,18 +2216,17 @@ func TestDecideCountsEventsAfterLogoutAsAnotherUser(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for the items in your cart",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/cart",
-		Path:          "/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least", Days: 1},
-			{EventName: "purchase", Times: 1, Comparison: "less_than", Days: 1},
-		},
+		Headline:    "A coupon for the items in your cart",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/cart",
+		Path:        "/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+		}},
 	})
 	decider := NewDecider(pool)
 	// On a shared computer, u-1001 added an item to the cart and logged out, u-1002 made a purchase, and then u-1001 logged in again.
@@ -2089,17 +2262,16 @@ func TestDecideCountsASessionAcrossBrowsers(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := registerPopup(t, pool, Popup{
-		Headline:      "A coupon for the items in your cart",
-		ButtonLabel:   "Get the coupon",
-		ButtonURL:     "/coupons/cart",
-		Path:          "/cart",
-		PathMatch:     "exact",
-		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
-		},
+		Headline:    "A coupon for the items in your cart",
+		ButtonLabel: "Get the coupon",
+		ButtonURL:   "/coupons/cart",
+		Path:        "/cart",
+		PathMatch:   "exact",
+		StartsAt:    time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"},
+		}},
 	})
 	// Each user added an item to the cart on a computer (pc) and then opened the cart page on a smartphone (phone) at at.
 	tests := []struct {
@@ -2141,17 +2313,16 @@ func TestDecideCountsPageViewsAcrossBrowsers(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	help := registerPopup(t, pool, Popup{
-		Headline:      "Let us help you choose",
-		ButtonLabel:   "Ask us",
-		ButtonURL:     "/support",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		BehaviorMatch: "all",
-		BehaviorConditions: []BehaviorCondition{
-			{Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least", Days: 1},
-		},
+		Headline:    "Let us help you choose",
+		ButtonLabel: "Ask us",
+		ButtonURL:   "/support",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Audience: Audience{Shared: []Condition{
+			{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least", PastDays: 1},
+		}},
 	})
 	decider := NewDecider(pool)
 	// u-1001 viewed 2 items on a computer and then a third item on a smartphone.

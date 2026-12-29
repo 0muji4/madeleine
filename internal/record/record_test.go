@@ -429,17 +429,18 @@ func TestRecorderRecordsALateEventOnce(t *testing.T) {
 	}
 }
 
-// storedProperty is a row of user_properties. A cleared value has neither a string nor a number.
+// storedProperty is a row of user_properties. A cleared value has none of a string, a number and a time.
 type storedProperty struct {
 	UserKey     string
 	Name        string
 	StringValue *string
 	NumberValue *float64
+	TimeValue   *time.Time
 }
 
 func storedProperties(t *testing.T, recorder *Recorder) []storedProperty {
 	t.Helper()
-	rows, err := recorder.Pool.Query(t.Context(), `SELECT user_key, name, string_value, number_value FROM user_properties ORDER BY user_key, name`)
+	rows, err := recorder.Pool.Query(t.Context(), `SELECT user_key, name, string_value, number_value, time_value FROM user_properties ORDER BY user_key, name`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,13 +460,14 @@ func TestRecorderKeepsTheLatestValueOfEachUserProperty(t *testing.T) {
 	requests := [][]collect.UserProperty{
 		{{Name: "plan", Value: "premium", SetAt: at.Add(2 * time.Minute)}, {Name: "coupon", Value: "WINTER", SetAt: at}},
 		{{Name: "plan", Value: "free", SetAt: at.Add(time.Minute)}},
-		{{Name: "points", Value: 100.0, SetAt: at.Add(3 * time.Minute)}, {Name: "points", Value: 120.0, SetAt: at.Add(4 * time.Minute)}, {Name: "coupon", Value: nil, SetAt: at.Add(5 * time.Minute)}},
+		{{Name: "points", Value: 100.0, SetAt: at.Add(3 * time.Minute)}, {Name: "points", Value: 120.0, SetAt: at.Add(4 * time.Minute)}, {Name: "coupon", Value: nil, SetAt: at.Add(5 * time.Minute)}, {Name: "registered_at", Value: at, SetAt: at}},
 	}
 	premium, points := "premium", 120.0
 	want := []storedProperty{
 		{UserKey: "v:" + visitorID, Name: "coupon"},
 		{UserKey: "v:" + visitorID, Name: "plan", StringValue: &premium},
 		{UserKey: "v:" + visitorID, Name: "points", NumberValue: &points},
+		{UserKey: "v:" + visitorID, Name: "registered_at", TimeValue: &at},
 	}
 
 	for _, properties := range requests {
@@ -544,6 +546,7 @@ func TestRecorderStoresUserPropertiesByUserID(t *testing.T) {
 			{UserID: "u-1001", Name: "rank", Value: "silver"},
 			{UserID: "u-1001", Name: "points", Value: 100.0},
 			{UserID: "u-1001", Name: "rank", Value: "gold"},
+			{UserID: "u-1001", Name: "registered_at", Value: at},
 		}},
 		// A value set at the same time replaces the stored one, and a value set earlier does not.
 		{setAt: at, values: []userproperty.Value{{UserID: "u-1001", Name: "points", Value: 120.0}}},
@@ -554,10 +557,11 @@ func TestRecorderStoresUserPropertiesByUserID(t *testing.T) {
 	want := []storedProperty{
 		{UserKey: "u:u-1001", Name: "points", NumberValue: &points},
 		{UserKey: "u:u-1001", Name: "rank", StringValue: &gold},
+		{UserKey: "u:u-1001", Name: "registered_at", TimeValue: &at},
 		{UserKey: "u:u-2002", Name: "rank"},
 	}
 
-	if err := recorder.AcceptUserPropertyNames(t.Context(), []string{"points", "rank"}); err != nil {
+	if err := recorder.AcceptUserPropertyNames(t.Context(), []string{"points", "rank", "registered_at"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range calls {

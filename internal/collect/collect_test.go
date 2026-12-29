@@ -546,12 +546,14 @@ func TestHandlerPassesValidUserPropertiesToTheRecorder(t *testing.T) {
 			{Name: "plan", Value: str("free"), SetAtMs: sentAtMs - 1000},
 			{Name: "points", Value: num(120), SetAtMs: sentAtMs - 1000},
 			{Name: "coupon", SetAtMs: sentAtMs - 1000},
+			{Name: "registered_at", Value: &madeleinev1.UserProperty_TimeValueMs{TimeValueMs: 1796083200000}, SetAtMs: sentAtMs - 1000},
 			{Name: strings.Repeat("a23456789_", 4), Value: str(strings.Repeat("あ", 100)), SetAtMs: sentAtMs - 1000},
 			{Name: strings.Repeat("a23456789_", 4) + "x", Value: str("x"), SetAtMs: sentAtMs - 1000},
 			{Name: "1plan", Value: str("x"), SetAtMs: sentAtMs - 1000},
 			{Name: "plan-name", Value: str("x"), SetAtMs: sentAtMs - 1000},
 			{Name: "note", Value: str(strings.Repeat("あ", 101)), SetAtMs: sentAtMs - 1000},
 			{Name: "rate", Value: num(math.NaN()), SetAtMs: sentAtMs - 1000},
+			{Name: "year_10000", Value: &madeleinev1.UserProperty_TimeValueMs{TimeValueMs: 253402300800000}, SetAtMs: sentAtMs - 1000},
 			{Name: "future", Value: str("x"), SetAtMs: sentAtMs + 2*60*1000},
 		},
 	})
@@ -566,6 +568,7 @@ func TestHandlerPassesValidUserPropertiesToTheRecorder(t *testing.T) {
 		{Name: "plan", Value: "free"},
 		{Name: "points", Value: 120.0},
 		{Name: "coupon"},
+		{Name: "registered_at", Value: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
 		{Name: strings.Repeat("a23456789_", 4), Value: strings.Repeat("あ", 100)},
 	}
 

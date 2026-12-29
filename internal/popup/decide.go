@@ -21,7 +21,7 @@ const pageView = "page_view"
 // screenView is the event name that the app's SDK gives to screen views.
 const screenView = "screen_view"
 
-// displayDelay is the time from a page or screen view to the display of a popup without behavior conditions.
+// displayDelay is the time from a page or screen view to the display of a popup whose matched conditions are not on behavior.
 // If a popup covers a page or screen right after it opens, the user cannot see at once the content they came for.
 const displayDelay = 5 * time.Second
 
@@ -46,17 +46,31 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 // and the event names of the conditions of the popups not yet shown to that user.
 func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.Client, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
 	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
-	popups, userKey, err := popupsNotShown(ctx, d.pool, visitorID, client, at)
+	popups, found, err := popupsNotShown(ctx, d.pool, visitorID, at)
 	if err != nil {
 		return nil, nil, err
 	}
-	names := conditionEventNames(popups)
+	u := user{
+		firstUsedAt: found.FirstUsedAt,
+		language:    strings.ToLower(client.Language),
+		country:     client.Country,
+		onWebsite:   client.Platform == madeleinev1.Platform_PLATFORM_UNSPECIFIED,
+	}
+	if version, ok := parseVersion(client.AppVersion); ok {
+		u.appVersion = version
+	}
+	if slices.ContainsFunc(popups, Popup.usesProperties) {
+		if u.properties, err = userProperties(ctx, d.pool, found.Key); err != nil {
+			return nil, nil, err
+		}
+	}
+	names := conditionEventNames(popups, u, at)
 	var decisions []*madeleinev1.PopupDecision
 	for _, e := range events {
 		if e.Name != pageView && e.Name != screenView && !slices.Contains(names, e.Name) {
 			continue
 		}
-		decision, err := d.decide(ctx, visitorID, userKey, client.Platform, popups, e)
+		decision, err := d.decide(ctx, visitorID, found.Key, u, client.Platform, popups, e)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -67,10 +81,16 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 	return decisions, names, nil
 }
 
-// decide returns the first popup in popups that is shown on the page or screen of trigger on platform and meets its delivery conditions at the time of trigger.
+// candidate is a popup to evaluate at a triggering event, with the behavior conditions of its audience that remain for the user.
+type candidate struct {
+	popup    Popup
+	audience possible
+}
+
+// decide returns the first popup in popups that is shown on the page or screen of trigger on platform and whose audience u matches at the time of trigger.
 // It holds the popup out if the user whose key is userKey is in its control group. It returns nil if there is none.
-func (d *Decider) decide(ctx context.Context, visitorID, userKey string, platform madeleinev1.Platform, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
-	u, err := url.Parse(trigger.URL)
+func (d *Decider) decide(ctx context.Context, visitorID, userKey string, u user, platform madeleinev1.Platform, popups []Popup, trigger collect.Event) (*madeleinev1.PopupDecision, error) {
+	page, err := url.Parse(trigger.URL)
 	if err != nil {
 		return nil, nil
 	}
@@ -79,7 +99,7 @@ func (d *Decider) decide(ctx context.Context, visitorID, userKey string, platfor
 	if platform != madeleinev1.Platform_PLATFORM_UNSPECIFIED {
 		view = screenView
 	}
-	var candidates []Popup
+	var candidates []candidate
 	for _, p := range popups {
 		var shown bool
 		switch platform {
@@ -88,37 +108,47 @@ func (d *Decider) decide(ctx context.Context, visitorID, userKey string, platfor
 		case madeleinev1.Platform_PLATFORM_ANDROID:
 			shown = p.AndroidScreen != "" && p.AndroidScreen == trigger.ScreenName
 		default:
-			shown = p.Path != "" && pathMatches(u.Path, p.Path, p.PathMatch)
+			shown = p.Path != "" && pathMatches(page.Path, p.Path, p.PathMatch)
 		}
-		if shown {
-			candidates = append(candidates, p)
+		if !shown {
+			continue
+		}
+		if audience, ok := p.Audience.withAttributes(u, trigger.OccurredAt); ok {
+			candidates = append(candidates, candidate{popup: p, audience: audience})
 		}
 	}
 	k := &counter{pool: d.pool, visitorID: visitorID, candidates: candidates, end: trigger.OccurredAt}
-	for _, p := range candidates {
-		// decide evaluates a popup without behavior conditions only by a view of its page or screen.
-		if len(p.BehaviorConditions) == 0 {
-			if trigger.Name == view {
-				return d.decision(trigger, p, displayDelay, userKey), nil
-			}
-			continue
-		}
-		ok, err := k.satisfies(ctx, p)
+	for _, c := range candidates {
+		immediate, ok, err := k.matches(ctx, c.audience)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			return d.decision(trigger, p, 0, userKey), nil
+		// A user who matches without behavior conditions would match again at every event, so decide shows the popup to them only at a view of its page or screen.
+		if !ok || !immediate && trigger.Name != view {
+			continue
 		}
+		delay := displayDelay
+		if immediate {
+			delay = 0
+		}
+		return d.decision(trigger, c.popup, delay, userKey), nil
 	}
 	return nil, nil
 }
 
-// conditionEventNames returns the event names used in the behavior conditions of popups, without duplicates, in order of name.
-func conditionEventNames(popups []Popup) []string {
+// usesProperties reports whether p has a condition on a user property.
+func (p Popup) usesProperties() bool {
+	onProperty := func(c Condition) bool { return c.Item == "user_property" }
+	return slices.ContainsFunc(p.Audience.Shared, onProperty) ||
+		slices.ContainsFunc(p.Audience.Groups, func(group []Condition) bool { return slices.ContainsFunc(group, onProperty) })
+}
+
+// conditionEventNames returns the event names used in the behavior conditions that remain for u at the time at in popups, without duplicates, in order of name.
+func conditionEventNames(popups []Popup, u user, at time.Time) []string {
 	var names []string
 	for _, p := range popups {
-		for _, c := range p.BehaviorConditions {
+		audience, _ := p.Audience.withAttributes(u, at)
+		for _, c := range audience.all() {
 			if c.EventName != "" {
 				names = append(names, c.EventName)
 			}
@@ -141,7 +171,7 @@ type counter struct {
 	pool      *pgxpool.Pool
 	visitorID string
 	// candidates are the popups to evaluate. counter combines the ranges of their page view conditions and reads page views only once.
-	candidates []Popup
+	candidates []candidate
 	// end is the occurrence time of the triggering event.
 	end time.Time
 	// sessionStart is the zero value until it is needed. counter computes it only to count a "this session" condition.
@@ -150,30 +180,44 @@ type counter struct {
 	pageViewsRead bool
 }
 
-// satisfies reports whether the counts that k counted meet the behavior conditions of p with p's combination.
-func (k *counter) satisfies(ctx context.Context, p Popup) (bool, error) {
-	for _, c := range p.BehaviorConditions {
+// matches reports whether the counts that k counted meet the behavior conditions of audience,
+// and whether the shared conditions or a met group has a behavior condition, which shows the popup immediately.
+func (k *counter) matches(ctx context.Context, audience possible) (immediate, ok bool, err error) {
+	if met, err := k.meetsAll(ctx, audience.shared); err != nil || !met {
+		return false, false, err
+	}
+	withoutBehavior := slices.ContainsFunc(audience.groups, func(group []Condition) bool { return len(group) == 0 })
+	if withoutBehavior && len(audience.shared) > 0 {
+		return true, true, nil
+	}
+	for _, group := range audience.groups {
+		if len(group) == 0 {
+			continue
+		}
+		if met, err := k.meetsAll(ctx, group); err != nil || met {
+			return met, met, err
+		}
+	}
+	return false, withoutBehavior, nil
+}
+
+// meetsAll reports whether the counts that k counted meet all of conditions, which are on behavior.
+func (k *counter) meetsAll(ctx context.Context, conditions []Condition) (bool, error) {
+	for _, c := range conditions {
 		count, err := k.count(ctx, c)
 		if err != nil {
 			return false, err
 		}
-		met := count < c.Times
-		if c.Comparison == "at_least" {
-			met = count >= c.Times
-		}
-		if met && p.BehaviorMatch == "any" {
-			return true, nil
-		}
-		if !met && p.BehaviorMatch == "all" {
+		if (count >= c.Times) != (c.Comparison == "at_least") {
 			return false, nil
 		}
 	}
-	return p.BehaviorMatch == "all", nil
+	return true, nil
 }
 
 // count returns the number of events that match c in the range of c.
 // For an event name condition, the evaluation only needs to know whether the count reaches the count of c, so count counts only up to it.
-func (k *counter) count(ctx context.Context, c BehaviorCondition) (int, error) {
+func (k *counter) count(ctx context.Context, c Condition) (int, error) {
 	from, err := k.from(ctx, c)
 	if err != nil {
 		return 0, err
@@ -200,9 +244,9 @@ func (k *counter) count(ctx context.Context, c BehaviorCondition) (int, error) {
 
 // from returns the start of the range in which the count of c is counted.
 // counter counts a "past N days" condition from N×24 hours before the trigger, and a "this session" condition from the session start.
-func (k *counter) from(ctx context.Context, c BehaviorCondition) (time.Time, error) {
-	if c.Days > 0 {
-		return k.end.Add(-time.Duration(c.Days) * 24 * time.Hour), nil
+func (k *counter) from(ctx context.Context, c Condition) (time.Time, error) {
+	if c.PastDays > 0 {
+		return k.end.Add(-time.Duration(c.PastDays) * 24 * time.Hour), nil
 	}
 	if k.sessionStart.IsZero() {
 		start, err := sessionStart(ctx, k.pool, k.visitorID, k.end)
@@ -217,8 +261,8 @@ func (k *counter) from(ctx context.Context, c BehaviorCondition) (time.Time, err
 // readPageViews reads page views from the earliest start among the ranges of the candidates' page view conditions.
 func (k *counter) readPageViews(ctx context.Context) error {
 	earliest := k.end
-	for _, p := range k.candidates {
-		for _, c := range p.BehaviorConditions {
+	for _, candidate := range k.candidates {
+		for _, c := range candidate.audience.all() {
 			if c.Path == "" {
 				continue
 			}

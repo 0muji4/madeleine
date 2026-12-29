@@ -167,11 +167,14 @@ func check(req apiRequest) (names []string, values []Value, invalid []invalidPar
 			invalid = append(invalid, invalidPart{Path: fmt.Sprintf("users[%d].properties", i), Reason: "the user has no user property"})
 		}
 		for _, name := range slices.Sorted(maps.Keys(u.Properties)) {
-			value := u.Properties[name]
+			value, err := parseValue(u.Properties[name])
 			if err := CheckName(name); err != nil {
 				invalid = append(invalid, invalidPart{Path: propertyPath(i, name), Reason: err.Error()})
 			}
-			if err := CheckValue(value); err != nil {
+			if err == nil {
+				err = CheckValue(value)
+			}
+			if err != nil {
 				invalid = append(invalid, invalidPart{Path: propertyPath(i, name), Reason: err.Error()})
 			}
 			used[name] = true
@@ -179,6 +182,23 @@ func check(req apiRequest) (names []string, values []Value, invalid []invalidPar
 		}
 	}
 	return slices.Sorted(maps.Keys(used)), values, invalid
+}
+
+// parseValue returns the value of a user property that value, a decoded JSON value, represents. An object {"time": "2026-12-01T09:00:00+09:00"} is a time.
+func parseValue(value any) (any, error) {
+	object, ok := value.(map[string]any)
+	if !ok {
+		return value, nil
+	}
+	s, ok := object["time"].(string)
+	if !ok || len(object) > 1 {
+		return nil, errors.New("the object does not have only the name time with a string")
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return nil, errors.New("the time is not in the format of RFC 3339 with a UTC offset, such as 2026-12-01T09:00:00+09:00")
+	}
+	return t, nil
 }
 
 // partsWithNames returns the parts of req that set the user properties names, which the delivery server cannot accept.

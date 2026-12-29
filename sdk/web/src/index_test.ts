@@ -224,6 +224,8 @@ describe('init', () => {
 
     sdk.setUserProperty('plan', 'free');
     sdk.setUserProperty('points', 120);
+    sdk.setUserProperty('registered_at', new Date('2026-12-01T09:00:00+09:00'));
+    sdk.setUserProperty('canceled_at', new Date('unknown'));
     sdk.setUserProperty('coupon', null);
     await vi.advanceTimersByTimeAsync(500);
 
@@ -234,6 +236,7 @@ describe('init', () => {
     expect(sent).toEqual([
       ['plan', {case: 'stringValue', value: 'free'}],
       ['points', {case: 'numberValue', value: 120}],
+      ['registered_at', {case: 'timeValueMs', value: 1796083200000n}],
       ['coupon', {case: undefined}],
     ]);
   });

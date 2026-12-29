@@ -1575,6 +1575,25 @@ public final class Collect {
 
     /**
      * <pre>
+     * Unix time in milliseconds.
+     * </pre>
+     *
+     * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+     * @return Whether the timeValueMs field is set.
+     */
+    boolean hasTimeValueMs();
+    /**
+     * <pre>
+     * Unix time in milliseconds.
+     * </pre>
+     *
+     * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+     * @return The timeValueMs.
+     */
+    long getTimeValueMs();
+
+    /**
+     * <pre>
      * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
      * </pre>
      *
@@ -1606,6 +1625,7 @@ public final class Collect {
         implements com.google.protobuf.AbstractMessageLite.InternalOneOfEnum {
       STRING_VALUE(2),
       NUMBER_VALUE(3),
+      TIME_VALUE_MS(5),
       VALUE_NOT_SET(0);
       private final int value;
       private ValueCase(int value) {
@@ -1623,6 +1643,7 @@ public final class Collect {
         switch (value) {
           case 2: return STRING_VALUE;
           case 3: return NUMBER_VALUE;
+          case 5: return TIME_VALUE_MS;
           case 0: return VALUE_NOT_SET;
           default: return null;
         }
@@ -1832,6 +1853,60 @@ public final class Collect {
      */
     private void clearNumberValue() {
       if (valueCase_ == 3) {
+        valueCase_ = 0;
+        value_ = null;
+      }
+    }
+
+    public static final int TIME_VALUE_MS_FIELD_NUMBER = 5;
+    /**
+     * <pre>
+     * Unix time in milliseconds.
+     * </pre>
+     *
+     * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+     * @return Whether the timeValueMs field is set.
+     */
+    @java.lang.Override
+    public boolean hasTimeValueMs() {
+      return valueCase_ == 5;
+    }
+    /**
+     * <pre>
+     * Unix time in milliseconds.
+     * </pre>
+     *
+     * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+     * @return The timeValueMs.
+     */
+    @java.lang.Override
+    public long getTimeValueMs() {
+      if (valueCase_ == 5) {
+        return (java.lang.Long) value_;
+      }
+      return 0L;
+    }
+    /**
+     * <pre>
+     * Unix time in milliseconds.
+     * </pre>
+     *
+     * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+     * @param value The timeValueMs to set.
+     */
+    private void setTimeValueMs(long value) {
+      valueCase_ = 5;
+      value_ = value;
+    }
+    /**
+     * <pre>
+     * Unix time in milliseconds.
+     * </pre>
+     *
+     * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+     */
+    private void clearTimeValueMs() {
+      if (valueCase_ == 5) {
         valueCase_ = 0;
         value_ = null;
       }
@@ -2176,6 +2251,58 @@ public final class Collect {
 
       /**
        * <pre>
+       * Unix time in milliseconds.
+       * </pre>
+       *
+       * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+       * @return Whether the timeValueMs field is set.
+       */
+      @java.lang.Override
+      public boolean hasTimeValueMs() {
+        return instance.hasTimeValueMs();
+      }
+      /**
+       * <pre>
+       * Unix time in milliseconds.
+       * </pre>
+       *
+       * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+       * @return The timeValueMs.
+       */
+      @java.lang.Override
+      public long getTimeValueMs() {
+        return instance.getTimeValueMs();
+      }
+      /**
+       * <pre>
+       * Unix time in milliseconds.
+       * </pre>
+       *
+       * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+       * @param value The timeValueMs to set.
+       * @return This builder for chaining.
+       */
+      public Builder setTimeValueMs(long value) {
+        copyOnWrite();
+        instance.setTimeValueMs(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * Unix time in milliseconds.
+       * </pre>
+       *
+       * <code>int64 time_value_ms = 5 [json_name = "timeValueMs"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearTimeValueMs() {
+        copyOnWrite();
+        instance.clearTimeValueMs();
+        return this;
+      }
+
+      /**
+       * <pre>
        * The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
        * </pre>
        *
@@ -2236,8 +2363,8 @@ public final class Collect {
               "setAtMs_",
             };
             java.lang.String info =
-                "\u0000\u0004\u0001\u0000\u0001\u0004\u0004\u0000\u0000\u0000\u0001\u0208\u0002\u023b" +
-                "\u0000\u00033\u0000\u0004\u0002";
+                "\u0000\u0005\u0001\u0000\u0001\u0005\u0005\u0000\u0000\u0000\u0001\u0208\u0002\u023b" +
+                "\u0000\u00033\u0000\u0004\u0002\u00055\u0000";
             return newMessageInfo(DEFAULT_INSTANCE, info, objects);
         }
         case GET_DEFAULT_INSTANCE: {

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/pgtest"
@@ -130,7 +129,7 @@ func storeImage(t *testing.T, pool *pgxpool.Pool, content []byte) string {
 	if err != nil {
 		t.Fatalf("checking an image: %v", err)
 	}
-	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error { return insertImage(t.Context(), tx, &img) }); err != nil {
+	if err := insertImage(t.Context(), pool, img); err != nil {
 		t.Fatalf("storing an image: %v", err)
 	}
 	return hex.EncodeToString(img.hash[:])

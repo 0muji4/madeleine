@@ -75,13 +75,14 @@ func apiCall(handler http.Handler, authorization, body string) *httptest.Respons
 func TestAPIHandlerStoresTheValuesOfSeveralUsers(t *testing.T) {
 	store := &fakeStore{}
 	body := `{"users": [
-		{"user_id": "u-1001", "properties": {"rank": "gold", "points": 1200}},
+		{"user_id": "u-1001", "properties": {"rank": "gold", "points": 1200, "registered_at": {"time": "2026-12-01T09:00:00+09:00"}}},
 		{"user_id": "u-2002", "properties": {"rank": "silver", "coupon": null}}
 	]}`
-	wantNames := []string{"coupon", "points", "rank"}
+	wantNames := []string{"coupon", "points", "rank", "registered_at"}
 	wantValues := []Value{
 		{UserID: "u-1001", Name: "points", Value: 1200.0},
 		{UserID: "u-1001", Name: "rank", Value: "gold"},
+		{UserID: "u-1001", Name: "registered_at", Value: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
 		{UserID: "u-2002", Name: "coupon"},
 		{UserID: "u-2002", Name: "rank", Value: "silver"},
 	}
@@ -185,6 +186,10 @@ func TestAPIHandlerReturnsEveryInvalidPartAndStoresNothing(t *testing.T) {
 			want: []string{"users[1].user_id", "users[1].properties.1st", "users[1].properties.rank", "users[1].properties.tags"}},
 		{name: "invalid_name_and_value", body: `{"users": [{"user_id": "u-1", "properties": {"1st": true}}]}`, want: []string{"users[0].properties.1st", "users[0].properties.1st"}},
 		{name: "long_string", body: `{"users": [{"user_id": "u-1", "properties": {"rank": "` + strings.Repeat("あ", 101) + `"}}]}`, want: []string{"users[0].properties.rank"}},
+		{name: "time_without_an_offset", body: `{"users": [{"user_id": "u-1", "properties": {"registered_at": {"time": "2026-12-01T09:00:00"}}}]}`, want: []string{"users[0].properties.registered_at"}},
+		{name: "time_as_a_number", body: `{"users": [{"user_id": "u-1", "properties": {"registered_at": {"time": 1796083200}}}]}`, want: []string{"users[0].properties.registered_at"}},
+		{name: "time_with_another_name", body: `{"users": [{"user_id": "u-1", "properties": {"registered_at": {"time": "2026-12-01T09:00:00Z", "zone": "UTC"}}}]}`, want: []string{"users[0].properties.registered_at"}},
+		{name: "time_in_year_0", body: `{"users": [{"user_id": "u-1", "properties": {"registered_at": {"time": "0000-12-01T09:00:00Z"}}}]}`, want: []string{"users[0].properties.registered_at"}},
 		{name: "nul_in_string", body: `{"users": [{"user_id": "u-1", "properties": {"rank": "a\u0000"}}]}`, want: []string{"users[0].properties.rank"}},
 		{name: "long_user_id", body: `{"users": [{"user_id": "` + strings.Repeat("a", 257) + `", "properties": {"rank": "gold"}}]}`, want: []string{"users[0].user_id"}},
 		{name: "no_properties", body: `{"users": [{"user_id": "u-1"}]}`, want: []string{"users[0].properties"}},

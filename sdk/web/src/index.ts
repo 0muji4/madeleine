@@ -54,12 +54,16 @@ export function setUserId(id?: string): void {
  * Pass null to clear the value.
  *
  * @param name A name that starts with a letter and has up to 40 letters, digits and underscores.
- * @param value A string of up to 100 characters or a number. The delivery server ignores other names and values.
+ * @param value A string of up to 100 characters, a number or a valid Date. The delivery server ignores other names and values.
  */
 export function setUserProperty(
   name: string,
-  value: string | number | null,
+  value: string | number | Date | null,
 ): void {
+  // BigInt throws for the NaN of an invalid Date.
+  if (value instanceof Date && Number.isNaN(value.getTime())) {
+    return;
+  }
   queue.setUserProperty(
     create(UserPropertySchema, {
       name,
@@ -68,7 +72,9 @@ export function setUserProperty(
           ? {case: 'stringValue', value}
           : typeof value === 'number'
             ? {case: 'numberValue', value}
-            : {case: undefined},
+            : value instanceof Date
+              ? {case: 'timeValueMs', value: BigInt(value.getTime())}
+              : {case: undefined},
       setAtMs: BigInt(Date.now()),
     }),
   );

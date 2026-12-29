@@ -14,6 +14,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import java.io.File
 import java.lang.ref.WeakReference
+import java.util.Date
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import madeleine.v1.Collect.UserProperty
@@ -109,7 +110,7 @@ object Madeleine {
      * Call it when the app learns or changes the attribute, such as when the user logs in or changes the plan.
      *
      * @param name A name that starts with a letter and has up to 40 letters, digits and underscores.
-     * @param value A String of up to 100 characters or a number, or null to clear the value.
+     * @param value A String of up to 100 characters, a number or a java.util.Date, or null to clear the value.
      *   The delivery server ignores other names and values.
      */
     @JvmStatic
@@ -119,9 +120,10 @@ object Madeleine {
         when (value) {
             is String -> property.setStringValue(value)
             is Number -> property.setNumberValue(value.toDouble())
+            is Date -> property.setTimeValueMs(value.time)
             null -> {}
             else -> {
-                Log.w(TAG, "the user property $name is not a string or a number")
+                Log.w(TAG, "the user property $name is not a string, a number or a Date")
                 return
             }
         }

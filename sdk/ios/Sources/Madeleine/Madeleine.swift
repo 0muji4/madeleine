@@ -28,6 +28,7 @@ public enum Madeleine {
   {
     case string(String)
     case number(Double)
+    case time(Date)
 
     public init(stringLiteral value: String) { self = .string(value) }
     public init(integerLiteral value: Int) { self = .number(Double(value)) }
@@ -129,7 +130,7 @@ public enum Madeleine {
   ///
   /// - Parameters:
   ///   - name: A name that starts with a letter and has up to 40 letters, digits and underscores.
-  ///   - value: A string of up to 100 characters or a number, or nil to clear the value. The delivery server ignores other names and values.
+  ///   - value: A string of up to 100 characters, a number or a time, or nil to clear the value. The delivery server ignores other names and values.
   public static func setUserProperty(_ name: String, _ value: UserPropertyValue?) {
     guard let client else {
       return
@@ -141,6 +142,8 @@ public enum Madeleine {
       property.stringValue = string
     case .number(let number):
       property.numberValue = number
+    case .time(let time):
+      property.timeValueMs = time.milliseconds
     case nil:
       break
     }

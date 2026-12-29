@@ -100,7 +100,7 @@ nonisolated struct Madeleine_V1_UserProperty: Sendable {
   /// Starts with a letter and has up to 40 letters, digits and underscores.
   var name: String = String()
 
-  /// Neither is set when the website or the app cleared the value.
+  /// None is set when the website or the app cleared the value.
   var value: Madeleine_V1_UserProperty.OneOf_Value? = nil
 
   /// Up to 100 characters.
@@ -120,16 +120,27 @@ nonisolated struct Madeleine_V1_UserProperty: Sendable {
     set {value = .numberValue(newValue)}
   }
 
+  /// Unix time in milliseconds.
+  var timeValueMs: Int64 {
+    get {
+      if case .timeValueMs(let v)? = value {return v}
+      return 0
+    }
+    set {value = .timeValueMs(newValue)}
+  }
+
   /// The time when the website or the app set the value (browser or device clock, Unix time in milliseconds).
   var setAtMs: Int64 = 0
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
-  /// Neither is set when the website or the app cleared the value.
+  /// None is set when the website or the app cleared the value.
   nonisolated enum OneOf_Value: Equatable, Sendable {
     /// Up to 100 characters.
     case stringValue(String)
     case numberValue(Double)
+    /// Unix time in milliseconds.
+    case timeValueMs(Int64)
 
   }
 
@@ -363,7 +374,7 @@ nonisolated extension Madeleine_V1_CollectRequest: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Madeleine_V1_UserProperty: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".UserProperty"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{3}string_value\0\u{3}number_value\0\u{3}set_at_ms\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{3}string_value\0\u{3}number_value\0\u{3}set_at_ms\0\u{3}time_value_ms\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -389,6 +400,14 @@ nonisolated extension Madeleine_V1_UserProperty: SwiftProtobuf.Message, SwiftPro
         }
       }()
       case 4: try { try decoder.decodeSingularInt64Field(value: &self.setAtMs) }()
+      case 5: try {
+        var v: Int64?
+        try decoder.decodeSingularInt64Field(value: &v)
+        if let v = v {
+          if self.value != nil {try decoder.handleConflictingOneOf()}
+          self.value = .timeValueMs(v)
+        }
+      }()
       default: break
       }
     }
@@ -411,11 +430,14 @@ nonisolated extension Madeleine_V1_UserProperty: SwiftProtobuf.Message, SwiftPro
       guard case .numberValue(let v)? = self.value else { preconditionFailure() }
       try visitor.visitSingularDoubleField(value: v, fieldNumber: 3)
     }()
-    case nil: break
+    default: break
     }
     if self.setAtMs != 0 {
       try visitor.visitSingularInt64Field(value: self.setAtMs, fieldNumber: 4)
     }
+    try { if case .timeValueMs(let v)? = self.value {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 

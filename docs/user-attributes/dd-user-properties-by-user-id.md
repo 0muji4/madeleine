@@ -58,13 +58,13 @@ The servers of the website and the app POST the following JSON to /madeleine/v1/
 ```json
 {
   "users": [
-    {"user_id": "u-1001", "properties": {"rank": "gold", "points": 1200}},
+    {"user_id": "u-1001", "properties": {"rank": "gold", "points": 1200, "registered_at": {"time": "2026-12-01T09:00:00+09:00"}}},
     {"user_id": "u-2002", "properties": {"rank": "silver", "coupon": null}}
   ]
 }
 ```
 
-JSON distinguishes strings from numbers, so the delivery server receives the type of each value as it is. A name whose value is null clears that value. Requests from the SDK use Protobuf because this product maintains the SDK code for all platforms. In contrast, the senders of R1 are batch jobs in various languages and curl, so the format is JSON, which every language can handle as standard. One request can contain up to 1,000 users. The bulk version of /users/track of Braze also updates up to 1,000 users in one request ([Braze](https://www.braze.com/docs/api/endpoints/user_data/post_user_track_bulk)). The rules for names and values are the same as for user properties set through the SDK.
+JSON distinguishes strings from numbers, so the delivery server receives the type of each value as it is. JSON has no type for times, so the value of a time is an object with the name time, which holds an RFC 3339 time with a UTC offset. A name whose value is null clears that value. Requests from the SDK use Protobuf because this product maintains the SDK code for all platforms. In contrast, the senders of R1 are batch jobs in various languages and curl, so the format is JSON, which every language can handle as standard. One request can contain up to 1,000 users. The bulk version of /users/track of Braze also updates up to 1,000 users in one request ([Braze](https://www.braze.com/docs/api/endpoints/user_data/post_user_track_bulk)). The rules for names and values are the same as for user properties set through the SDK.
 
 The delivery server checks the whole request before writing. If even one user or value breaks the rules, the delivery server writes nothing, and returns the invalid parts and the reasons in the response. The sender can correct those parts and send the same request again. For a valid request, the delivery server writes the values of up to 1,000 users in one transaction.
 
@@ -74,7 +74,7 @@ The engineer creates an API key from 32 random bytes, and lists its SHA-256 hash
 
 ### How CSV files are read
 
-The delivery server reads the first row as the name of each column, and treats the first column as the user IDs. How values are read follows the CSV import of Braze. Braze defines a number as an integer or a decimal without spaces or commas, and allows a string to contain commas when it is enclosed in double quotes ([Braze](https://www.braze.com/docs/user_guide/data/unification/user_data/import_users/csv/)). The delivery server also reads a cell in this number format as a number, and any other cell as a string. For an empty cell, the delivery server does not change the value. Braze also does not overwrite a user's existing value with an empty value. To clear a value, the requests of R1 are used.
+The delivery server reads the first row as the name of each column, and treats the first column as the user IDs. How values are read follows the CSV import of Braze. Braze defines a number as an integer or a decimal without spaces or commas, and allows a string to contain commas when it is enclosed in double quotes ([Braze](https://www.braze.com/docs/user_guide/data/unification/user_data/import_users/csv/)). The delivery server also reads a cell in this number format as a number. It reads a cell that is an RFC 3339 time with a UTC offset, such as 2026-12-01T09:00:00+09:00, as a time, and any other cell as a string. For an empty cell, the delivery server does not change the value. Braze also does not overwrite a user's existing value with an empty value. To clear a value, the requests of R1 are used.
 
 The character encoding of the file is UTF-8, and the delivery server skips a BOM at the beginning, because spreadsheet software can add a BOM when it saves a UTF-8 CSV file. The delivery server does not import a row whose user ID or value breaks the rules, and shows the row number and the reason on the operator pages. It imports the other rows.
 

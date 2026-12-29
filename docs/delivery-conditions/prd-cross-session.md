@@ -28,9 +28,8 @@ Table 1 shows an example registration of the condition in the example in the bac
 | --- | --- |
 | Target page | Pages whose path starts with / (prefix match) |
 | Delivery period | 2026-12-20 00:00 – 2026-12-31 23:59 |
-| Combination | Match all |
-| Behavior condition 1 | add\_to\_cart at least 1 time in the past 1 day |
-| Behavior condition 2 | purchase fewer than 1 time in the past 1 day |
+| Shared conditions (row 1) | add\_to\_cart at least 1 time in the past 1 day |
+| Shared conditions (row 2) | purchase fewer than 1 time in the past 1 day |
 
 Table 2 shows an example in which three users open a page at 2026-12-21 10:00 during the delivery period of the popup in Table 1.
 

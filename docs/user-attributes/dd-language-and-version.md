@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Delivery conditions on language and app version requires the delivery server to accept, for each popup, the registration of a list of languages to show (R1) and a range of app versions to show (R2). The language is the language that the user set on the browser or the device, and a language registered without a region matches all regions of the same language. The delivery server compares versions of numbers separated by dots as numbers part by part, and applies the range only to app events.
+PRD: Delivery conditions on language and app version requires the delivery server to accept the registration of conditions on the language (R1) and on the app version (R2) in the audience. The language is the language that the user set on the browser or the device, and a language registered without a region matches all regions of the same language. The delivery server compares versions of numbers separated by dots as numbers part by part. The language of a user from whom no language was received, and the version of a user on the website, are "no value".
 
 The current delivery server receives the platform of a request and the page or screen where an event occurred, but does not receive the user's language or the app version. The question this DD answers is how the SDKs should tell the delivery server the language and the version, and how the delivery server should compare them, so that it can decide the popup to show by the two conditions.
 
@@ -10,9 +10,9 @@ The current delivery server receives the platform of a request and the page or s
 
 The SDKs and the delivery server check the conditions on language and version in the following order.
 
-1. On the popup registration page, the marketer enters the list of languages to show and the lower and upper app versions. Any of them can be empty.
+1. On the popup registration page, the marketer adds rows with conditions on the language and on the app version to the audience.
 2. The SDK includes one language, the one that the user prefers most, in the request that sends events (Q2). The SDK of the app also includes the app version. The SDK sends both per request, not per event (Q1).
-3. In the query that decides which popup to show, the delivery server takes as candidates only the popups whose list of languages matches the language of the request and whose range of versions contains the version of the request.
+3. When the delivery server decides which popup to show, it compares the language and the version of the request with the rows in the audience of each popup.
 
 In this design, the following two points involve a trade-off between alternatives and require a decision.
 
@@ -69,17 +69,17 @@ The SDK of the website sends navigator.language as the language. navigator.langu
 
 ### Matching languages
 
-Language tags are case-insensitive ([RFC 5646](https://www.rfc-editor.org/rfc/rfc5646)), so the delivery server lowercases both before comparing. The delivery server matches when the registered language is the same as the language of the request, or when the language of the request starts with "the registered language + hyphen". For example, a registered ja matches ja and ja-JP, and does not match jav. If the language of the request is empty, popups with a list of languages do not match.
+Language tags are case-insensitive ([RFC 5646](https://www.rfc-editor.org/rfc/rfc5646)), so the delivery server lowercases both before comparing. The delivery server matches when the registered language is the same as the language of the request, or when the language of the request starts with "the registered language + hyphen". For example, a registered ja matches ja and ja-JP, and does not match jav. If the language of the request is empty, the delivery server treats the language as "no value", which matches only when the list includes "no value". A row with "is one of" is met when at least one entry of the list matches, and a row with "is none of" is met when no entry matches.
 
 ### Comparing versions
 
-The delivery server splits a version by dots and treats it as an array of the parts as integers. It removes trailing zeros, so 3.2 and 3.2.0 are the same version. The delivery server stores the registered lower and upper versions as these arrays, turns the version of the request into the same array, and compares them in the query. PostgreSQL compares arrays element by element, and if one is the same as the start of the other, the shorter one is smaller. Therefore, 3.10 is greater than 3.9, and 3.2 is less than 3.2.1.
+The delivery server splits a version by dots and treats it as an array of the parts as integers. It removes trailing zeros, so 3.2 and 3.2.0 are the same version. The delivery server turns both the version in the condition and the version of the request into these arrays, and compares them element by element. If one is the same as the start of the other, the shorter one is smaller. Therefore, 3.10 is greater than 3.9, and 3.2 is less than 3.2.1.
 
-When the version of the request includes characters other than numbers and dots, such as 3.2.0-beta, the delivery server cannot turn it into an array. In this case, popups with a range of versions do not match. This keeps an app that may or may not include the features of a given version from being shown a guide to features from that version onward. Popups without a range match regardless of the version. For requests from the website, the delivery server does not check the range of versions.
+When the version of the request includes characters other than numbers and dots, such as 3.2.0-beta, the delivery server cannot turn it into an array. In this case, none of the rows "at or above", "before" and "has no value" is met. This keeps an app that may or may not include the features of a given version from being shown a guide to features from that version onward. For requests from the website, the delivery server treats the version as "no value": rows with "at or above" and "before" are not met, and only rows with "has no value" are met. The delivery server does not skip the rows on the version for the website, because every user of the website would then match an "or" group that has only rows on the version.
 
 ### Registration page
 
-The delivery server adds input fields for the list of languages and the lower and upper versions to the popup registration and edit pages. The marketer enters languages separated by commas. The delivery server checks that each language consists of letters and digits joined by hyphens, that each version consists of numbers separated by dots, and, when both the lower and the upper versions are given, that the lower is less than the upper. Popups registered before this feature have neither a list of languages nor a range of versions.
+In the input fields of the audience, the delivery server lets the marketer also choose the language and the app version as the kind of a row. In a row on the language, the marketer chooses "is one of" or "is none of", and enters languages separated by commas. To include "no value" in the list, the marketer checks the checkbox next to the list. In a row on the version, the marketer chooses "at or above", "before", or "has no value", and enters a version except for "has no value". The delivery server checks that each language consists of letters and digits joined by hyphens, and that each version consists of numbers separated by dots. When one group or the shared conditions have both an "at or above" row and a "before" row, the delivery server also checks that there is a version that meets both.
 
 ## Out of scope
 

@@ -24,7 +24,7 @@ Figure 1: Comparison of the paths by which the membership rank reaches the deliv
 
 #### R1 The servers of the website and the app send the names and values of user properties to the delivery server, specifying user IDs.
 
-The servers of the website and the app can send the values of several users in one request, because the membership rank batch job recalculates the ranks of all members at once. The rules for names and values are the same as for user properties set through the SDK, and a value is a string or a number. The servers of the website and the app can also clear a value. The delivery server uses the received values in checks of delivery conditions, as the values of the user who is logged in with that user ID. When both the SDK and a server set a value with the same name for the same user, the value set later remains.
+The servers of the website and the app can send the values of several users in one request, because the membership rank batch job recalculates the ranks of all members at once. The rules for names and values are the same as for user properties set through the SDK, and a value is a string, a number, or a time. The servers of the website and the app can also clear a value. The delivery server uses the received values in checks of delivery conditions, as the values of the user who is logged in with that user ID. When both the SDK and a server set a value with the same name for the same user, the value set later remains.
 
 #### R2 The delivery server accepts uploads of CSV files of user properties on the operator pages.
 

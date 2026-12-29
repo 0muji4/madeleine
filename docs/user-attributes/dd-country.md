@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Delivery conditions on country requires the delivery server to accept, for each popup, the registration of a list of countries to show (R1). The country is the country of the place where the user is at that time, and the delivery server finds it from the IP address of the request.
+PRD: Delivery conditions on country requires the delivery server to accept the registration of conditions on the country in the audience (R1). The country is the country of the place where the user is at that time, and the delivery server finds it from the IP address of the request.
 
 The delivery server accepts events on a path of the same origin as the website, and the website's load balancer routes the requests for that path to the delivery server. Therefore, the IP address that the delivery server sees as the peer of the connection belongs to the load balancer, not to the user. In addition, the delivery server must show the popup within 1 second of the behavior conditions being met, so finding the country must also finish in a short time on every decision.
 
@@ -15,7 +15,7 @@ The delivery server checks the country condition in the following order.
 1. In the settings of the delivery server, the engineer specifies a database file that holds the mapping from IP addresses to countries, and the number of proxies in front of the delivery server.
 2. Each time the delivery server accepts events, it takes the IP address at the position from the right of the X-Forwarded-For header that corresponds to the number of proxies as the user's IP address (Q2).
 3. The delivery server finds the country of that IP address with the database loaded into memory (Q1).
-4. In the query that decides which popup to show, the delivery server takes as candidates only the popups whose list of countries contains the country.
+4. When the delivery server decides which popup to show, it compares the country with the rows in the audience of each popup.
 
 In this design, the following two points involve a trade-off between alternatives and require a decision.
 
@@ -68,11 +68,11 @@ The delivery server reads the two-letter country code of ISO 3166-1 from each re
 
 ### Check
 
-The delivery server finds the country per request and, as with the language, passes it to the query that finds the popups not yet shown. The delivery server uppercases country codes before comparing. For requests whose country could not be found, popups with a list of countries do not match. The delivery server records neither the country nor the IP address in the events table.
+The delivery server finds the country per request and, as with the language, compares it with the rows on the country in the audiences. It uppercases country codes before comparing. For requests whose country could not be found, the delivery server treats the country as "no value", which matches only when the list includes "no value". The delivery server records neither the country nor the IP address in the events table.
 
 ### Registration page
 
-The delivery server adds an input field for the list of countries to the popup registration and edit pages. The marketer enters country codes separated by commas. The delivery server checks that each country code consists of two letters. When the database is not loaded, the delivery server shows on the registration page that popups with a list of countries are not shown to any user.
+In the input fields of the audience, the delivery server lets the marketer also choose the country as the kind of a row. The marketer chooses "is one of" or "is none of", and enters country codes separated by commas. To include "no value" in the list, the marketer checks the checkbox next to the list. The delivery server checks that each country code consists of two letters. When the database is not loaded, the delivery server shows on the registration page that the country of every user is "no value".
 
 ## Out of scope
 

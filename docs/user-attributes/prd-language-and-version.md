@@ -6,21 +6,23 @@ A popup helps the user who sees it when the user can read its text and use the d
 
 ## Approach
 
-The SDKs of the website and the app send the language of the browser or the device to the delivery server together with events. The SDK of the app also sends the app version. The marketer adds the languages to show and the range of app versions to show to the delivery conditions of a popup (Table 1, Table 2).
+The SDKs of the website and the app send the language of the browser or the device to the delivery server together with events. The SDK of the app also sends the app version. The marketer adds conditions on the language and on the app version to the audience of a popup (Table 1, Table 2).
 
 ## Requirements
 
 ### Functional requirements
 
-#### R1 The delivery server accepts, for each popup, the registration of a list of languages to show.
+#### R1 The delivery server accepts the registration of conditions on the language in the audience.
 
-The language is the language that the user set on the browser or the device, and is expressed as a language tag such as ja or en-US. Firebase Remote Config also expresses the device language as a language tag such as es-ES or en-US, and matches users whose language matches any in a list ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)). A language that the marketer registers without a region matches all regions of the same language. For example, en matches both en-US and en-GB, and en-US matches only en-US. For a popup whose text does not change by region, the marketer only needs to register the language without listing regions. This way of matching a language range to a language tag is the same as the basic filtering of RFC 4647 ([RFC 4647](https://www.rfc-editor.org/rfc/rfc4647)). A popup without a list of languages matches users of all languages.
+The language is the language that the user set on the browser or the device, and is expressed as a language tag such as ja or en-US. Firebase Remote Config also expresses the device language as a language tag such as es-ES or en-US, and matches users whose language matches any in a list ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)). A language that the marketer registers without a region matches all regions of the same language. For example, en matches both en-US and en-GB, and en-US matches only en-US. For a popup whose text does not change by region, the marketer only needs to register the language without listing regions. This way of matching a language range to a language tag is the same as the basic filtering of RFC 4647 ([RFC 4647](https://www.rfc-editor.org/rfc/rfc4647)). A popup without a condition on the language matches users of all languages.
 
-#### R2 The delivery server accepts, for each popup, the registration of a range of app versions to show.
+There are two comparisons: "is one of" and "is none of" a list. For example, to show an English guide to users who do not read Japanese, the marketer registers "is none of" with a list that holds only ja, and does not have to list every language other than Japanese. The language of a user from whose browser or device no language was received is "no value". A list can also hold "no value", so the marketer can choose whether to include or exclude users whose language is unknown.
 
-The marketer specifies the range by its lower version, its upper version, or both. The lower version matches apps of that version or later. The upper version matches apps of versions before it. For a guide to a new feature, the marketer specifies the first version that includes the feature as the lower version, and for a guide to an update, the marketer specifies the latest version as the upper version. The delivery server compares versions of numbers separated by dots, such as 3.10.0, as numbers part by part. This is because comparing them as strings would judge 3.10.0 to be earlier than 3.9.0. Firebase Remote Config also compares versions that consist only of numbers by their magnitude ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)).
+#### R2 The delivery server accepts the registration of conditions on the app version in the audience.
 
-The range of versions applies only to app events. The website has no app version, so the range of versions does not change what the website shows. When the version numbers differ between iOS and Android, the marketer registers separate popups per platform.
+There are three comparisons: "at or above" a version, "before" a version, and "has no value". For a guide to a new feature, the marketer specifies the first version that includes the feature with "at or above", and for a guide to an update, the marketer specifies the latest version with "before". The delivery server compares versions of numbers separated by dots, such as 3.10.0, as numbers part by part. This is because comparing them as strings would judge 3.10.0 to be earlier than 3.9.0. Firebase Remote Config also compares versions that consist only of numbers by their magnitude ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)).
+
+The website has no app version, so the version of a user on the website is "no value". "At or above" and "before" match only users of the app, and "has no value" matches only users of the website. To show a guide both in apps of version 3.2.0 or later and on the website, the marketer puts "at or above 3.2.0" in the first group and "has no value" in the second group. When the version numbers differ between iOS and Android, the marketer registers separate popups per platform.
 
 Table 1 shows an example of registering a popup that guides Japanese users to the recipe saving feature added to the app. The template fields are omitted. Assume that the saving feature was added in version 3.2.0.
 
@@ -29,8 +31,8 @@ Table 1 shows an example of registering a popup that guides Japanese users to th
 | Target screen | home |
 | Platforms | iOS, Android |
 | Delivery period | 2027-01-01 00:00 to 2027-01-31 23:59 |
-| Language | ja |
-| App version | 3.2.0 or later |
+| Shared conditions (row 1) | Language is one of the list (ja) |
+| Shared conditions (row 2) | App version is at or above 3.2.0 |
 
 Table 2 shows an example in which three users open the home screen of the app during the delivery period of the popup in Table 1.
 

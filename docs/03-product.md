@@ -53,7 +53,7 @@ Problem 3 in Document 1 was that GTM could not control how many times an engagem
 
 ### Feature 5: In-session delivery conditions
 
-The delivery conditions of Feature 4 are only pages and the delivery period, so marketers cannot choose users by behavior. As Problem 1 in Document 1 describes, using multiple recent actions as conditions with free tools required engineers to write code for each campaign. Therefore, Feature 5 makes the in-session part of the behavior that Feature 1 stores available as delivery conditions. A session is the series of actions from when a user starts using the site or app until 30 minutes pass without activity ([Google](https://support.google.com/analytics/answer/12798876?hl=ja)). When Feature 5 is complete, marketers can specify conditions such as "viewed a product page three times in this session" without writing code.
+The delivery conditions of Feature 4 are only pages and the delivery period, so marketers cannot choose users by behavior. As Problem 1 in Document 1 describes, using multiple recent actions as conditions with free tools required engineers to write code for each campaign. Therefore, Feature 5 makes the in-session part of the behavior that Feature 1 stores available as delivery conditions. A session is the series of actions from when a user starts using the site or app until 30 minutes pass without activity ([Google](https://support.google.com/analytics/answer/12798876?hl=ja)). When Feature 5 is complete, marketers can specify conditions such as "viewed a product page three times in this session" without writing code. They can list several conditions, and deliver to users who meet all of them or to users who meet any of them.
 
 ### Feature 6: Linking user IDs and cross-session delivery conditions
 
@@ -77,7 +77,7 @@ Therefore, Feature 9 lets marketers set the priority of a popup and the number o
 
 ### Feature 10: Delivery conditions on user attributes
 
-The delivery conditions up to Feature 9 cannot use the attributes of users. In In-App Messaging, on the other hand, marketers can narrow down users by attributes. If an organization keeps using In-App Messaging for engagements that use attributes, part of Problem 2 in Document 1, using separate tools for the web and the app, remains. Therefore, Feature 10 makes the user's country, language, app version, first-use time, and user properties available as delivery conditions. User properties are values that the website or the app holds for each user, such as a membership rank. When Feature 10 is complete, organizations can also move engagements that use attributes to this product.
+The delivery conditions up to Feature 9 cannot use the attributes of users. In In-App Messaging, on the other hand, marketers can narrow down users by attributes. If an organization keeps using In-App Messaging for engagements that use attributes, part of Problem 2 in Document 1, using separate tools for the web and the app, remains. Therefore, Feature 10 makes the user's country, language, app version, first-use time, and user properties available as delivery conditions. User properties are values that the website or the app holds for each user, such as a membership rank. Marketers can combine conditions on attributes with behavior conditions, and deliver to users such as "paying members, or users who added an item to the cart" and "users who are not paying members". When Feature 10 is complete, organizations can also move engagements that use attributes to this product.
 
 ### Overall picture
 

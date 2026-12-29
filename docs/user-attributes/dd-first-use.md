@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Delivery conditions on first-use time requires the delivery server to accept, for each popup, the registration of a range of first-use times (R1). The first-use time is the occurrence time of the earliest event among the events of that user that the delivery server recorded. In addition, the delivery server keeps first-use times with no time limit (N1).
+PRD: Delivery conditions on first-use time requires the delivery server to accept the registration of conditions on the first-use time in the audience (R1). The website and the app show the popup at the moment the user matches when behavior conditions chose the user, and 5 seconds after opening the page or the screen otherwise (R2). The first-use time is the occurrence time of the earliest event among the events of that user that the delivery server recorded. In addition, the delivery server keeps first-use times with no time limit (N1).
 
 The delivery server keeps recorded events in monthly tables by occurrence time, and drops the tables of months that are more than 2 months old. Therefore, the delivery server cannot read from PostgreSQL the earliest event of a user who started more than 2 months ago. On the other hand, the decision of which popup to show happens on every page view, and the delivery server must show the popup within 1 second of the behavior conditions being met.
 
@@ -12,9 +12,9 @@ The question this DD answers is where and how the delivery server should keep fi
 
 The delivery server checks the first-use time condition in the following order.
 
-1. On the popup registration page, the marketer enters the start and the end of the range of first-use times. Either one can be empty.
+1. On the popup registration page, the marketer adds a row with a condition on the first-use time to the audience, chooses a comparison, and enters a time or a number of days.
 2. When the delivery server records events, it stores the first-use time of the visitor ID in a table separate from the events table (Q1). The delivery server adds a row for a new visitor ID, and rewrites the row only when an event arrives that occurred earlier than the stored time.
-3. When the delivery server decides which popup to show, it finds the user's first-use time from this table and the periods of the visitor ID, and checks whether it falls in the range of each popup.
+3. When the delivery server decides which popup to show, it finds the user's first-use time from this table and the periods of the visitor ID, and checks, together with the behavior conditions, whether the user matches the audience of each popup.
 
 In this design, the following point involves a trade-off between alternatives and requires a decision.
 
@@ -58,13 +58,22 @@ For example, in Table 1 of DD: Linking user IDs, the first-use time of u-1001 is
 
 ### Check
 
-As with the target page, the delivery period, and behavior conditions, the delivery server checks the range of first-use times in the query that finds the popups not yet shown. If the range has a start, the first-use time must be at or after the start. If the range has an end, the first-use time must be before the end. A popup without a range matches every user.
+For each request, the delivery server finds the user's first-use time once and compares it with the rows on the first-use time in the audiences as follows, by comparison.
+
+1. A row with "at or after" is met when the first-use time is the same as or later than the registered time. A row with "before" is met when the first-use time is earlier than the registered time.
+2. A row with "N days or more since" is met when the time from the first-use time to the occurrence time of the triggering event is N × 24 hours or more. A row with "less than N days since" is met when that time is less than N × 24 hours.
+
+Rows on the first-use time and rows of behavior conditions can be in the same group. Therefore, the delivery server chooses candidates with a query that checks the target page, the delivery period, and whether the popup was already shown, and then evaluates the audience of each candidate. Within one group, the delivery server checks the rows on the first-use time first, and when one of them is not met, it does not count the events of the behavior conditions of that group. A row on the first-use time needs only a comparison of times, while a row of a behavior condition needs recorded events to be read.
+
+The delivery server evaluates a group without behavior conditions only when a page view or a screen view is the trigger. If it also evaluated such a group on custom events, it would choose the same popup again on every event for a user who is known to match since the page opened. When the shared conditions have a behavior condition, the delivery server treats every group as having one.
+
+The delivery server sets delay\_ms of the response to 0 when the group that the user matched or the shared conditions have a behavior condition, and to 5,000 when neither has one (R2). When the user matches two or more groups, it sets 0 if any of them has a behavior condition. When the same popup arrives in a decision whose delay\_ms is 0 while the SDK is waiting for the display after 5 seconds, the SDK shows it immediately and cancels the display after 5 seconds.
 
 The delivery server records the events of the request and updates the table of first-use times before it decides which popup to show. Therefore, even on the page view of a user who visits for the first time, the delivery server can check the condition with the occurrence time of that page view as the first-use time.
 
 ### Registration page
 
-The delivery server adds input fields for the start and the end of the range of first-use times to the popup registration and edit pages. The marketer enters times in the same format as the delivery period. If the marketer enters both the start and the end, the delivery server checks that the start is before the end. Popups registered before this feature have no range.
+In the input fields of the audience, the delivery server lets the marketer also choose the first-use time as the kind of a row. The marketer chooses "at or after", "before", "N days or more since", or "less than N days since", and enters a time in the same format as the delivery period for the first two, or a number of days for the last two. The delivery server checks that the number of days is an integer of 1 or more. When one group or the shared conditions have both an "at or after" row and a "before" row, or both an "N days or more since" row and a "less than N days since" row, the delivery server also checks that there is a first-use time that meets both.
 
 ### Records at the time this feature is added
 

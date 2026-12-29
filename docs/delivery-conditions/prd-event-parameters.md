@@ -20,17 +20,18 @@ Figure 1: Comparison of the current state and the state after the change. The fi
 
 An event parameter condition consists of the name of a parameter and how to compare its value. The marketer registers a condition with one of the comparisons in Table 1, according to the type of the value.
 
-Table 1 shows the comparison for each type of value.
-
 | Type of value | What the marketer registers | When an event meets the condition |
 | --- | --- | --- |
-| String | A list of values | The event's value exactly matches one of the values in the list |
+| String | Either "is one of" or "is none of", and a list of values | For "is one of", the event's value exactly matches one of the values in the list. For "is none of", it matches none of them |
 | Number | One of "at least", "at most", "greater than", and "less than", and a number | The event's value and the registered number meet the comparison |
 | Boolean | true or false | The event's value matches the registered value |
+| Any type | "Has no value" | The event has no parameter with that name |
+
+With "is none of", the marketer does not have to list every other category to count the events that added a product other than sneakers to the cart. Besides strings, a list of values can also hold "no value". When the list holds only sneakers, an event without category also meets "is none of". When the list holds sneakers and "no value", only the events whose category has a value other than sneakers meet it.
 
 There are four comparisons for numbers so that the marketer can choose, at both ends, whether the boundary is included. The marketer often registers a round number such as 10000 as the boundary, and the event's value often matches the boundary, as with a product whose price is exactly 10,000 yen. The delivery server compares integers and decimals as numbers without distinguishing them.
 
-When an event has no parameter with that name, or when the type of the parameter's value differs from the condition, the event does not meet the condition.
+When the type of the event's value differs from the condition, the value matches none of the strings in a list and does not meet a number or boolean condition. The same applies when the event has no parameter with that name.
 
 #### R2 The delivery server counts, as the count of a behavior condition, only the events that meet all of its event parameter conditions.
 
@@ -40,9 +41,8 @@ Table 2 shows an example registration of the condition in the example in the bac
 
 | Setting | Value |
 | --- | --- |
-| Combination | Match all |
-| Behavior condition 1 | add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days |
-| Behavior condition 2 | purchase fewer than 1 time in the past 7 days |
+| Shared conditions (row 1) | add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days |
+| Shared conditions (row 2) | purchase fewer than 1 time in the past 7 days |
 
 Table 3 shows an example in which three users open a page at 2026-12-21 10:00 during the delivery period of the popup in Table 2. None of the three made a purchase in the past 7 days.
 
@@ -56,5 +56,5 @@ Table 3 shows an example in which three users open a page at 2026-12-21 10:00 du
 
 - Conditions that use the event parameters of page views
 - Comparisons by partial match, prefix match, or regular expression of strings
-- Combining conditions on different parameters with "any"
+- Combining conditions on different parameters with "any" within one behavior condition
 - Showing the names of recorded event parameters as candidates on the registration page

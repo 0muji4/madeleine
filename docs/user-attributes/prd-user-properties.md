@@ -6,7 +6,7 @@ The website and the app know attributes of their users that events do not show, 
 
 ## Approach
 
-The website and the app send the names and values of user properties to the delivery server through the SDK. The delivery server keeps the latest value of each user property for each user. The marketer adds conditions on user properties to the delivery conditions of a popup (Table 1, Table 2). The engineer's work ends with setting the user properties once, and the marketer can use the same user properties as conditions in popups registered afterward.
+The website and the app send the names and values of user properties to the delivery server through the SDK. The delivery server keeps the latest value of each user property for each user. The marketer adds conditions on user properties to the audience of a popup (Table 2, Table 3). The engineer's work ends with setting the user properties once, and the marketer can use the same user properties as conditions in popups registered afterward.
 
 ## New concepts
 
@@ -20,21 +20,38 @@ A user property is an attribute of a user that the website or the app expresses 
 
 #### R1 The website and the app send the names and values of user properties to the delivery server.
 
-The website and the app set user properties when they learn or change a user's attribute, for example, when a member logs in or changes the plan. The delivery server uses the received values in later checks of delivery conditions. A value is a string or a number.
+The website and the app set user properties when they learn or change a user's attribute, for example, when a member logs in or changes the plan. The delivery server uses the received values in later checks of delivery conditions.
 
-#### R2 The delivery server accepts, for each popup, the registration of conditions on user properties.
+A value is a string, a number, or a time. A time serves to choose users by the days since something happened, such as "members who registered 14 days ago or more" and "users who canceled 30 days ago or more". Because the website and the app can set a time, they only need to set the time of the registration or the cancellation once, and do not have to calculate the number of days and set it again every day. The first-use time does not replace the time of registration. For members from before the product was embedded, the first-use time is the time when they first sent an event after the product was embedded.
 
-A condition consists of the name of a user property and how to compare the value. For a user property whose value is a string, the marketer registers a list of values, and the condition matches when the user's value exactly matches any of them. For a user property whose value is a number, the marketer registers one of at least, at most, greater than, and less than, and a number. Firebase Remote Config can also compare user properties by an exact match with a list of values or by numeric magnitude ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)). When the marketer registers several conditions for one popup, users who match all conditions match the delivery conditions. When the user has no value for that user property, the condition does not match.
+#### R2 The delivery server accepts the registration of conditions on user properties in the audience.
 
-Table 1 shows an example of registering a popup that guides members on the free plan to the paid plan. The template fields are omitted.
+A condition consists of the name of a user property and how to compare the value. The marketer chooses one of the comparisons in Table 1, according to the type of the value.
+
+| Type of value | What the marketer registers | When a user meets the condition |
+| --- | --- | --- |
+| String | Either "is one of" or "is none of", and a list of values | For "is one of", the user's value exactly matches one of the values in the list. For "is none of", it matches none of them |
+| Number | One of "at least", "at most", "greater than", and "less than", and a number | The user's value and the registered number meet the comparison |
+| Time | Either "N days or more since" or "less than N days since", and the number of days N | The time from the user's value to the time of the check is N × 24 hours or more, or less than N × 24 hours |
+| Any type | "Has no value" | The user has no value for the user property |
+
+Firebase Remote Config can also compare user properties by an exact match with a list of values or by numeric magnitude ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)). Firebase A/B Testing also offers "does not contain" as a condition on user properties ([Firebase](https://firebase.google.com/docs/ab-testing/abtest-inappmessaging)).
+
+With "is none of", the marketer does not have to list every other plan to choose the users who are not on the paid plan. A list of values can also hold "no value". When the list holds only premium, members on other plans and users without a value, such as those who are not logged in, match. When the list holds premium and "no value", only members on other plans match. However, the delivery server cannot know attributes that were not set. Even a member on the paid plan is treated as a user with "no value" while not logged in.
+
+A condition on a time counts 24 hours as one day, as do behavior conditions on the past N days. N is an integer of 1 or more. The delivery server keeps the values of user properties with no time limit (N1), so N has no upper limit.
+
+The marketer can also put conditions on user properties next to other conditions, in the shared conditions or in an "or" group. For example, to show a popup to members on the paid plan and to users who added a product to the cart, the marketer puts "plan is one of the list (premium)" in the first group and "add\_to\_cart at least 1 time in this session" in the second group.
+
+Table 2 shows an example of registering a popup that guides members on the free plan to the paid plan. The template fields are omitted.
 
 | Setting | Value |
 | --- | --- |
 | Target page | Pages whose path starts with / (prefix match) |
 | Delivery period | 2027-01-01 00:00 to 2027-01-31 23:59 |
-| User property condition | plan matches free |
+| Shared conditions | plan is one of the list (free) |
 
-Table 2 shows an example in which three users open a page during the delivery period of the popup in Table 1.
+Table 3 shows an example in which three users open a page during the delivery period of the popup in Table 2.
 
 | User | Value of plan | Popup |
 | --- | --- | --- |

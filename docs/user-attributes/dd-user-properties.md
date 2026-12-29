@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Delivery conditions on user properties requires the website and the app to send the names and values of user properties to the delivery server (R1), and the delivery server to accept, for each popup, the registration of conditions on user properties (R2). In addition, the delivery server keeps the latest values of user properties with no time limit (N1). The website and the app set user properties at moments that happen rarely, such as member registration and plan changes. On the other hand, the delivery server compares the user's values with the conditions each time it decides which popup to show.
+PRD: Delivery conditions on user properties requires the website and the app to send the names and values of user properties to the delivery server (R1), and the delivery server to accept the registration of conditions on user properties in the audience (R2). A value is a string, a number, or a time. In addition, the delivery server keeps the latest values of user properties with no time limit (N1). The website and the app set user properties at moments that happen rarely, such as member registration and plan changes. On the other hand, the delivery server compares the user's values with the conditions each time it decides which popup to show.
 
 The question this DD answers is where, and as the values of which user, the delivery server should keep the values of user properties that are set rarely, so that it can compare them with the conditions on every decision.
 
@@ -11,9 +11,9 @@ The question this DD answers is where, and as the values of which user, the deli
 The SDKs and the delivery server check the conditions on user properties in the following order.
 
 1. The website and the app set the names and values of user properties with a function of the SDK.
-2. The SDK includes the set name, value, and time of setting in the next request that sends events.
+2. The SDK sends the set name, value, and time of setting in a request without waiting for the sending interval of events.
 3. When the delivery server records the events of the request, it stores the values of user properties in a table separate from the events (Q1). The delivery server links the values to the user's key. The key is the user ID if the latest period of the visitor ID has one, and the visitor ID otherwise (Q2).
-4. In the query that decides which popup to show, the delivery server compares the values of the user's key with the conditions of each popup.
+4. When the delivery server decides which popup to show, it reads the values of the user's key and compares them with the rows in the audience of each popup.
 
 In this design, the following two points involve a trade-off between alternatives and require a decision.
 
@@ -58,7 +58,7 @@ However, plan set on the website cannot be used in the app, and the app needs to
 
 ### SDK function
 
-The SDKs of the website and the app provide a function that sets a user property. The function takes a name and a value that is a string or a number. When null is passed as the value, the SDK sends a request to the delivery server to clear the value of that name. The SDK sends the set value in a request without waiting for the sending interval of events. The website SDK sends it at the end of the task that called the function, and the app SDKs send it once 0.5 seconds have passed since the previous request. When the same name is set again before sending, the SDK sends only the last value, because the delivery server overwrites an old value with a new one and the earlier value does not need to be sent. The app SDKs hold values set before the function that starts sending (start) until sending starts, as they do events. If they sent the values before that, the delivery server would store them as values of the visitor ID rather than of the logged-in user. When the request fails, the SDK keeps the values and resends them as it does events.
+The SDKs of the website and the app provide a function that sets a user property. The function takes a name and a value that is a string, a number, or a time. It takes a time in the standard type of each language for times, such as Date in JavaScript. When null is passed as the value, the SDK sends a request to the delivery server to clear the value of that name. The SDK sends the set value in a request without waiting for the sending interval of events. The website SDK sends it at the end of the task that called the function, and the app SDKs send it once 0.5 seconds have passed since the previous request. When the same name is set again before sending, the SDK sends only the last value, because the delivery server overwrites an old value with a new one and the earlier value does not need to be sent. The app SDKs hold values set before the function that starts sending (start) until sending starts, as they do events. If they sent the values before that, the delivery server would store them as values of the visitor ID rather than of the logged-in user. When the request fails, the SDK keeps the values and resends them as it does events.
 
 ### Request format
 
@@ -68,7 +68,8 @@ message UserProperty {
   oneof value {
     string string_value = 2;
     double number_value = 3;
-  }  // When neither is set, the value of that name is cleared
+    int64 time_value_ms = 5;  // Time (Unix time in milliseconds)
+  }  // When none is set, the value of that name is cleared
   int64 set_at_ms = 4;  // Time when the website or the app set the value
 }
 
@@ -86,11 +87,18 @@ A name is a string of up to 40 characters that starts with a letter and consists
 
 ### Check
 
-In the query that finds the popups not yet shown, the delivery server compares the values of the user's key with the conditions of each popup. A string condition matches when the value exactly matches any in the list, and the comparison is case-sensitive. A numeric condition compares the value as a number. When the kinds differ, for example, the value is a string and the condition is numeric, the condition does not match.
+For each request, the delivery server reads the values of the user's key once, and compares them with the rows on user properties in the audiences as follows, by the type of the value.
+
+1. "Is one of" for strings is met when the value exactly matches one of the values in the list. The comparison is case-sensitive. If the list includes "no value", it is also met when the user has no value. "Is none of" is met when "is one of" with the same list is not met.
+2. A numeric condition compares the value as a number, and is met when they meet the comparison.
+3. A condition on a time compares the time from the value to the occurrence time of the triggering event with N × 24 hours. When the value is later than the occurrence time of the triggering event, neither "N days or more since" nor "less than N days since" is met, because the days since something that has not happened yet cannot be counted.
+4. "Has no value" is met when the user has no value.
+
+When the type of the value differs from the condition, the value matches none of the strings in a list and does not meet a condition on a number or a time. As with rows on the first-use time, the delivery server checks rows on user properties before behavior conditions.
 
 ### Registration page
 
-The delivery server adds input fields for conditions on user properties to the popup registration and edit pages. The marketer chooses one of the names accepted so far, and enters how to compare and the value. The marketer can add several conditions to one popup.
+In the input fields of the audience, the delivery server lets the marketer also choose a user property as the kind of a row. The marketer chooses one of the names accepted so far, and enters how to compare and the value. The comparison determines the type of the value to compare. To include "no value" in a list of values, the marketer checks the checkbox next to the list.
 
 ## Out of scope
 

@@ -6,7 +6,7 @@ Some campaigns and services announced in popups can be used only in certain coun
 
 ## Approach
 
-The delivery server receives the IP address of the request each time it accepts events from the website and the app. Therefore, the delivery server finds the country from the IP address of the request. The marketer only adds the countries to show to the delivery conditions of a popup, and can target popups by country without changing the website or the app (Table 1, Table 2).
+The delivery server receives the IP address of the request each time it accepts events from the website and the app. Therefore, the delivery server finds the country from the IP address of the request. The marketer only adds conditions on the country to the audience of a popup, and can target popups by country without changing the website or the app (Table 1, Table 2).
 
 ## New concepts
 
@@ -20,9 +20,9 @@ The country found from the IP address can differ from the actual country. MaxMin
 
 ### Functional requirements
 
-#### R1 The delivery server accepts, for each popup, the registration of a list of countries to show.
+#### R1 The delivery server accepts the registration of conditions on the country in the audience.
 
-When the user's country matches any in the list, the user matches the condition. Firebase Remote Config also specifies countries as a list of two-letter country codes of ISO 3166-1 ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)). Users whose country could not be found do not match popups with a list of countries. A popup without a list of countries matches users in all countries.
+The marketer registers a list of countries and either "is one of" or "is none of". With "is none of", the marketer does not have to list every country other than Japan to show a guide for overseas users to users outside Japan. Firebase Remote Config also specifies countries as a list of two-letter country codes of ISO 3166-1 ([Firebase](https://firebase.google.com/docs/remote-config/condition-reference)). The country of a user whose country could not be found is "no value". A list can also hold "no value". "Is none of" with a list that holds only JP also matches users whose country could not be found, so to exclude users who may or may not be in Japan as well, the marketer also puts "no value" in the list. A popup without a condition on the country matches users in all countries.
 
 Table 1 shows an example of registering a popup that announces a coupon for products shipped only within Japan. The template fields are omitted.
 
@@ -30,7 +30,7 @@ Table 1 shows an example of registering a popup that announces a coupon for prod
 | --- | --- |
 | Target page | Pages whose path starts with /items/ (prefix match) |
 | Delivery period | 2027-01-01 00:00 to 2027-01-31 23:59 |
-| Country | JP |
+| Shared conditions | Country is one of the list (JP) |
 
 Table 2 shows an example in which three users open a product page during the delivery period of the popup in Table 1.
 

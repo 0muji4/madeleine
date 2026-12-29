@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Behavior conditions on event parameter values requires the delivery server to accept, for each behavior condition, the registration of event parameter conditions (R1). A condition consists of the name of a parameter and a comparison that depends on the type of the value. Strings are compared by exact match with a list of values, numbers by one of "at least", "at most", "greater than", and "less than", and booleans by match with true or false. In addition, the delivery server counts, as the count of a behavior condition, only the events that meet all of its event parameter conditions (R2). The requirement set by PRD: In-session delivery conditions, that the website shows the popup within 1 second after the user meets the behavior conditions, also applies to these conditions.
+PRD: Behavior conditions on event parameter values requires the delivery server to accept, for each behavior condition, the registration of event parameter conditions (R1). A condition consists of the name of a parameter and a comparison that depends on the type of the value. Strings are compared by "is one of" or "is none of" a list of values, numbers by one of "at least", "at most", "greater than", and "less than", and booleans by match with true or false. For any type, a condition can also be "has no value", which means that the event has no such parameter. In addition, the delivery server counts, as the count of a behavior condition, only the events that meet all of its event parameter conditions (R2). The requirement set by PRD: In-session delivery conditions, that the website shows the popup within 1 second after the user meets the behavior conditions, also applies to these conditions.
 
 For event name conditions, the delivery server uses the index that includes the event name to read the events with the event name in the condition from newest to oldest, and stops reading when the count reaches the count in the condition. When parameter conditions are added, the delivery server must count while skipping events that have the same event name but do not meet the parameter conditions. Therefore, the number of events that it reads before the count is reached is not bounded by the count. Furthermore, this index does not hold the parameter values, so the delivery server would read a page of the table for each event it reads to check the parameter values.
 
@@ -52,17 +52,18 @@ A GIN index in PostgreSQL is an index for searching inside jsonb values. The jso
 
 ### Storing event parameter conditions
 
-The delivery server stores event parameter conditions in rows separate from behavior conditions, and each row holds the behavior condition it belongs to. A row consists of the parameter name, the type of the value, the comparison, and the value. A string condition holds a list of values, a number condition holds a comparison and a number, and a boolean condition holds true or false. Behavior conditions without rows of event parameter conditions are evaluated as before. The delivery server does not accept event parameter conditions on page view conditions.
+The delivery server stores event parameter conditions in rows separate from behavior conditions, and each row holds the behavior condition it belongs to. A row consists of the parameter name, the comparison, and the value. A string condition holds a list of values and whether the list includes "no value", a number condition holds a number, and a boolean condition holds true or false. A condition whose comparison is "has no value" holds no value. Behavior conditions without rows of event parameter conditions are evaluated as before. The delivery server does not accept event parameter conditions on page view conditions.
 
 ### Evaluation
 
 The delivery server compares each event's parameter value by the type of the condition as follows.
 
-1. A string condition is met when the value is a JSON string that matches one of the values in the list.
+1. "Is one of" for strings is met when the value is a JSON string that matches one of the values in the list. If the list includes "no value", it is also met when the event has no parameter with that name. "Is none of" is met when "is one of" with the same list is not met.
 2. A number condition is met when the value is a JSON number that meets the comparison with the registered number. The delivery server records values that the SDK sent as integers and as decimals as the same JSON numbers, so it can compare them without distinguishing them.
 3. A boolean condition is met when the value is a JSON boolean that matches the registered value.
+4. "Has no value" is met when the event has no parameter with that name.
 
-When an event has no parameter with that name, or when the type of the value differs from the condition, the event does not meet the condition.
+When the type of the value differs from the condition, the value matches none of the strings in a list and does not meet a number or boolean condition.
 
 For behavior conditions with event parameter conditions, the delivery server reads up to 10,000 events from newest to oldest. 10,000 is the same limit as for page view conditions, and corresponds to about 330 a day over 30 days. The delivery server does not count events older than this limit.
 
@@ -78,7 +79,7 @@ The delivery server also includes, as before, the event names of behavior condit
 
 ### Operator pages
 
-The delivery server adds to the form a table of event parameter conditions, in which each row chooses the behavior condition row it belongs to. The marketer enters the parameter name, chooses a comparison, and enters, according to the comparison, a list of values, a number, or true or false. The comparison determines the type of the value: "Is one of" compares strings, "Is true or false" compares booleans, and the others compare numbers. The list page shows a condition as a sentence such as "add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days".
+The delivery server adds to the form a table of event parameter conditions, in which each row chooses the behavior condition row it belongs to. The marketer enters the parameter name, chooses a comparison, and enters, according to the comparison, a list of values, a number, or true or false. To include "no value" in a list of values, the marketer checks the checkbox next to the list. The comparison determines the type of the value: "Is one of" and "Is none of" compare strings, "Is true or false" compares booleans, "Has no value" checks that the parameter is absent, and the others compare numbers. The sentence of the audience shows a condition as a phrase such as "add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days".
 
 ## References
 

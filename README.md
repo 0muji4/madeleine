@@ -26,6 +26,23 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 - **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
 - **Control groups and conversion rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the conversion rates of the two groups and, after the delivery period and the conversion window have passed, shows whether the popup raised or lowered the conversion rate. It also tells when the ratio of the two groups drifts from the registered percentage.
 
+## Adding Madeleine to your system
+
+You add three things to the system that you already have: the delivery server with PostgreSQL, two rules on your load balancer, and the SDKs in your website and apps.
+
+![The load balancer forwards www.example.com/madeleine/ and admin.example.com to the delivery server, and the other paths of the website to the website's servers as before](docs/images/system.svg)
+
+The browser and the apps send events to `/madeleine/` on the origin of your website, and the delivery server returns the popups to show in its responses. Your website's servers do not call the delivery server to show popups.
+
+Take these steps to show the first popup on your website:
+
+1. **Engineers who run servers** prepare PostgreSQL, and [start the delivery server](docs/running-the-delivery-server.md) with the origins of your website and of the operator pages.
+2. They add the two rules in the figure to the load balancer: [`/madeleine/` on the website](docs/running-the-delivery-server.md#forwarding-the-requests-of-the-sdks) and [a host name for the operator pages](docs/running-the-delivery-server.md#setting-up-the-operator-pages).
+3. They add operators with the `operator add` command. Each operator opens the printed URL and registers a passkey.
+4. **Engineers of the website** add [the web SDK](sdk/web/README.md), call `init` on every page, and release the website. For apps, engineers add [the iOS SDK](sdk/ios/README.md) or [the Android SDK](sdk/android/README.md).
+5. They open the website, and check on the operator pages that the page views arrive.
+6. **Marketers** register a popup on the operator pages. It appears on the website from the start of its delivery period, without another release.
+
 ## Quick start
 
 You need Docker, Go and Node.js 26. The `go` command downloads the Go version in `go.mod` if your Go is older.

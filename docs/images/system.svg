@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="424" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif" viewBox="0 0 760 424" role="img" aria-label="How Madeleine fits into your system" font-size="13"><rect width="100%" height="100%" fill="#ffffff"/>
+<defs><marker id="sys-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a988f"></path></marker></defs>
+<text x="24" y="32" font-size="15" font-weight="600" fill="#1f1f1d">How Madeleine fits into your system</text>
+<g><rect x="248" y="60" width="256" height="276" rx="8" fill="#f4f3ef" stroke="#9a988f"></rect><text x="264" y="84" font-weight="600" fill="#1f1f1d">Your load balancer</text></g>
+<g fill="none" stroke="#9a988f" stroke-width="1.25"><path d="M192 124H262" marker-end="url(#sys-arrow)"></path><path d="M192 148L262 190" marker-end="url(#sys-arrow)"></path><path d="M192 224L262 206" marker-end="url(#sys-arrow)"></path><path d="M192 304H262" marker-end="url(#sys-arrow)"></path><path d="M488 124H558" marker-end="url(#sys-arrow)"></path><path d="M488 200H558" marker-end="url(#sys-arrow)"></path><path d="M488 304H558" marker-end="url(#sys-arrow)"></path><path d="M648 328V364" marker-end="url(#sys-arrow)"></path></g>
+<g><rect x="24" y="100" width="168" height="72" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"></rect>
+<text x="108" y="124" text-anchor="middle" font-weight="600" fill="#1f1f1d">Your website</text>
+</g>
+<g><rect x="34" y="136" width="148" height="24" rx="6" fill="#eaf1fb" stroke="#2a73d4"></rect><text x="108" y="152" text-anchor="middle" font-size="11.5" fill="#1f1f1d">Web SDK</text></g>
+<g><rect x="24" y="188" width="168" height="72" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"></rect>
+<text x="108" y="212" text-anchor="middle" font-weight="600" fill="#1f1f1d">Your apps</text>
+</g>
+<g><rect x="34" y="224" width="148" height="24" rx="6" fill="#eaf1fb" stroke="#2a73d4"></rect><text x="108" y="240" text-anchor="middle" font-size="11.5" fill="#1f1f1d">iOS and Android SDKs</text></g>
+<g><rect x="24" y="276" width="168" height="56" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"></rect>
+<text x="108" y="300" text-anchor="middle" font-weight="600" fill="#1f1f1d">Operators' browsers</text>
+<text x="108" y="318" text-anchor="middle" font-size="11.5" fill="#6b6a64">Marketers and engineers</text>
+</g>
+<g><rect x="264" y="100" width="224" height="48" rx="6" fill="#ffffff" stroke="#9a988f"></rect><text x="376" y="121" text-anchor="middle" font-size="12" fill="#1f1f1d">www.example.com</text><text x="376" y="138" text-anchor="middle" font-size="11.5" fill="#6b6a64">Other paths</text></g>
+<g><rect x="264" y="176" width="224" height="48" rx="6" fill="#eaf1fb" stroke="#2a73d4"></rect><text x="376" y="197" text-anchor="middle" font-size="12" fill="#1f1f1d">www.example.com/madeleine/*</text><text x="376" y="214" text-anchor="middle" font-size="11.5" fill="#6b6a64">Events and popups</text></g>
+<g><rect x="264" y="280" width="224" height="48" rx="6" fill="#eaf1fb" stroke="#2a73d4"></rect><text x="376" y="301" text-anchor="middle" font-size="12" fill="#1f1f1d">admin.example.com</text><text x="376" y="318" text-anchor="middle" font-size="11.5" fill="#6b6a64">Operator pages</text></g>
+<g><rect x="560" y="100" width="176" height="48" rx="8" fill="none" stroke="#9a988f" stroke-width="1.25"></rect>
+<text x="648" y="120" text-anchor="middle" font-weight="600" fill="#1f1f1d">Your website's servers</text>
+<text x="648" y="138" text-anchor="middle" font-size="11.5" fill="#6b6a64">As before</text>
+</g>
+<g><rect x="560" y="172" width="176" height="156" rx="8" fill="#eaf1fb" stroke="#2a73d4" stroke-width="1.25"></rect>
+<text x="648" y="194" text-anchor="middle" font-weight="600" fill="#1f1f1d">Delivery server</text>
+</g>
+<text x="648" y="214" text-anchor="middle" font-size="11.5" fill="#6b6a64">Port 8080: events, popups</text>
+<text x="648" y="308" text-anchor="middle" font-size="11.5" fill="#6b6a64">Port 8081: operator pages</text>
+<g><rect x="560" y="366" width="176" height="40" rx="8" fill="#eaf1fb" stroke="#2a73d4" stroke-width="1.25"></rect>
+<text x="648" y="391" text-anchor="middle" font-weight="600" fill="#1f1f1d">PostgreSQL</text>
+</g>
+<g><rect x="24" y="380" width="14" height="14" rx="3" fill="#eaf1fb" stroke="#2a73d4"></rect><text x="46" y="391" font-size="11.5" fill="#6b6a64">What you add to your system</text></g></svg>

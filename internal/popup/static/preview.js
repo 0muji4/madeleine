@@ -32,8 +32,6 @@ a {
   display: block;
   padding: 12px;
   border-radius: 8px;
-  background: #c8352b;
-  color: #ffffff;
   font-weight: 600;
   text-align: center;
   text-decoration: none;
@@ -61,6 +59,21 @@ dialog::backdrop {
   background: rgb(0 0 0 / 0.5);
 }
 `;
+	/** The color of the button of a popup without buttonColor. */
+	const defaultButtonColor = "#ffd400";
+	/** Returns the color of the label of a button with color: white or black, whichever has the higher contrast ratio of WCAG 2.2. */
+	function labelColor(color) {
+		const [red, green, blue] = [
+			1,
+			3,
+			5
+		].map((start) => {
+			const value = parseInt(color.slice(start, start + 2), 16) / 255;
+			return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+		});
+		const luminance = .2126 * red + .7152 * green + .0722 * blue;
+		return 1.05 / (luminance + .05) >= (luminance + .05) / .05 ? "#ffffff" : "#000000";
+	}
 	/**
 	* Creates the elements that show a popup, without adding them to the page or opening the dialog.
 	* The preview on the operator pages also uses it, so that a popup looks the same there and on the website.
@@ -93,6 +106,9 @@ dialog::backdrop {
 		const action = document.createElement("a");
 		action.href = popup.buttonUrl;
 		action.textContent = popup.buttonLabel;
+		const color = popup.buttonColor || defaultButtonColor;
+		action.style.backgroundColor = color;
+		action.style.color = labelColor(color);
 		const close = document.createElement("button");
 		close.type = "button";
 		close.setAttribute("aria-label", "Close");

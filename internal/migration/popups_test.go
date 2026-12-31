@@ -36,6 +36,8 @@ func TestPopupConstraints(t *testing.T) {
 		{name: "empty_headline", set: "headline = ''", wantErr: true},
 		{name: "empty_button_label", set: "button_label = ''", wantErr: true},
 		{name: "empty_button_url", set: "button_url = ''", wantErr: true},
+		{name: "button_color", set: "button_color = '#1f3a93'", wantErr: false},
+		{name: "empty_button_color", set: "button_color = ''", wantErr: true},
 		{name: "empty_body", set: "body = ''", wantErr: false},
 		{name: "relative_path", set: "path = 'items/'", wantErr: true},
 		{name: "unknown_path_match", set: "path_match = 'suffix'", wantErr: true},

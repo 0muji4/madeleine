@@ -15,6 +15,7 @@ interface PopupContent {
   imageUrl: string;
   buttonLabel: string;
   buttonUrl: string;
+  buttonColor: string;
 }
 
 /**

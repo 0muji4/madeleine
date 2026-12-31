@@ -668,6 +668,7 @@ func storePopup(t *testing.T, pool *pgxpool.Pool, image []byte, imageURL string)
 		ImageURL:    imageURL,
 		ButtonLabel: "Shop the sale",
 		ButtonURL:   "/sale",
+		ButtonColor: "#1f3a93",
 		Path:        "/items/",
 		PathMatch:   "prefix",
 		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),

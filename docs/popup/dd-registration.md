@@ -4,7 +4,7 @@
 
 PRD: Registering popups requires that the delivery server register the values that a marketer entered in each field of the template as a popup (R1), that it accept registration of one set of delivery conditions per popup (R2), and that the operator pages show the popup with the entered values as a preview before it is registered (R3).
 
-Of the template fields, the headline, body, button label, and button URL are short strings, and the delivery conditions are also strings and date-times. The delivery server only needs to store these in PostgreSQL as a popup row. In contrast, an image is a file, and the browser loads the image from somewhere when it shows the popup. Therefore, who places the image where, and up to what size the delivery server accepts it, change what the organization must provide and the amount of data that the delivery server transfers.
+Of the template fields, the headline, body, button label, button URL, and button color are short strings, and the delivery conditions are also strings and date-times. The delivery server only needs to store these in PostgreSQL as a popup row. In contrast, an image is a file, and the browser loads the image from somewhere when it shows the popup. Therefore, who places the image where, and up to what size the delivery server accepts it, change what the organization must provide and the amount of data that the delivery server transfers.
 
 The preview is shown on the operator pages, but the popup that users see is drawn by the SDK on a page of the website. If the preview looks different from what users see, marketers do not notice a broken layout even when they look at the preview.
 
@@ -133,6 +133,7 @@ The delivery server stores one popup as the following values.
 | Headline, body, button label | Strings that the marketer entered. The headline and the button label are required, and the body is optional |
 | Image | Either the hash of an uploaded image or a URL that starts with https. Optional |
 | Button URL | A path that starts with / or a URL that starts with https. Required |
+| Button color | # followed by 6 hexadecimal digits. Optional |
 | Target page | A URL path, and whether it is an exact match or a prefix match |
 | Delivery period | Start time and end time |
 | Registration time | The time of registration. Does not change when the popup is updated |

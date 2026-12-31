@@ -29,6 +29,9 @@ import {AudienceInputs, pathMatches} from './audience.js';
 import {FileButton} from './file_button.js';
 import {Preview} from './preview.js';
 
+/** The color of the button in the template, which the SDK uses for a popup without button_color. */
+const templateButtonColor = '#ffd400';
+
 /** The names of the string values of a popup. */
 type TextFieldName = {
   [Name in keyof Popup]: Popup[Name] extends string ? Name : never;
@@ -273,6 +276,20 @@ export function PopupForm() {
                 placeholder: '/sale',
               })}
             </Pair>
+            <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
+              {text('button_color', 'Button color', {
+                type: 'color',
+                fullWidth: false,
+                sx: {width: 140},
+                // An input for a color cannot be empty.
+                value: popup.button_color || templateButtonColor,
+              })}
+              {popup.button_color && (
+                <Button color="inherit" onClick={() => set({button_color: ''})}>
+                  Use the color of the template
+                </Button>
+              )}
+            </Stack>
           </Section>
           <Section title="Where and when to show">
             <Note>
@@ -409,6 +426,7 @@ export function PopupForm() {
               imageUrl: previewImageUrl(popup, chosen),
               buttonLabel: popup.button_label.trim(),
               buttonUrl: popup.button_url.trim(),
+              buttonColor: popup.button_color,
             }}
           />
         </Box>

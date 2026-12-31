@@ -4,7 +4,7 @@
   /// Draws the modal template of a popup over the screen in front: the headline, the body, the image, the button and the close button.
   final class PopupViewController: UIViewController {
     private static let text = UIColor(red: 0x1f / 255, green: 0x1f / 255, blue: 0x1d / 255, alpha: 1)
-    private static let accent = UIColor(red: 0xc8 / 255, green: 0x35 / 255, blue: 0x2b / 255, alpha: 1)
+    private static let accent = ButtonColor(red: 0xff / 255, green: 0xd4 / 255, blue: 0)
 
     private let popup: Madeleine_V1_Popup
     private let image: UIImage?
@@ -88,8 +88,9 @@
       }
 
       var configuration = UIButton.Configuration.filled()
-      configuration.baseBackgroundColor = Self.accent
-      configuration.baseForegroundColor = .white
+      let color = ButtonColor(popup.buttonColor) ?? Self.accent
+      configuration.baseBackgroundColor = UIColor(color)
+      configuration.baseForegroundColor = UIColor(color.labelColor)
       configuration.cornerStyle = .fixed
       configuration.background.cornerRadius = 8
       configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
@@ -154,6 +155,12 @@
         UIApplication.shared.open(url.absoluteURL)
       }
       dismiss(animated: true)
+    }
+  }
+
+  extension UIColor {
+    fileprivate convenience init(_ color: ButtonColor) {
+      self.init(red: color.red, green: color.green, blue: color.blue, alpha: 1)
     }
   }
 #endif

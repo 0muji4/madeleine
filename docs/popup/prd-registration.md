@@ -24,9 +24,11 @@ A popup is an engagement that is shown over the page and covers part of the page
 
 #### R1 The delivery server registers the values that a marketer enters in each field of a template as one popup.
 
-If marketers ask engineers for work every time they put out a popup, the display sometimes cannot keep up with the start or cancellation of a sale. Therefore, this product provides in advance a modal template that is shown over the center of the screen. This template defines the fields headline, body, image, button label, and button URL and their layout, and always has a close button. Because marketers can create a popup just by entering values into each field of the template, they can create and edit popups without asking engineers.
+If marketers ask engineers for work every time they put out a popup, the display sometimes cannot keep up with the start or cancellation of a sale. Therefore, this product provides in advance a modal template that is shown over the center of the screen. This template defines the fields headline, body, image, button label, button URL, and button color and their layout, and always has a close button. Because marketers can create a popup just by entering values into each field of the template, they can create and edit popups without asking engineers.
 
-Of these fields, the headline and the button (label and URL) are required, and the body and the image are optional. The user reads the headline to understand what the message is about, and uses the button to move to the destination. For a short message, the headline and the button convey it even without the body and the image.
+Of these fields, the headline and the button (label and URL) are required, and the body, the image, and the button color are optional. The user reads the headline to understand what the message is about, and uses the button to move to the destination. For a short message, the headline and the button convey it even without the body and the image.
+
+The template sets the button color. Marketers can change it to suit the colors of the page. The template gives the label a color that users can read.
 
 #### R2 The delivery server accepts registration of one set of delivery conditions per popup.
 
@@ -41,6 +43,7 @@ Table 1 shows an example of a popup that a marketer registered.
 | Image | sale.png |
 | Button label | Go to the sale |
 | Button URL | /sale |
+| Button color | Navy (#1f3a93) |
 | Target page | Pages whose path starts with /items/ (prefix match) |
 | Delivery period | 2026-12-20 00:00 to 2026-12-31 23:59 |
 

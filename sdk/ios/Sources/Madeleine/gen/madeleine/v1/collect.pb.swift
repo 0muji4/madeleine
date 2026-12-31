@@ -299,6 +299,9 @@ nonisolated struct Madeleine_V1_Popup: Sendable {
 
   var buttonURL: String = String()
 
+  /// # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+  var buttonColor: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -677,7 +680,7 @@ nonisolated extension Madeleine_V1_PopupDecision: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Madeleine_V1_Popup: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".Popup"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}popup_id\0\u{1}headline\0\u{1}body\0\u{3}image_url\0\u{3}button_label\0\u{3}button_url\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}popup_id\0\u{1}headline\0\u{1}body\0\u{3}image_url\0\u{3}button_label\0\u{3}button_url\0\u{3}button_color\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -691,6 +694,7 @@ nonisolated extension Madeleine_V1_Popup: SwiftProtobuf.Message, SwiftProtobuf._
       case 4: try { try decoder.decodeSingularStringField(value: &self.imageURL) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.buttonLabel) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.buttonURL) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.buttonColor) }()
       default: break
       }
     }
@@ -715,6 +719,9 @@ nonisolated extension Madeleine_V1_Popup: SwiftProtobuf.Message, SwiftProtobuf._
     if !self.buttonURL.isEmpty {
       try visitor.visitSingularStringField(value: self.buttonURL, fieldNumber: 6)
     }
+    if !self.buttonColor.isEmpty {
+      try visitor.visitSingularStringField(value: self.buttonColor, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -725,6 +732,7 @@ nonisolated extension Madeleine_V1_Popup: SwiftProtobuf.Message, SwiftProtobuf._
     if lhs.imageURL != rhs.imageURL {return false}
     if lhs.buttonLabel != rhs.buttonLabel {return false}
     if lhs.buttonURL != rhs.buttonURL {return false}
+    if lhs.buttonColor != rhs.buttonColor {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

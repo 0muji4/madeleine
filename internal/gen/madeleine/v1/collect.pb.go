@@ -640,9 +640,11 @@ type Popup struct {
 	// If empty, the SDK does not draw the body.
 	Body string `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`
 	// /madeleine/images/<hash> or a URL starting with https. If empty, the SDK does not draw an image.
-	ImageUrl      string `protobuf:"bytes,4,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
-	ButtonLabel   string `protobuf:"bytes,5,opt,name=button_label,json=buttonLabel,proto3" json:"button_label,omitempty"`
-	ButtonUrl     string `protobuf:"bytes,6,opt,name=button_url,json=buttonUrl,proto3" json:"button_url,omitempty"`
+	ImageUrl    string `protobuf:"bytes,4,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
+	ButtonLabel string `protobuf:"bytes,5,opt,name=button_label,json=buttonLabel,proto3" json:"button_label,omitempty"`
+	ButtonUrl   string `protobuf:"bytes,6,opt,name=button_url,json=buttonUrl,proto3" json:"button_url,omitempty"`
+	// # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+	ButtonColor   string `protobuf:"bytes,7,opt,name=button_color,json=buttonColor,proto3" json:"button_color,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -719,6 +721,13 @@ func (x *Popup) GetButtonUrl() string {
 	return ""
 }
 
+func (x *Popup) GetButtonColor() string {
+	if x != nil {
+		return x.ButtonColor
+	}
+	return ""
+}
+
 var File_madeleine_v1_collect_proto protoreflect.FileDescriptor
 
 const file_madeleine_v1_collect_proto_rawDesc = "" +
@@ -768,7 +777,7 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12)\n" +
 	"\x05popup\x18\x02 \x01(\v2\x13.madeleine.v1.PopupR\x05popup\x12\x19\n" +
 	"\bdelay_ms\x18\x03 \x01(\rR\adelayMs\x12\x18\n" +
-	"\aholdout\x18\x04 \x01(\bR\aholdout\"\xb1\x01\n" +
+	"\aholdout\x18\x04 \x01(\bR\aholdout\"\xd4\x01\n" +
 	"\x05Popup\x12\x19\n" +
 	"\bpopup_id\x18\x01 \x01(\tR\apopupId\x12\x1a\n" +
 	"\bheadline\x18\x02 \x01(\tR\bheadline\x12\x12\n" +
@@ -776,7 +785,8 @@ const file_madeleine_v1_collect_proto_rawDesc = "" +
 	"\timage_url\x18\x04 \x01(\tR\bimageUrl\x12!\n" +
 	"\fbutton_label\x18\x05 \x01(\tR\vbuttonLabel\x12\x1d\n" +
 	"\n" +
-	"button_url\x18\x06 \x01(\tR\tbuttonUrl*L\n" +
+	"button_url\x18\x06 \x01(\tR\tbuttonUrl\x12!\n" +
+	"\fbutton_color\x18\a \x01(\tR\vbuttonColor*L\n" +
 	"\bPlatform\x12\x18\n" +
 	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fPLATFORM_IOS\x10\x01\x12\x14\n" +

@@ -9,6 +9,7 @@ describe('the script of the preview', () => {
     imageUrl: '',
     buttonLabel: '',
     buttonUrl: '',
+    buttonColor: '',
   };
 
   function receive(content: Partial<PopupContent>, origin = location.origin) {

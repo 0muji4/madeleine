@@ -149,11 +149,12 @@ internal class PopupDialog(private val serverUrl: String, private val frontActiv
         val button = Button(activity)
         button.text = popup.buttonLabel
         button.isAllCaps = false
-        button.setTextColor(Color.WHITE)
+        val color = if (popup.buttonColor.isEmpty()) ACCENT else rgb(popup.buttonColor)
+        button.setTextColor(labelColor(color))
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         button.setTypeface(button.typeface, Typeface.BOLD)
         button.background = GradientDrawable().apply {
-            setColor(ACCENT)
+            setColor(color)
             cornerRadius = dp(activity, 8).toFloat()
         }
         button.setOnClickListener {
@@ -215,7 +216,7 @@ internal class PopupDialog(private val serverUrl: String, private val frontActiv
 
     private companion object {
         val TEXT = Color.rgb(0x1f, 0x1f, 0x1d)
-        val ACCENT = Color.rgb(0xc8, 0x35, 0x2b)
+        val ACCENT = Color.rgb(0xff, 0xd4, 0x00)
         const val TIMEOUT_MILLIS = 10_000
     }
 }

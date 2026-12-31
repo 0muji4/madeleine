@@ -5914,6 +5914,26 @@ madeleine.v1.Collect.Value defaultValue) {
      */
     com.google.protobuf.ByteString
         getButtonUrlBytes();
+
+    /**
+     * <pre>
+     * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+     * </pre>
+     *
+     * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+     * @return The buttonColor.
+     */
+    java.lang.String getButtonColor();
+    /**
+     * <pre>
+     * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+     * </pre>
+     *
+     * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+     * @return The bytes for buttonColor.
+     */
+    com.google.protobuf.ByteString
+        getButtonColorBytes();
   }
   /**
    * <pre>
@@ -5934,6 +5954,7 @@ madeleine.v1.Collect.Value defaultValue) {
       imageUrl_ = "";
       buttonLabel_ = "";
       buttonUrl_ = "";
+      buttonColor_ = "";
     }
     public static final int POPUP_ID_FIELD_NUMBER = 1;
     private java.lang.String popupId_;
@@ -6254,6 +6275,73 @@ madeleine.v1.Collect.Value defaultValue) {
         com.google.protobuf.ByteString value) {
       checkByteStringIsUtf8(value);
       buttonUrl_ = value.toStringUtf8();
+
+    }
+
+    public static final int BUTTON_COLOR_FIELD_NUMBER = 7;
+    private java.lang.String buttonColor_;
+    /**
+     * <pre>
+     * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+     * </pre>
+     *
+     * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+     * @return The buttonColor.
+     */
+    @java.lang.Override
+    public java.lang.String getButtonColor() {
+      return buttonColor_;
+    }
+    /**
+     * <pre>
+     * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+     * </pre>
+     *
+     * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+     * @return The bytes for buttonColor.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getButtonColorBytes() {
+      return com.google.protobuf.ByteString.copyFromUtf8(buttonColor_);
+    }
+    /**
+     * <pre>
+     * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+     * </pre>
+     *
+     * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+     * @param value The buttonColor to set.
+     */
+    private void setButtonColor(
+        java.lang.String value) {
+      java.util.Objects.requireNonNull(value);
+
+      buttonColor_ = value;
+    }
+    /**
+     * <pre>
+     * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+     * </pre>
+     *
+     * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+     */
+    private void clearButtonColor() {
+
+      buttonColor_ = getDefaultInstance().getButtonColor();
+    }
+    /**
+     * <pre>
+     * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+     * </pre>
+     *
+     * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+     * @param value The bytes for buttonColor to set.
+     */
+    private void setButtonColorBytes(
+        com.google.protobuf.ByteString value) {
+      checkByteStringIsUtf8(value);
+      buttonColor_ = value.toStringUtf8();
 
     }
 
@@ -6692,6 +6780,75 @@ madeleine.v1.Collect.Value defaultValue) {
         return this;
       }
 
+      /**
+       * <pre>
+       * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+       * </pre>
+       *
+       * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+       * @return The buttonColor.
+       */
+      @java.lang.Override
+      public java.lang.String getButtonColor() {
+        return instance.getButtonColor();
+      }
+      /**
+       * <pre>
+       * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+       * </pre>
+       *
+       * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+       * @return The bytes for buttonColor.
+       */
+      @java.lang.Override
+      public com.google.protobuf.ByteString
+          getButtonColorBytes() {
+        return instance.getButtonColorBytes();
+      }
+      /**
+       * <pre>
+       * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+       * </pre>
+       *
+       * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+       * @param value The buttonColor to set.
+       * @return This builder for chaining.
+       */
+      public Builder setButtonColor(
+          java.lang.String value) {
+        copyOnWrite();
+        instance.setButtonColor(value);
+        return this;
+      }
+      /**
+       * <pre>
+       * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+       * </pre>
+       *
+       * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearButtonColor() {
+        copyOnWrite();
+        instance.clearButtonColor();
+        return this;
+      }
+      /**
+       * <pre>
+       * # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+       * </pre>
+       *
+       * <code>string button_color = 7 [json_name = "buttonColor"];</code>
+       * @param value The bytes for buttonColor to set.
+       * @return This builder for chaining.
+       */
+      public Builder setButtonColorBytes(
+          com.google.protobuf.ByteString value) {
+        copyOnWrite();
+        instance.setButtonColorBytes(value);
+        return this;
+      }
+
       // @@protoc_insertion_point(builder_scope:madeleine.v1.Popup)
     }
     @java.lang.Override
@@ -6714,10 +6871,11 @@ madeleine.v1.Collect.Value defaultValue) {
               "imageUrl_",
               "buttonLabel_",
               "buttonUrl_",
+              "buttonColor_",
             };
             java.lang.String info =
-                "\u0000\u0006\u0000\u0000\u0001\u0006\u0006\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
-                "\u0003\u0208\u0004\u0208\u0005\u0208\u0006\u0208";
+                "\u0000\u0007\u0000\u0000\u0001\u0007\u0007\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
+                "\u0003\u0208\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0208";
             return newMessageInfo(DEFAULT_INSTANCE, info, objects);
         }
         case GET_DEFAULT_INSTANCE: {

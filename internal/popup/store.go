@@ -19,7 +19,7 @@ var errNotFound = errors.New("not found")
 const popupColumns = `
 			popup_id::text AS popup_id, headline, body,
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
-			button_label, button_url, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
+			button_label, button_url, coalesce(button_color, '') AS button_color, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
 			starts_at, ends_at, registered_at, holdout_percent,
 			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
@@ -42,17 +42,17 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup) (string, erro
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
 				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, holdout_percent,
-				conversion_event_name, conversion_window_days, redisplay_days, priority
+				conversion_event_name, conversion_window_days, redisplay_days, priority, button_color
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
 				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13,
-				nullif($14, ''), nullif($15, 0), nullif($16, 0), $17
+				nullif($14, ''), nullif($15, 0), nullif($16, 0), $17, nullif($18, '')
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
 			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.HoldoutPercent,
-			p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority).Scan(&id)
+			p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -71,11 +71,11 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup) error {
 				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
 				holdout_percent = $14, conversion_event_name = nullif($15, ''), conversion_window_days = nullif($16, 0),
-				redisplay_days = nullif($17, 0), priority = $18
+				redisplay_days = nullif($17, 0), priority = $18, button_color = nullif($19, '')
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt,
-			p.HoldoutPercent, p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority)
+			p.HoldoutPercent, p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor)
 		if err != nil {
 			return err
 		}

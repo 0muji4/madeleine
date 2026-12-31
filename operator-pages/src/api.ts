@@ -34,6 +34,8 @@ export interface Popup {
   image_url: string;
   button_label: string;
   button_url: string;
+  /** Empty when the button has the color of the template. */
+  button_color: string;
   path: string;
   path_match: 'exact' | 'prefix';
   ios_screen: string;

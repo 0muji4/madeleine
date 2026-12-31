@@ -57,3 +57,4 @@ The marketer specifies the delivery period in minutes. If switching the display 
 - Popups with display positions or designs only for apps
 - Showing popups on pages shown in a WebView in the app
 - Push notifications
+- A preview of how popups look in apps. The fields of the template are the same as on the website, so the preview on the operator pages is enough to find mistakes in the content and the destination

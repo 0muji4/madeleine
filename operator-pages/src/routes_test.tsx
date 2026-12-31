@@ -1,9 +1,7 @@
-import {cleanup, fireEvent, render, screen} from '@testing-library/react';
-import {createMemoryRouter} from 'react-router';
-import {RouterProvider} from 'react-router/dom';
+import {cleanup, fireEvent, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {ListedPopup} from './api.js';
-import {routes} from './routes.js';
+import {open, serve} from './fake_server.js';
 
 const operator = {name: 'Hanako Tanaka'};
 
@@ -22,21 +20,6 @@ const webPopup: ListedPopup = {
   audience: 'Every user',
   holdout_percent: 0,
 };
-
-/** Makes the delivery server return the response for each path, and 401 for the others. */
-function serve(responses: Record<string, Response>) {
-  vi.stubGlobal('fetch', async (path: string) => {
-    return responses[path]?.clone() ?? new Response('', {status: 401});
-  });
-}
-
-function open(path: string) {
-  render(
-    <RouterProvider
-      router={createMemoryRouter(routes, {initialEntries: [path]})}
-    />,
-  );
-}
 
 /** Opens the list of popups and returns the text of each cell in the row below the headers. */
 async function openList(popups: ListedPopup[]): Promise<(string | null)[]> {
@@ -75,7 +58,7 @@ describe('the login screen', () => {
   });
 
   it('shows why the login failed, and lets the operator try again', async () => {
-    serve({'/login/options': new Response('It failed.', {status: 500})});
+    serve({'POST /login/options': new Response('It failed.', {status: 500})});
     open('/popups');
     const button = await screen.findByRole<HTMLButtonElement>('button', {
       name: 'Log in with a passkey',

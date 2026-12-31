@@ -29,7 +29,7 @@ Of this configuration, the following three parts involve trade-offs between opti
 
 - Where to store images (Q1, R1): The organization only needs to provide PostgreSQL, as before; in exchange, the delivery server handles the transfer of uploaded images.
 - Image size (Q2, R1): The delivery server does not need image conversion; in exchange, marketers shrink images that exceed the limits before they upload them.
-- How to draw the preview (Q3, R3): The same code draws the preview and the actual popup; in exchange, the registration page uses JavaScript, and the delivery server contains part of the code of the SDK.
+- How to draw the preview (Q3, R3): The same code draws the preview and the actual popup; in exchange, the delivery server contains part of the code of the SDK.
 
 ## Q1 Where to store images
 
@@ -81,23 +81,23 @@ However, if the delivery server decodes and re-encodes an image, users see an im
 
 To satisfy R3, the preview must look the same as the popup that the SDK shows on the website. How a popup looks depends on the width of the screen, as well as on the HTML and CSS that the SDK creates. This is because the CSS of the template makes a popup as wide as the smaller of 90% of the screen width and 480 CSS pixels. R3 requires the preview at both the width on a computer and the width on a smartphone.
 
-### Chosen design: Draw it with the code of the SDK in iframes
+### Chosen design: Draw it with the code of the SDK in an iframe
 
-The registration page shows a page for the preview in iframes, and sends it the values entered so far. The preview page draws the popup with the received values, using the code with which the SDK draws popups. The HTML and CSS of a popup are written in only one place, the SDK. Therefore, when the template changes, the look of the preview changes in the same way.
+The registration page shows a page for the preview in an iframe, and sends it the values entered so far. The preview page draws the popup with the received values, using the code with which the SDK draws popups. The HTML and CSS of a popup are written in only one place, the SDK. Therefore, when the template changes, the look of the preview changes in the same way.
 
 Browsers treat the width of an iframe as the screen width of the page inside it. Therefore, when an iframe is as wide as the screen of a smartphone, the CSS of the SDK works as it is, and the popup has its width on a smartphone. For the same reason, WordPress shows the content of its template editor in an iframe ([WordPress](https://make.wordpress.org/core/2021/06/29/blocks-in-an-iframed-template-editor/)). Payload CMS runs the frontend of the website in an iframe, and sends it unsaved changes by message to show a preview ([Payload](https://payloadcms.com/docs/live-preview/overview)).
 
-In exchange, the registration page uses JavaScript. In addition, the delivery server, written in Go, must contain part of the code of the SDK, written in TypeScript. The detailed design describes how it does so.
+In exchange, the delivery server, written in Go, must contain part of the code of the SDK, written in TypeScript. The detailed design describes how it does so.
 
 ### Rejected alternative: The delivery server draws it with HTML and CSS
 
-Another option is for the delivery server to generate, from the entered values, HTML with the same structure as the one that the SDK creates, and to apply the same CSS as the SDK. With this method, the registration page does not need JavaScript, and the delivery server does not need to contain the code of the SDK.
+Another option is for the delivery server to generate, from the entered values, HTML with the same structure as the one that the SDK creates, and to apply the same CSS as the SDK. With this method, the delivery server does not need to contain the code of the SDK.
 
 However, with this method, the HTML and CSS of a popup are written in two places, the SDK and the delivery server. Every change to the template must change both. If a change misses one of them, the preview looks different from the actual popup, which violates R3. In addition, marketers must send a request to the delivery server to update the preview each time they change an entered value.
 
 ### Rejected alternative: Draw it directly in the registration page with the code of the SDK
 
-Another option is for the registration page to draw the popup in itself with the code of the SDK, without iframes. With this method, the HTML and CSS are also in one place, and no code sends values to iframes.
+Another option is for the registration page to draw the popup in itself with the code of the SDK, without an iframe. With this method, the HTML and CSS are also in one place, and no code sends values to an iframe.
 
 However, browsers decide the width of the popup from the width of the screen on which the marketer opens the registration page. Therefore, a marketer who opens the registration page on a computer cannot see the preview at the width on a smartphone, which violates R3. Showing that width would need widths for the preview in addition to the CSS of the SDK.
 
@@ -107,21 +107,21 @@ However, browsers decide the width of the popup from the width of the screen on 
 
 The delivery server adds the pages for registering and changing popups and the list page to the operator pages.
 
-The pages for registering and changing popups are HTML forms that the delivery server generates. When an entered value is wrong, the delivery server does not register the popup, and returns the page with the entered values and the reason. Browsers do not carry a chosen image file over to the next page. Therefore, the delivery server stores the image that it accepted in the way that Q1 decides, and returns the page with that image already specified.
+The pages for registering and changing popups are forms that the script of the operator pages draws (DD: Operator pages). When an entered value is invalid, the delivery server does not register the popup, and returns the field with the invalid value and the reason. The script keeps the values and the image that the marketer entered, and shows the reason below that field.
 
 The list page sorts popups by registration time, newest first. This lets marketers check the popup that they just registered at the top of the list.
 
 ### Preview
 
-The pages for registering and changing popups have two iframes side by side. The iframe that shows the look on a computer is 640 CSS pixels wide, and the popup in it is 480 CSS pixels wide. The iframe that shows the look on a smartphone is 390 CSS pixels wide, and the popup in it is 351 CSS pixels wide.
+The pages for registering and changing popups have one iframe to the right of the inputs, and the marketer switches between the look on a computer and the look on a smartphone. For the look on a computer, the iframe is 640 CSS pixels wide, and the popup in it is 480 CSS pixels wide. For the look on a smartphone, the iframe is 390 CSS pixels wide, and the popup in it is 351 CSS pixels wide. The preview stays on the screen while the marketer scrolls the inputs.
 
-Each time the marketer enters a value, the script of the registration page sends the values entered so far to the iframes with postMessage, and the preview page draws the popup again. For a chosen image, the script sends a URL that refers to the file in the browser, so the delivery server does not store an image for the preview. The page for changing a popup shows the preview of the registered values from when it is opened.
+Each time the marketer enters a value, the script of the registration page sends the values entered so far to the iframe with postMessage, and the preview page draws the popup again. For a chosen image, the script sends a URL that refers to the file in the browser, so the delivery server does not store an image for the preview. The page for changing a popup shows the preview of the registered values from when it is opened.
 
 Of the code of the SDK, the preview page uses only the part that creates the elements and the CSS of a popup, and not the part that opens the popup and sends events. When the SDK opens a popup, it moves the focus into the popup. If the preview moved the focus in the same way, the marketer would have to go back to the input after every character.
 
 The button in the preview opens the destination in a new tab, so that the values being entered are not lost. The operator pages and the website have different origins, so when the button URL is a path that starts with /, the preview page adds the origin of the website. When the entered button URL is one that the delivery server does not register, the button has no link.
 
-The scripts of the registration page and the preview page are written in TypeScript. The script of the preview page is bundled with the code of the SDK into one JavaScript file. The bundled files are in the repository, and the delivery server embeds them in its binary. Therefore, engineers who build the delivery server do not need to build the SDK. CI bundles the files again and checks that they are the same as the files in the repository.
+The script of the registration page is part of the same script as the other operator pages (DD: Operator pages). The script of the preview page is written in TypeScript and bundled with the code of the SDK into one JavaScript file. The bundled file is in the repository, and the delivery server embeds it in its binary. Therefore, engineers who build the delivery server do not need to build the SDK. CI bundles the file again and checks that it is the same as the file in the repository.
 
 ### Popup row
 

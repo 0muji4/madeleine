@@ -1,4 +1,4 @@
-// The script of the page in the previews. It draws the popup with the values that the page for registering or changing a popup sends.
+// The script of the page in the preview. It draws the popup with the values that the page for registering or changing a popup sends.
 import {type PopupContent, createPopupElements} from '../src/popup_elements.js';
 
 const css = new CSSStyleSheet();

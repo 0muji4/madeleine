@@ -1,7 +1,7 @@
 package popup
 
 import (
-	"net/url"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,329 +10,188 @@ import (
 
 var jst = time.FixedZone("JST", 9*60*60)
 
-// validForm returns a form that passes every check, as a browser sends it.
-// The audience has no conditions.
-func validForm() url.Values {
-	return url.Values{
-		"headline":               {"Year-end sale now on"},
-		"body":                   {"10% off everything. Until December 31."},
-		"image_url":              {""},
-		"button_label":           {"Shop the sale"},
-		"button_url":             {"/sale"},
-		"platform":               {"web"},
-		"path":                   {"/items/"},
-		"path_match":             {"prefix"},
-		"ios_screen":             {""},
-		"android_screen":         {""},
-		"starts_at":              {"2026-12-20T00:00"},
-		"ends_at":                {"2026-12-31T23:59"},
-		"redisplay":              {"once"},
-		"redisplay_days":         {""},
-		"priority":               {"2"},
-		"holdout_percent":        {"0"},
-		"conversion_event_name":  {""},
-		"conversion_window_days": {""},
-		"new_item.0":             {"behavior"},
+// validPopup returns a popup on the website that passes every check. Its audience has no conditions.
+func validPopup() enteredPopup {
+	return enteredPopup{
+		Headline:       "Year-end sale now on",
+		Body:           "10% off everything. Until December 31.",
+		ButtonLabel:    "Shop the sale",
+		ButtonURL:      "/sale",
+		Path:           "/items/",
+		PathMatch:      "prefix",
+		StartsAt:       "2026-12-20T00:00",
+		EndsAt:         "2026-12-31T23:59",
+		Priority:       "Medium",
+		Audience:       enteredAudience{Shared: []enteredCondition{}, Groups: [][]enteredCondition{}},
+		HoldoutPercent: "0",
 	}
 }
 
-// enterCondition enters fields, by name, in the audience row row of form.
-func enterCondition(form url.Values, row int, fields map[string]string) {
-	for name, value := range fields {
-		form.Set(conditionField(row, name), value)
+// mustParse returns the popup of entered.
+func mustParse(t *testing.T, entered enteredPopup) Popup {
+	t.Helper()
+	p, err := entered.parse(jst)
+	if err != nil {
+		t.Fatalf("%+v.parse() error = %v", entered, err)
 	}
+	return p
 }
 
-// enterParameter enters fields, by name, in the event parameter condition row row of form.
-func enterParameter(form url.Values, row int, fields map[string]string) {
-	for name, value := range fields {
-		form.Set(parameterField(row, name), value)
+func TestParsePopup(t *testing.T) {
+	entered := enteredPopup{
+		Headline:             " Year-end sale now on ",
+		Body:                 " 10% off everything.\nUntil December 31. ",
+		ImageURL:             " https://cdn.example.com/sale.png ",
+		ButtonLabel:          " Shop the sale ",
+		ButtonURL:            " /sale ",
+		Path:                 " /items/ ",
+		PathMatch:            "prefix",
+		IOSScreen:            " HomeViewController ",
+		AndroidScreen:        " HomeActivity ",
+		StartsAt:             "2026-12-20T00:00",
+		EndsAt:               "2026-12-31T23:59",
+		ShowsAgain:           true,
+		RedisplayDays:        " 7 ",
+		Priority:             "High",
+		Audience:             enteredAudience{Shared: []enteredCondition{{Item: "country", Comparison: "in", Value: "JP"}}},
+		HoldoutPercent:       " 20 ",
+		ConversionEventName:  " purchase ",
+		ConversionWindowDays: " 1 ",
 	}
-}
-
-func TestParseForm(t *testing.T) {
-	form := url.Values{
-		"headline":               {"Year-end sale now on"},
-		"body":                   {"10% off everything. Until December 31."},
-		"image_url":              {""},
-		"button_label":           {"Shop the sale"},
-		"button_url":             {"/sale"},
-		"platform":               {"web", "ios"},
-		"path":                   {"/items/"},
-		"path_match":             {"prefix"},
-		"ios_screen":             {" HomeViewController "},
-		"android_screen":         {""},
-		"starts_at":              {"2026-12-20T00:00"},
-		"ends_at":                {"2026-12-31T23:59"},
-		"redisplay":              {"again"},
-		"redisplay_days":         {" 7 "},
-		"priority":               {"3"},
-		"holdout_percent":        {"20"},
-		"conversion_event_name":  {" purchase "},
-		"conversion_window_days": {"1"},
-	}
-	enterCondition(form, 1, map[string]string{"item": "country", "place": "0", "comparison": "in", "value": " jp, US "})
 	want := Popup{
 		Headline:             "Year-end sale now on",
-		Body:                 "10% off everything. Until December 31.",
+		Body:                 "10% off everything.\nUntil December 31.",
+		ImageURL:             "https://cdn.example.com/sale.png",
 		ButtonLabel:          "Shop the sale",
 		ButtonURL:            "/sale",
 		Path:                 "/items/",
 		PathMatch:            "prefix",
 		IOSScreen:            "HomeViewController",
+		AndroidScreen:        "HomeActivity",
 		StartsAt:             time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:               time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		RedisplayDays:        7,
 		Priority:             3,
-		Audience:             Audience{Shared: []Condition{{Item: "country", Comparison: "in", StringValues: []string{"JP", "US"}}}},
+		Audience:             Audience{Shared: []Condition{{Item: "country", Comparison: "in", StringValues: []string{"JP"}}}},
 		HoldoutPercent:       20,
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 1,
 	}
 
-	got, err := parseForm(form, jst)
+	got, err := entered.parse(jst)
 
 	if err != nil {
-		t.Fatalf("parseForm(%v) error = %v", form, err)
+		t.Fatalf("%+v.parse() error = %v", entered, err)
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("parseForm(%v) returned unexpected difference (-want +got):\n%s", form, diff)
+		t.Errorf("%+v.parse() returned unexpected difference (-want +got):\n%s", entered, diff)
 	}
 }
 
-func TestParseFormReadsTheDaysBeforeShowingAgain(t *testing.T) {
+func TestParsePopupIgnoresTheInputsOfOtherChoices(t *testing.T) {
+	want := validPopup()
+	want.Path, want.PathMatch = "", ""
+	want.IOSScreen = "HomeViewController"
+	entered := want
+	// The form keeps these values after the marketer makes another choice.
+	entered.PathMatch = "prefix"
+	entered.RedisplayDays = "7"
+
+	got := mustParse(t, entered)
+
+	if diff := cmp.Diff(mustParse(t, want), got); diff != "" {
+		t.Errorf("%+v.parse() returned unexpected difference (-want +got):\n%s", entered, diff)
+	}
+}
+
+func TestParsePopupAcceptsValidValues(t *testing.T) {
 	tests := []struct {
-		redisplay string
-		days      string
-		want      int
+		name  string
+		enter func(p *enteredPopup)
 	}{
-		{redisplay: "once", days: "", want: 0},
-		// A browser sends the days that the marketer entered before choosing to show the popup only once.
-		{redisplay: "once", days: "7", want: 0},
-		{redisplay: "again", days: "1", want: 1},
-		{redisplay: "again", days: "365", want: 365},
-	}
-	for _, tt := range tests {
-		form := validForm()
-		form.Set("redisplay", tt.redisplay)
-		form.Set("redisplay_days", tt.days)
-
-		got, err := parseForm(form, jst)
-
-		if err != nil {
-			t.Fatalf("parseForm(form with redisplay=%q, redisplay_days=%q) error = %v", tt.redisplay, tt.days, err)
-		}
-		if got.RedisplayDays != tt.want {
-			t.Errorf("parseForm(form with redisplay=%q, redisplay_days=%q).RedisplayDays = %d, want %d", tt.redisplay, tt.days, got.RedisplayDays, tt.want)
-		}
-	}
-}
-
-func TestParseFormRejectsInvalidPriorities(t *testing.T) {
-	for _, value := range []string{"", "0", "4", "High"} {
-		form := validForm()
-		form.Set("priority", value)
-
-		if _, err := parseForm(form, jst); err == nil {
-			t.Errorf("parseForm(form with priority=%q) succeeded, want an error", value)
-		}
-	}
-}
-
-func TestParseFormRejectsInvalidDaysBeforeShowingAgain(t *testing.T) {
-	tests := []struct {
-		redisplay string
-		days      string
-	}{
-		{redisplay: "again", days: ""},
-		{redisplay: "again", days: "0"},
-		{redisplay: "again", days: "366"},
-		{redisplay: "again", days: "7.5"},
-		{redisplay: "", days: "7"},
-	}
-	for _, tt := range tests {
-		form := validForm()
-		form.Set("redisplay", tt.redisplay)
-		form.Set("redisplay_days", tt.days)
-
-		if _, err := parseForm(form, jst); err == nil {
-			t.Errorf("parseForm(form with redisplay=%q, redisplay_days=%q) succeeded, want an error", tt.redisplay, tt.days)
-		}
-	}
-}
-
-func TestParseFormReadsThePlacesOfTheCheckedPlatforms(t *testing.T) {
-	type places struct{ path, pathMatch, iosScreen, androidScreen string }
-	tests := []struct {
-		name      string
-		platforms []string
-		want      places
-	}{
-		{name: "website", platforms: []string{"web"}, want: places{path: "/items/", pathMatch: "prefix"}},
-		{name: "iOS app", platforms: []string{"ios"}, want: places{iosScreen: "HomeViewController"}},
-		{name: "Android app", platforms: []string{"android"}, want: places{androidScreen: "HomeActivity"}},
-		{
-			name:      "all platforms",
-			platforms: []string{"web", "ios", "android"},
-			want:      places{path: "/items/", pathMatch: "prefix", iosScreen: "HomeViewController", androidScreen: "HomeActivity"},
-		},
+		{name: "no_body", enter: func(p *enteredPopup) { p.Body = "" }},
+		{name: "button_path_with_a_query", enter: func(p *enteredPopup) { p.ButtonURL = "/sale?from=popup#top" }},
+		{name: "button_url", enter: func(p *enteredPopup) { p.ButtonURL = "https://www.example.com/sale" }},
+		{name: "root_path", enter: func(p *enteredPopup) { p.Path = "/" }},
+		{name: "exact_match", enter: func(p *enteredPopup) { p.PathMatch = "exact" }},
+		{name: "android_app_only", enter: func(p *enteredPopup) { p.Path, p.AndroidScreen = "", "HomeActivity" }},
+		{name: "period_of_a_minute", enter: func(p *enteredPopup) { p.EndsAt = "2026-12-20T00:01" }},
+		{name: "again_after_1_day", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "1" }},
+		{name: "again_after_365_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "365" }},
+		{name: "control_group_of_50_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "50" }},
+		{name: "7_days_with_a_control_group", enter: func(p *enteredPopup) { p.HoldoutPercent, p.EndsAt = "20", "2026-12-27T00:00" }},
+		{name: "conversion_window_of_30_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "30" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			form := validForm()
-			form["platform"] = tt.platforms
-			form.Set("ios_screen", "HomeViewController")
-			form.Set("android_screen", "HomeActivity")
+			entered := validPopup()
+			tt.enter(&entered)
 
-			p, err := parseForm(form, jst)
-
-			if err != nil {
-				t.Fatalf("parseForm(form with platforms %v) error = %v", tt.platforms, err)
-			}
-			if got := (places{p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen}); got != tt.want {
-				t.Errorf("parseForm(form with platforms %v) places = %+v, want %+v", tt.platforms, got, tt.want)
+			if _, err := entered.parse(jst); err != nil {
+				t.Errorf("%+v.parse() error = %v", entered, err)
 			}
 		})
 	}
 }
 
-func TestParseFormChecksPlaces(t *testing.T) {
+func TestParsePopupRejectsInvalidValues(t *testing.T) {
 	tests := []struct {
-		name      string
-		platforms []string
-		field     string
-		value     string
-		wantErr   bool
+		name  string
+		enter func(p *enteredPopup)
+		// wantField is the field at which the form shows the reason.
+		wantField string
 	}{
-		{name: "no platform", platforms: nil, wantErr: true},
-		{name: "empty iOS screen", platforms: []string{"web", "ios"}, field: "ios_screen", value: "", wantErr: true},
-		{name: "blank iOS screen", platforms: []string{"web", "ios"}, field: "ios_screen", value: "  ", wantErr: true},
-		{name: "empty Android screen", platforms: []string{"web", "android"}, field: "android_screen", value: "", wantErr: true},
-		{name: "relative path without the website", platforms: []string{"ios"}, field: "path", value: "items/", wantErr: false},
-		{name: "empty iOS screen without the iOS app", platforms: []string{"web", "android"}, field: "ios_screen", value: "", wantErr: false},
+		{name: "no_headline", enter: func(p *enteredPopup) { p.Headline = "" }, wantField: "headline"},
+		{name: "blank_headline", enter: func(p *enteredPopup) { p.Headline = "  " }, wantField: "headline"},
+		{name: "invalid_image_hash", enter: func(p *enteredPopup) { p.ImageHash = "0a" }, wantField: "image"},
+		{name: "http_image_url", enter: func(p *enteredPopup) { p.ImageURL = "http://cdn.example.com/sale.png" }, wantField: "image_url"},
+		{name: "image_path", enter: func(p *enteredPopup) { p.ImageURL = "/sale.png" }, wantField: "image_url"},
+		{name: "script_as_image_url", enter: func(p *enteredPopup) { p.ImageURL = "javascript:alert(1)" }, wantField: "image_url"},
+		{name: "image_url_without_a_host", enter: func(p *enteredPopup) { p.ImageURL = "https:///sale.png" }, wantField: "image_url"},
+		{name: "no_button_label", enter: func(p *enteredPopup) { p.ButtonLabel = "" }, wantField: "button_label"},
+		{name: "no_button_url", enter: func(p *enteredPopup) { p.ButtonURL = "" }, wantField: "button_url"},
+		{name: "script_as_button_url", enter: func(p *enteredPopup) { p.ButtonURL = "javascript:alert(1)" }, wantField: "button_url"},
+		{name: "script_in_mixed_case_as_button_url", enter: func(p *enteredPopup) { p.ButtonURL = "JavaScript:alert(1)" }, wantField: "button_url"},
+		{name: "button_url_of_another_host", enter: func(p *enteredPopup) { p.ButtonURL = "//evil.example/" }, wantField: "button_url"},
+		{name: "button_url_of_another_host_with_a_backslash", enter: func(p *enteredPopup) { p.ButtonURL = `/\evil.example/` }, wantField: "button_url"},
+		{name: "button_url_of_another_host_with_a_tab", enter: func(p *enteredPopup) { p.ButtonURL = "/\t/evil.example/" }, wantField: "button_url"},
+		{name: "http_button_url", enter: func(p *enteredPopup) { p.ButtonURL = "http://www.example.com/sale" }, wantField: "button_url"},
+		{name: "button_url_without_a_host", enter: func(p *enteredPopup) { p.ButtonURL = "https:///sale" }, wantField: "button_url"},
+		{name: "relative_button_url", enter: func(p *enteredPopup) { p.ButtonURL = "sale" }, wantField: "button_url"},
+		{name: "no_place", enter: func(p *enteredPopup) { p.Path = "" }, wantField: "path"},
+		{name: "blank_places", enter: func(p *enteredPopup) { p.Path, p.IOSScreen, p.AndroidScreen = " ", " ", " " }, wantField: "path"},
+		{name: "relative_path", enter: func(p *enteredPopup) { p.Path = "items/" }, wantField: "path"},
+		{name: "url_as_path", enter: func(p *enteredPopup) { p.Path = "https://www.example.com/items/" }, wantField: "path"},
+		{name: "relative_path_with_an_app", enter: func(p *enteredPopup) { p.Path, p.IOSScreen = "items/", "HomeViewController" }, wantField: "path"},
+		{name: "unknown_path_match", enter: func(p *enteredPopup) { p.PathMatch = "suffix" }, wantField: "path_match"},
+		{name: "start_without_a_time", enter: func(p *enteredPopup) { p.StartsAt = "2026-12-20" }, wantField: "starts_at"},
+		{name: "no_end", enter: func(p *enteredPopup) { p.EndsAt = "" }, wantField: "ends_at"},
+		{name: "end_at_the_start", enter: func(p *enteredPopup) { p.EndsAt = "2026-12-20T00:00" }, wantField: "ends_at"},
+		{name: "again_without_days", enter: func(p *enteredPopup) { p.ShowsAgain = true }, wantField: "redisplay_days"},
+		{name: "again_after_0_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "0" }, wantField: "redisplay_days"},
+		{name: "again_after_366_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "366" }, wantField: "redisplay_days"},
+		{name: "again_after_7.5_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "7.5" }, wantField: "redisplay_days"},
+		{name: "no_priority", enter: func(p *enteredPopup) { p.Priority = "" }, wantField: "priority"},
+		{name: "unknown_priority", enter: func(p *enteredPopup) { p.Priority = "Highest" }, wantField: "priority"},
+		{name: "control_group_of_51_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "51" }, wantField: "holdout_percent"},
+		{name: "control_group_of_-1_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "-1" }, wantField: "holdout_percent"},
+		{name: "control_group_of_12.5_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "12.5" }, wantField: "holdout_percent"},
+		{name: "no_control_group_percentage", enter: func(p *enteredPopup) { p.HoldoutPercent = "" }, wantField: "holdout_percent"},
+		{name: "a_minute_short_of_7_days_with_a_control_group", enter: func(p *enteredPopup) { p.HoldoutPercent, p.EndsAt = "20", "2026-12-26T23:59" }, wantField: "ends_at"},
+		{name: "conversion_event_without_days", enter: func(p *enteredPopup) { p.ConversionEventName = "purchase" }, wantField: "conversion_window_days"},
+		{name: "conversion_window_of_0_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "0" }, wantField: "conversion_window_days"},
+		{name: "conversion_window_of_31_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "31" }, wantField: "conversion_window_days"},
+		{name: "conversion_window_without_an_event", enter: func(p *enteredPopup) { p.ConversionWindowDays = "7" }, wantField: "conversion_event_name"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			form := validForm()
-			form["platform"] = tt.platforms
-			form.Set("ios_screen", "HomeViewController")
-			form.Set("android_screen", "HomeActivity")
-			if tt.field != "" {
-				form.Set(tt.field, tt.value)
-			}
+			entered := validPopup()
+			tt.enter(&entered)
 
-			_, err := parseForm(form, jst)
+			_, err := entered.parse(jst)
 
-			if (err != nil) != tt.wantErr {
-				t.Errorf("parseForm(form with platforms %v and %s=%q) error = %v, wantErr %v", tt.platforms, tt.field, tt.value, err, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestParseFormChecksValues(t *testing.T) {
-	tests := []struct {
-		field   string
-		value   string
-		wantErr bool
-	}{
-		{field: "headline", value: "", wantErr: true},
-		{field: "headline", value: "  ", wantErr: true},
-		{field: "body", value: "", wantErr: false},
-		{field: "image_url", value: "https://cdn.example.com/sale.png", wantErr: false},
-		{field: "image_url", value: " https://cdn.example.com/sale.png ", wantErr: false},
-		{field: "image_url", value: "http://cdn.example.com/sale.png", wantErr: true},
-		{field: "image_url", value: "/sale.png", wantErr: true},
-		{field: "image_url", value: "javascript:alert(1)", wantErr: true},
-		{field: "image_url", value: "https:///sale.png", wantErr: true},
-		{field: "button_label", value: "", wantErr: true},
-		{field: "button_url", value: "/sale?from=popup#top", wantErr: false},
-		{field: "button_url", value: "https://www.example.com/sale", wantErr: false},
-		{field: "button_url", value: "", wantErr: true},
-		{field: "button_url", value: "javascript:alert(1)", wantErr: true},
-		{field: "button_url", value: "JavaScript:alert(1)", wantErr: true},
-		{field: "button_url", value: "//evil.example/", wantErr: true},
-		{field: "button_url", value: `/\evil.example/`, wantErr: true},
-		{field: "button_url", value: "/\t/evil.example/", wantErr: true},
-		{field: "button_url", value: "http://www.example.com/sale", wantErr: true},
-		{field: "button_url", value: "https:///sale", wantErr: true},
-		{field: "button_url", value: "sale", wantErr: true},
-		{field: "path", value: "/", wantErr: false},
-		{field: "path", value: "items/", wantErr: true},
-		{field: "path", value: "https://www.example.com/items/", wantErr: true},
-		{field: "path_match", value: "exact", wantErr: false},
-		{field: "path_match", value: "suffix", wantErr: true},
-		{field: "starts_at", value: "2026-12-20", wantErr: true},
-		{field: "ends_at", value: "2026-12-20T00:01", wantErr: false},
-		{field: "ends_at", value: "2026-12-20T00:00", wantErr: true},
-		{field: "holdout_percent", value: "50", wantErr: false},
-		{field: "holdout_percent", value: "51", wantErr: true},
-		{field: "holdout_percent", value: "-1", wantErr: true},
-		{field: "holdout_percent", value: "12.5", wantErr: true},
-		{field: "holdout_percent", value: "", wantErr: true},
-	}
-	for _, tt := range tests {
-		form := validForm()
-		form.Set(tt.field, tt.value)
-
-		_, err := parseForm(form, jst)
-
-		if (err != nil) != tt.wantErr {
-			t.Errorf("parseForm(form with %s=%q) error = %v, wantErr %v", tt.field, tt.value, err, tt.wantErr)
-		}
-	}
-}
-
-func TestParseFormChecksTheDeliveryPeriodOfAControlGroup(t *testing.T) {
-	tests := []struct {
-		name    string
-		holdout string
-		endsAt  string
-		wantErr bool
-	}{
-		{name: "7_days_with_a_control_group", holdout: "20", endsAt: "2026-12-27T00:00", wantErr: false},
-		{name: "a_minute_short_of_7_days_with_a_control_group", holdout: "20", endsAt: "2026-12-26T23:59", wantErr: true},
-		{name: "a_minute_without_a_control_group", holdout: "0", endsAt: "2026-12-20T00:01", wantErr: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			form := validForm()
-			form.Set("holdout_percent", tt.holdout)
-			form.Set("ends_at", tt.endsAt)
-
-			_, err := parseForm(form, jst)
-
-			if (err != nil) != tt.wantErr {
-				t.Errorf("parseForm(form with %s%% held out until %s) error = %v, wantErr %v", tt.holdout, tt.endsAt, err, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestParseFormChecksConversionEvents(t *testing.T) {
-	tests := []struct {
-		name    string
-		event   string
-		days    string
-		wantErr bool
-	}{
-		{name: "no_conversion_event", event: "", days: "", wantErr: false},
-		{name: "30_days", event: "purchase", days: "30", wantErr: false},
-		{name: "no_days", event: "purchase", days: "", wantErr: true},
-		{name: "0_days", event: "purchase", days: "0", wantErr: true},
-		{name: "31_days", event: "purchase", days: "31", wantErr: true},
-		{name: "days_without_an_event", event: "", days: "7", wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			form := validForm()
-			form.Set("conversion_event_name", tt.event)
-			form.Set("conversion_window_days", tt.days)
-
-			_, err := parseForm(form, jst)
-
-			if (err != nil) != tt.wantErr {
-				t.Errorf("parseForm(form with the conversion event %q within %q days) error = %v, wantErr %v", tt.event, tt.days, err, tt.wantErr)
+			if invalid, ok := errors.AsType[*formError](err); !ok || invalid.field != tt.wantField {
+				t.Errorf("%+v.parse() error = %v, want a formError with the field %q", entered, err, tt.wantField)
 			}
 		})
 	}

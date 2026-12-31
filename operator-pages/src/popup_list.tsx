@@ -12,7 +12,7 @@ import {
   Typography,
 } from '@mui/material';
 import type {ReactNode} from 'react';
-import {useLoaderData} from 'react-router';
+import {Link as RouterLink, useLoaderData} from 'react-router';
 import type {ListedPopup} from './api.js';
 
 const headers = [
@@ -47,7 +47,11 @@ function PopupRow({popup}: {popup: ListedPopup}) {
   return (
     <TableRow hover sx={{verticalAlign: 'top'}}>
       <TableCell sx={{minWidth: 220}}>
-        <Link href={`/popups/${popup.id}`} sx={{fontWeight: 600}}>
+        <Link
+          component={RouterLink}
+          to={`/popups/${popup.id}`}
+          sx={{fontWeight: 600}}
+        >
           {popup.headline}
         </Link>
         <Detail>Registered at {datetime(popup.registered_at)}</Detail>
@@ -94,7 +98,7 @@ export function PopupList() {
         <Typography variant="h5" component="h1">
           Popups
         </Typography>
-        <Button variant="contained" href="/popups/new">
+        <Button variant="contained" component={RouterLink} to="/popups/new">
           Register a popup
         </Button>
       </Stack>

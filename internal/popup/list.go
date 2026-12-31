@@ -1,10 +1,8 @@
 package popup
 
 import (
-	"encoding/json"
 	"log"
 	"net/http"
-	"slices"
 	"time"
 )
 
@@ -26,7 +24,6 @@ type listedPopup struct {
 }
 
 func newListedPopup(p Popup, location *time.Location) listedPopup {
-	i := slices.IndexFunc(priorities, func(l priority) bool { return l.Value == p.Priority })
 	return listedPopup{
 		ID:             p.ID,
 		Headline:       p.Headline,
@@ -38,7 +35,7 @@ func newListedPopup(p Popup, location *time.Location) listedPopup {
 		EndsAt:         p.EndsAt.In(location).Format(datetimeLayout),
 		RegisteredAt:   p.RegisteredAt.In(location).Format(datetimeLayout),
 		RedisplayDays:  p.RedisplayDays,
-		Priority:       priorities[i].Name,
+		Priority:       priorityName(p.Priority),
 		Audience:       p.Audience.Sentence(location),
 		HoldoutPercent: p.HoldoutPercent,
 	}
@@ -56,8 +53,5 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 	for i, popup := range popups {
 		listed[i] = newListedPopup(popup, p.location)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(listed); err != nil {
-		log.Printf("popup: writing the list of popups: %v", err)
-	}
+	writeJSON(w, http.StatusOK, listed)
 }

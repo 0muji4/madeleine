@@ -2,7 +2,9 @@
 package popup
 
 import (
+	"cmp"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +23,11 @@ var priorities = []priority{{Value: 3, Name: "High"}, {Value: 2, Name: "Medium"}
 
 // defaultPriority is the Value of the priority that a popup has unless the marketer chooses another.
 const defaultPriority = 2
+
+// priorityName returns the Name of the priority whose Value is value.
+func priorityName(value int) string {
+	return priorities[slices.IndexFunc(priorities, func(l priority) bool { return l.Value == value })].Name
+}
 
 // Popup is a popup that a marketer registered.
 type Popup struct {
@@ -57,6 +64,65 @@ type Popup struct {
 	Priority int `db:"priority"`
 }
 
+// enteredPopup is a popup as the form holds it, with the inputs for numbers and times as the strings that the marketer entered.
+type enteredPopup struct {
+	Headline string `json:"headline"`
+	Body     string `json:"body"`
+	// ImageHash is the hash of an uploaded image. It is empty if there is none.
+	ImageHash     string `json:"image_hash"`
+	ImageURL      string `json:"image_url"`
+	ButtonLabel   string `json:"button_label"`
+	ButtonURL     string `json:"button_url"`
+	Path          string `json:"path"`
+	PathMatch     string `json:"path_match"`
+	IOSScreen     string `json:"ios_screen"`
+	AndroidScreen string `json:"android_screen"`
+	StartsAt      string `json:"starts_at"`
+	EndsAt        string `json:"ends_at"`
+	// ShowsAgain is whether to show the popup again to the same user RedisplayDays days after the last display.
+	ShowsAgain    bool   `json:"shows_again"`
+	RedisplayDays string `json:"redisplay_days"`
+	// Priority is the Name of one of priorities.
+	Priority             string          `json:"priority"`
+	Audience             enteredAudience `json:"audience"`
+	HoldoutPercent       string          `json:"holdout_percent"`
+	ConversionEventName  string          `json:"conversion_event_name"`
+	ConversionWindowDays string          `json:"conversion_window_days"`
+}
+
+// newEnteredPopup returns p as the form holds it, with times in location.
+func newEnteredPopup(p Popup, location *time.Location) enteredPopup {
+	return enteredPopup{
+		Headline:             p.Headline,
+		Body:                 p.Body,
+		ImageHash:            p.ImageHash,
+		ImageURL:             p.ImageURL,
+		ButtonLabel:          p.ButtonLabel,
+		ButtonURL:            p.ButtonURL,
+		Path:                 p.Path,
+		PathMatch:            cmp.Or(p.PathMatch, "exact"),
+		IOSScreen:            p.IOSScreen,
+		AndroidScreen:        p.AndroidScreen,
+		StartsAt:             formatTime(p.StartsAt, location),
+		EndsAt:               formatTime(p.EndsAt, location),
+		ShowsAgain:           p.RedisplayDays > 0,
+		RedisplayDays:        formatCount(p.RedisplayDays),
+		Priority:             priorityName(p.Priority),
+		Audience:             newEnteredAudience(p.Audience, location),
+		HoldoutPercent:       strconv.Itoa(p.HoldoutPercent),
+		ConversionEventName:  p.ConversionEventName,
+		ConversionWindowDays: formatCount(p.ConversionWindowDays),
+	}
+}
+
+// formatTime formats t in location as the form holds it. The times of a popup that is not registered yet are zero, and empty in the form.
+func formatTime(t time.Time, location *time.Location) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.In(location).Format(datetimeLayout)
+}
+
 // formError is the reason why a value that a marketer entered is rejected.
 type formError struct {
 	// field is the field of the rejected value.
@@ -69,21 +135,34 @@ func (e *formError) Error() string {
 	return "invalid " + e.field
 }
 
-// datetimeLayout is the format of the times that an input element with type="datetime-local" sends.
+// datetimeLayout is the format of the value of an input element with type="datetime-local".
 const datetimeLayout = "2006-01-02T15:04"
 
-// parseForm converts the form values that a marketer entered into a popup, interpreting times in location.
+// imageHashPattern matches a hexadecimal SHA-256.
+var imageHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// parse returns the popup of e, interpreting times in location.
 // If a value is invalid, it returns a formError.
-func parseForm(form url.Values, location *time.Location) (Popup, error) {
+func (e enteredPopup) parse(location *time.Location) (Popup, error) {
 	p := Popup{
-		Headline:    strings.TrimSpace(form.Get("headline")),
-		Body:        strings.TrimSpace(form.Get("body")),
-		ImageURL:    strings.TrimSpace(form.Get("image_url")),
-		ButtonLabel: strings.TrimSpace(form.Get("button_label")),
-		ButtonURL:   strings.TrimSpace(form.Get("button_url")),
+		Headline:      strings.TrimSpace(e.Headline),
+		Body:          strings.TrimSpace(e.Body),
+		ImageHash:     e.ImageHash,
+		ImageURL:      strings.TrimSpace(e.ImageURL),
+		ButtonLabel:   strings.TrimSpace(e.ButtonLabel),
+		ButtonURL:     strings.TrimSpace(e.ButtonURL),
+		Path:          strings.TrimSpace(e.Path),
+		IOSScreen:     strings.TrimSpace(e.IOSScreen),
+		AndroidScreen: strings.TrimSpace(e.AndroidScreen),
 	}
 	if p.Headline == "" {
 		return Popup{}, &formError{field: "headline", message: "Enter a headline."}
+	}
+	if p.ImageHash != "" && !imageHashPattern.MatchString(p.ImageHash) {
+		return Popup{}, &formError{field: "image", message: "Choose the image again."}
+	}
+	if p.ImageHash != "" && p.ImageURL != "" {
+		return Popup{}, &formError{field: "image", message: "Specify the image with either a file or a URL, not both."}
 	}
 	// Browsers treat an HTTP image loaded by an HTTPS page as mixed content.
 	if p.ImageURL != "" && !isHTTPSURL(p.ImageURL) {
@@ -96,61 +175,43 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if !isPath(p.ButtonURL) && !isHTTPSURL(p.ButtonURL) {
 		return Popup{}, &formError{field: "button_url", message: "Enter a button URL: a path that starts with / or a URL that starts with https."}
 	}
-	platforms := form["platform"]
-	if slices.Contains(platforms, "web") {
-		p.Path, p.PathMatch = strings.TrimSpace(form.Get("path")), form.Get("path_match")
+	if p.Path == "" && p.IOSScreen == "" && p.AndroidScreen == "" {
+		return Popup{}, &formError{field: "path", message: "Enter a target page path, or the screen name in an app."}
+	}
+	if p.Path != "" {
 		if !isPath(p.Path) {
 			return Popup{}, &formError{field: "path", message: "Enter a target page path that starts with /."}
 		}
-		if p.PathMatch != "exact" && p.PathMatch != "prefix" {
+		if e.PathMatch != "exact" && e.PathMatch != "prefix" {
 			return Popup{}, &formError{field: "path_match", message: "Choose how to match the path."}
 		}
+		p.PathMatch = e.PathMatch
 	}
-	if slices.Contains(platforms, "ios") {
-		p.IOSScreen = strings.TrimSpace(form.Get("ios_screen"))
-		if p.IOSScreen == "" {
-			return Popup{}, &formError{field: "ios_screen", message: "Enter the screen name in the iOS app."}
-		}
-	}
-	if slices.Contains(platforms, "android") {
-		p.AndroidScreen = strings.TrimSpace(form.Get("android_screen"))
-		if p.AndroidScreen == "" {
-			return Popup{}, &formError{field: "android_screen", message: "Enter the screen name in the Android app."}
-		}
-	}
-	if p.Path == "" && p.IOSScreen == "" && p.AndroidScreen == "" {
-		return Popup{}, &formError{field: "platform", message: "Choose one or more platforms to show the popup on."}
-	}
-	startsAt, err := time.ParseInLocation(datetimeLayout, form.Get("starts_at"), location)
-	if err != nil {
+	var err error
+	if p.StartsAt, err = time.ParseInLocation(datetimeLayout, e.StartsAt, location); err != nil {
 		return Popup{}, &formError{field: "starts_at", message: "Enter the start of the delivery period."}
 	}
-	endsAt, err := time.ParseInLocation(datetimeLayout, form.Get("ends_at"), location)
-	if err != nil {
+	if p.EndsAt, err = time.ParseInLocation(datetimeLayout, e.EndsAt, location); err != nil {
 		return Popup{}, &formError{field: "ends_at", message: "Enter the end of the delivery period."}
 	}
-	if !endsAt.After(startsAt) {
+	if !p.EndsAt.After(p.StartsAt) {
 		return Popup{}, &formError{field: "ends_at", message: "The end of the delivery period must be after its start."}
 	}
-	p.StartsAt, p.EndsAt = startsAt, endsAt
-	p.Priority, err = strconv.Atoi(form.Get("priority"))
-	if err != nil || !slices.ContainsFunc(priorities, func(l priority) bool { return l.Value == p.Priority }) {
-		return Popup{}, &formError{field: "priority", message: "Choose high, medium or low as the priority."}
-	}
-	switch form.Get("redisplay") {
-	case "once":
-	case "again":
-		p.RedisplayDays, err = strconv.Atoi(strings.TrimSpace(form.Get("redisplay_days")))
-		if err != nil || p.RedisplayDays < 1 || p.RedisplayDays > 365 {
+	var ok bool
+	if e.ShowsAgain {
+		if p.RedisplayDays, ok = parseCount(e.RedisplayDays); !ok || p.RedisplayDays > 365 {
 			return Popup{}, &formError{field: "redisplay_days", message: "Enter an integer from 1 to 365 as the days before showing the popup again."}
 		}
-	default:
-		return Popup{}, &formError{field: "redisplay", message: "Choose whether to show the popup again to the same user."}
 	}
-	if p.Audience, err = audienceInForm(form, location).entered(); err != nil {
+	level := slices.IndexFunc(priorities, func(l priority) bool { return l.Name == e.Priority })
+	if level < 0 {
+		return Popup{}, &formError{field: "priority", message: "Choose high, medium or low as the priority."}
+	}
+	p.Priority = priorities[level].Value
+	if p.Audience, err = e.Audience.parse(location); err != nil {
 		return Popup{}, err
 	}
-	p.HoldoutPercent, err = strconv.Atoi(form.Get("holdout_percent"))
+	p.HoldoutPercent, err = strconv.Atoi(strings.TrimSpace(e.HoldoutPercent))
 	if err != nil || p.HoldoutPercent < 0 || p.HoldoutPercent > 50 {
 		return Popup{}, &formError{field: "holdout_percent", message: "Enter an integer from 0 to 50 as the control group percentage."}
 	}
@@ -158,16 +219,14 @@ func parseForm(form url.Values, location *time.Location) (Popup, error) {
 	if p.HoldoutPercent > 0 && p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {
 		return Popup{}, &formError{field: "ends_at", message: "A popup with a control group needs a delivery period of 7 days or longer, so that it covers every day of the week."}
 	}
-	p.ConversionEventName = strings.TrimSpace(form.Get("conversion_event_name"))
-	windowDays := strings.TrimSpace(form.Get("conversion_window_days"))
+	p.ConversionEventName = strings.TrimSpace(e.ConversionEventName)
 	if p.ConversionEventName == "" {
-		if windowDays != "" {
+		if strings.TrimSpace(e.ConversionWindowDays) != "" {
 			return Popup{}, &formError{field: "conversion_event_name", message: "Enter the conversion event, or leave the conversion window empty."}
 		}
 		return p, nil
 	}
-	p.ConversionWindowDays, err = strconv.Atoi(windowDays)
-	if err != nil || p.ConversionWindowDays < 1 || p.ConversionWindowDays > 30 {
+	if p.ConversionWindowDays, ok = parseCount(e.ConversionWindowDays); !ok || p.ConversionWindowDays > 30 {
 		return Popup{}, &formError{field: "conversion_window_days", message: "Enter an integer from 1 to 30 as the days of the conversion window."}
 	}
 	return p, nil

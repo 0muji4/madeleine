@@ -71,7 +71,7 @@ The mobile demos in `sdk/ios/demo` and `sdk/android/demo` also run the SDK again
 
 ## Changing the operator pages
 
-The script in `operator-pages/` draws the login screen, the page for registering a passkey, the menu and the list of popups. Templates in `internal/` still draw the other pages. The delivery server embeds the bundled script and the licenses of the packages in it from `internal/operator/static/operator/`. After changing the script, run these commands in `operator-pages` to check it and to bundle the two files again, and commit them too:
+The script in `operator-pages/` draws the login screen, the page for registering a passkey, the menu, the list of popups, and the pages for registering and changing popups. Templates in `internal/` still draw the other pages. The delivery server embeds the bundled script and the licenses of the packages in it from `internal/operator/static/operator/`. After changing the script, run these commands in `operator-pages` to check it and to bundle the two files again, and commit them too:
 
 ```sh
 npm ci
@@ -85,13 +85,13 @@ npm test
 
 ## Changing the preview of popups
 
-The pages for registering and changing popups draw the preview with the code in `sdk/web/preview/` and with `sdk/web/src/popup_elements.ts`, which the SDK also uses. The delivery server embeds this code as `form.js` and `preview.js` in `internal/popup/static/`. After changing it, run this command in `sdk/web` to bundle the two files again, and commit them too:
+The pages for registering and changing popups draw the preview with the code in `sdk/web/preview/` and with `sdk/web/src/popup_elements.ts`, which the SDK also uses. The delivery server embeds this code as `internal/popup/static/preview.js`. After changing it, run this command in `sdk/web` to bundle the file again, and commit it too:
 
 ```sh
 npm run build:preview
 ```
 
-`npm test` checks that the two files match the code.
+`npm test` checks that the file matches the code.
 
 ## Changing the messages
 

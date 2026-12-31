@@ -1,80 +1,72 @@
 package operator
 
 import (
-	_ "embed"
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"fmt"
 	"html/template"
-	"io"
 	"log"
 	"net/http"
+	"strings"
+	"time"
 )
 
-//go:embed passkey.js
-var script string
+// staticFiles has the script that draws the operator pages, and the licenses of the packages in the script.
+//
+//go:embed static
+var staticFiles embed.FS
 
-const registerPage = `<!DOCTYPE html>
+// pageTemplate is the same for every page. The script draws the page of the URL, and adds the nonce to its style elements.
+var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Register a passkey</title>
-<h1>Register a passkey</h1>
-<p>With a passkey, you log in to the operator pages with your fingerprint, your face or the screen lock of your device.</p>
-<p><button id="register">Register a passkey</button></p>
-<p id="message" role="alert"></p>
-<script src="/passkey.js"></script>
-`
-
-const loginPage = `<!DOCTYPE html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>Log in</title>
-<h1>Log in</h1>
-<p><button id="log-in">Log in with a passkey</button></p>
-<p id="message" role="alert"></p>
-<script src="/passkey.js"></script>
-`
-
-var homeTemplate = template.Must(template.New("home").Parse(`<!DOCTYPE html>
-<html lang="en">
-<meta charset="utf-8">
-<title>Operator pages</title>
-<h1>Operator pages</h1>
-<ul>
-<li><a href="/visitors">Visitors</a></li>
-<li><a href="/live">Live view</a></li>
-<li><a href="/popups">Popups</a></li>
-<li><a href="/user-properties">Import user properties</a></li>
-</ul>
-<form method="post" action="/logout">
-<p>Logged in as {{.}}. <a href="/register">Add a passkey</a> <button>Log out</button></p>
-</form>
+<title>Madeleine</title>
+<div id="root"></div>
+<script src="/static/operator/operator.js" nonce="{{.}}"></script>
 `))
 
-func showRegister(w http.ResponseWriter, r *http.Request) {
-	writePage(w, http.StatusOK, registerPage)
+// showPage returns the page of the URL. It has no data of users or popups, so it needs no login.
+func showPage(w http.ResponseWriter, r *http.Request) {
+	writePage(w, http.StatusOK)
 }
 
-// showLogin returns the login page in place of the page that the browser requested.
-func showLogin(w http.ResponseWriter) {
-	writePage(w, http.StatusForbidden, loginPage)
+// rejectLoggedOut returns the login screen in place of a page, and a status that makes the script show it in place of JSON.
+func rejectLoggedOut(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		http.Error(w, "log in to the operator pages", http.StatusUnauthorized)
+		return
+	}
+	writePage(w, http.StatusForbidden)
 }
 
-func showHome(w http.ResponseWriter, r *http.Request, o operator) {
+func writePage(w http.ResponseWriter, status int) {
+	nonce := rand.Text()
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy+"; style-src 'nonce-"+nonce+"'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := homeTemplate.Execute(w, o.Name); err != nil {
-		log.Printf("operator: rendering the home page: %v", err)
+	w.WriteHeader(status)
+	if err := pageTemplate.Execute(w, nonce); err != nil {
+		log.Printf("operator: rendering a page: %v", err)
 	}
 }
 
-func serveScript(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	// Writing fails only when the browser closed the connection.
-	_, _ = io.WriteString(w, script)
+// serveStatic serves a file in staticFiles. Browsers keep the file, and ask at every use whether it changed.
+func serveStatic(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	content, err := staticFiles.ReadFile(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(content)))
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(content))
 }
 
-func writePage(w http.ResponseWriter, status int, page string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	// Writing fails only when the browser closed the connection.
-	_, _ = io.WriteString(w, page)
+func showOperator(w http.ResponseWriter, r *http.Request, o operator) {
+	writeJSON(w, struct {
+		Name string `json:"name"`
+	}{o.Name})
 }

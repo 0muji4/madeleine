@@ -30,7 +30,7 @@ func addRoutes(mux *http.ServeMux, concurrency int, events *collect.Handler, app
 func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *popup.Pages, images *popup.ImageHandler, liveViews *live.Pages, userProperties *userproperty.Pages) {
 	mux.HandleFunc("GET /visitors", references.Visitors)
 	mux.HandleFunc("GET /visitors/{id}", references.Events)
-	mux.HandleFunc("GET /popups", popups.List)
+	mux.HandleFunc("GET /api/popups", popups.List)
 	mux.HandleFunc("GET /popups/new", popups.NewForm)
 	mux.HandleFunc("GET /popups/preview", popups.Preview)
 	mux.HandleFunc("POST /popups", popups.Create)

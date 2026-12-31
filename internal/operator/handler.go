@@ -18,7 +18,7 @@ const sessionCookie = "__Host-madeleine-session"
 // frame-ancestors keeps other sites from showing the pages in a frame and making operators click them unknowingly.
 const contentSecurityPolicy = "default-src 'none'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' https: blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
 
-// Handler serves the operator pages to operators who have logged in, and the pages for registering passkeys and logging in to everyone.
+// Handler serves the operator pages to operators who have logged in. It serves the script that draws the pages, and the requests for registering passkeys and logging in, to everyone.
 type Handler struct {
 	store      *Store
 	origin     *url.URL
@@ -29,6 +29,7 @@ type Handler struct {
 }
 
 // NewHandler returns a handler that serves pages to the operators in store at origin, which ParseOrigin returned.
+// pages serves the JSON under /api/ and the pages that the script does not draw.
 func NewHandler(store *Store, origin *url.URL, pages http.Handler) (*Handler, error) {
 	w, err := webauthn.New(&webauthn.Config{
 		// With the host name itself, other sites under the same domain cannot use the passkeys.
@@ -48,13 +49,15 @@ func NewHandler(store *Store, origin *url.URL, pages http.Handler) (*Handler, er
 		return nil, err
 	}
 	h := &Handler{store: store, origin: origin, webAuthn: w, challenges: newChallenges(), mux: http.NewServeMux(), now: time.Now}
-	h.mux.HandleFunc("GET /passkey.js", serveScript)
-	h.mux.HandleFunc("GET /register", showRegister)
+	h.mux.HandleFunc("GET /static/operator/", serveStatic)
+	h.mux.HandleFunc("GET /{$}", showPage)
+	h.mux.HandleFunc("GET /register", showPage)
+	h.mux.HandleFunc("GET /popups", showPage)
+	h.mux.HandleFunc("GET /api/operator", h.requireLogin(showOperator))
 	h.mux.HandleFunc("POST /register/options", h.registerOptions)
 	h.mux.HandleFunc("POST /register", h.register)
 	h.mux.HandleFunc("POST /login/options", h.loginOptions)
 	h.mux.HandleFunc("POST /login", h.login)
-	h.mux.HandleFunc("GET /{$}", h.requireLogin(showHome))
 	h.mux.HandleFunc("POST /logout", h.logout)
 	h.mux.HandleFunc("/", h.requireLogin(func(w http.ResponseWriter, r *http.Request, _ operator) { pages.ServeHTTP(w, r) }))
 	return h, nil
@@ -79,7 +82,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mux.ServeHTTP(w, r)
 }
 
-// requireLogin calls next with the operator who sent the request. It returns the login page to anyone else.
+// requireLogin calls next with the operator who sent the request. It rejects the requests of anyone else.
 func (h *Handler) requireLogin(next func(http.ResponseWriter, *http.Request, operator)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		o, ok, err := h.loggedIn(r)
@@ -88,7 +91,7 @@ func (h *Handler) requireLogin(next func(http.ResponseWriter, *http.Request, ope
 			return
 		}
 		if !ok {
-			showLogin(w)
+			rejectLoggedOut(w, r)
 			return
 		}
 		// Uploading a large CSV file and computing results from exported events can take longer than the timeouts of the server.
@@ -117,7 +120,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	setSessionCookie(w, "", -1)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // setSessionCookie sets the session cookie to token for maxAge seconds.

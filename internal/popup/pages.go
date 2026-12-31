@@ -49,12 +49,7 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.In(location).Format(datetimeLayout)
 	},
-	"priorities": func() []priority { return priorities },
-	// priorityName returns the Name of the priority whose Value is value.
-	"priorityName": func(value int) string {
-		i := slices.IndexFunc(priorities, func(l priority) bool { return l.Value == value })
-		return priorities[i].Name
-	},
+	"priorities":           func() []priority { return priorities },
 	"items":                func() []item { return items },
 	"parameterComparisons": func() []choice { return parameterComparisons },
 	// comparisons returns the comparisons to choose from for the item whose Value is value.
@@ -74,28 +69,6 @@ var templateFuncs = template.FuncMap{
 		return t.In(location).Format(displayLayout)
 	},
 }
-
-var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
-<html lang="en">
-<meta charset="utf-8">
-<title>Popups</title>
-<h1>Popups</h1>
-<p><a href="/popups/new">Register a popup</a></p>
-<table>
-<tr><th>Headline</th><th>Where to show</th><th>Delivery period</th><th>Priority</th><th>Audience</th><th>Control group</th><th>Registered at</th><th>Results</th></tr>
-{{range .Popups}}<tr>
-<td><a href="/popups/{{.ID}}">{{.Headline}}</a></td>
-<td>{{if .Path}}Website: {{.Path}} ({{if eq .PathMatch "exact"}}exact match{{else}}prefix match{{end}})<br>{{end}}{{with .IOSScreen}}iOS app: {{.}}<br>{{end}}{{with .AndroidScreen}}Android app: {{.}}{{end}}</td>
-<td>{{datetime .StartsAt $.Location}} – {{datetime .EndsAt $.Location}}{{with .RedisplayDays}}<br>Shown again every {{.}} {{if eq . 1}}day{{else}}days{{end}}{{end}}</td>
-<td>{{priorityName .Priority}}</td>
-<td>{{.Audience.Sentence $.Location}}</td>
-<td>{{if .HoldoutPercent}}{{.HoldoutPercent}}%{{else}}None{{end}}</td>
-<td>{{datetime .RegisteredAt $.Location}}</td>
-<td><a href="/popups/{{.ID}}/results">Results</a></td>
-</tr>
-{{else}}<tr><td colspan="8">No popups are registered.</td></tr>
-{{end}}</table>
-`))
 
 var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
 <html lang="en">
@@ -207,11 +180,6 @@ The event that the popup encourages, and the conversion window. The results page
 <p><a href="/popups">Back to the list</a></p>
 <script src="/static/form.js"></script>
 `))
-
-type listData struct {
-	Popups   []Popup
-	Location *time.Location
-}
 
 type formData struct {
 	Popup Popup
@@ -375,17 +343,6 @@ func (p *Pages) renderForm(w http.ResponseWriter, r *http.Request, status int, d
 	data.PropertyNames = names
 	data.CountriesUnavailable = p.CountryDatabase == nil || !p.CountryDatabase.Loaded()
 	render(w, status, formTemplate, data)
-}
-
-// List shows the registered popups, newest first.
-func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
-	popups, err := listPopups(r.Context(), p.pool)
-	if err != nil {
-		log.Printf("popup: listing popups: %v", err)
-		http.Error(w, "listing popups failed", http.StatusInternalServerError)
-		return
-	}
-	render(w, http.StatusOK, listTemplate, listData{Popups: popups, Location: p.location})
 }
 
 // NewForm shows the form for registering a popup.

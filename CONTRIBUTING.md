@@ -7,6 +7,7 @@ madeleine/
 ├── cmd/madeleine-server/  The delivery server's main package
 ├── internal/              The packages that implement the delivery server
 │   └── gen/               Go code generated from proto/
+├── operator-pages/        The script that draws the operator pages (TypeScript, React and Material UI)
 ├── proto/                 The messages between the SDK and the delivery server (Protocol Buffers)
 ├── sdk/web/               The SDK for websites (TypeScript)
 │   └── demo/              A Vite demo site that runs the SDK against a local delivery server
@@ -24,7 +25,7 @@ madeleine/
 
 The delivery server follows the Google Go Style Guide, and its layout follows the server project layout of the Go documentation "Organizing a Go module". The delivery server's logic is in `internal/`, so other modules cannot import it. Commands are in `cmd/`, apart from the non-Go code in `sdk/`.
 
-The SDK follows the Google TypeScript Style Guide. `npm run lint` checks the code with gts, and `npm run fix` formats it.
+The SDK and the operator pages follow the Google TypeScript Style Guide. `npm run lint` checks the code with gts, and `npm run fix` formats it.
 
 ## Building and testing the delivery server
 
@@ -67,6 +68,20 @@ npm run build
 The Vite demo in `sdk/web/demo` forwards requests for paths starting with `/madeleine/` to the local delivery server, so it runs the SDK end to end. Start both as in [Quick start](README.md#quick-start). To check the visitor ID cookie in Safari, follow [the runbook](docs/event-measurement/runbook-safari-cookie.md).
 
 The mobile demos in `sdk/ios/demo` and `sdk/android/demo` also run the SDK against the local delivery server, at `localhost:8080` from the iOS Simulator and at `10.0.2.2:8080` from the Android Emulator. To start them and check the SDKs, follow [the runbook](docs/mobile-sdk/runbook-demo-apps.md).
+
+## Changing the operator pages
+
+The script in `operator-pages/` draws the login screen, the page for registering a passkey, the menu and the list of popups. Templates in `internal/` still draw the other pages. The delivery server embeds the bundled script and the licenses of the packages in it from `internal/operator/static/operator/`. After changing the script, run these commands in `operator-pages` to check it and to bundle the two files again, and commit them too:
+
+```sh
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+npm test
+```
+
+`npm test` also checks that the two files match the code.
 
 ## Changing the preview of popups
 

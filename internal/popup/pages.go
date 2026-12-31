@@ -205,7 +205,7 @@ The event that the popup encourages, and the conversion window. The results page
 <p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 </form>
 <p><a href="/popups">Back to the list</a></p>
-<script src="/popups/form.js"></script>
+<script src="/static/form.js"></script>
 `))
 
 type listData struct {

@@ -57,7 +57,7 @@ The mobile demos in `sdk/ios/demo` and `sdk/android/demo` also run the SDK again
 
 ## Changing the preview of popups
 
-The pages for registering and changing popups draw the preview with the code in `sdk/web/preview/` and with `sdk/web/src/popup_elements.ts`, which the SDK also uses. The delivery server embeds this code as `form.js` and `preview.js` in `internal/popup/`. After changing it, run this command in `sdk/web` to bundle the two files again, and commit them too:
+The pages for registering and changing popups draw the preview with the code in `sdk/web/preview/` and with `sdk/web/src/popup_elements.ts`, which the SDK also uses. The delivery server embeds this code as `form.js` and `preview.js` in `internal/popup/static/`. After changing it, run this command in `sdk/web` to bundle the two files again, and commit them too:
 
 ```sh
 npm run build:preview

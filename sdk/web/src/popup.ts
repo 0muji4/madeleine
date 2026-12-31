@@ -4,68 +4,8 @@ import type {
   Event,
   Popup,
 } from './gen/madeleine/v1/collect_pb.js';
+import {createPopupElements} from './popup_elements.js';
 import {loadShownPopups, saveShownPopups} from './storage.js';
-
-const style = `
-.popup {
-  all: initial;
-  display: block;
-  position: relative;
-  padding: 24px;
-  border-radius: 12px;
-  background: #ffffff;
-  color: #1f1f1d;
-  font: 16px/1.6 system-ui, sans-serif;
-}
-h2 {
-  margin: 0 40px 12px 0;
-  font-size: 20px;
-  line-height: 1.4;
-}
-p {
-  margin: 0 0 16px;
-  white-space: pre-wrap;
-}
-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: 0 0 16px;
-  border-radius: 8px;
-}
-a {
-  display: block;
-  padding: 12px;
-  border-radius: 8px;
-  background: #c8352b;
-  color: #ffffff;
-  font-weight: 600;
-  text-align: center;
-  text-decoration: none;
-}
-button {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: 24px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-dialog {
-  width: min(90vw, 480px);
-  padding: 0;
-  border: none;
-  background: none;
-}
-dialog::backdrop {
-  background: rgb(0 0 0 / 0.5);
-}
-`;
 
 // A popup is shown again after 1 day at the earliest, so after 24 hours the records of the delivery server decide whether to show it again.
 const shownPopupMemoryMs = 24 * 60 * 60 * 1000;
@@ -177,50 +117,16 @@ export class PopupScheduler {
 }
 
 function showPopup(popup: Popup, track: (name: string) => void): void {
-  const host = document.createElement('madeleine-popup');
-  const root = host.attachShadow({mode: 'open'});
-  const css = document.createElement('style');
-  css.textContent = style;
-
-  const dialog = document.createElement('dialog');
-  dialog.setAttribute('aria-labelledby', 'headline');
-  // Reset the properties inherited from the website's CSS with all: initial on .popup.
-  const content = document.createElement('div');
-  content.className = 'popup';
-  const headline = document.createElement('h2');
-  headline.id = 'headline';
-  headline.textContent = popup.headline;
-  content.append(headline);
-  if (popup.body !== '') {
-    const body = document.createElement('p');
-    body.textContent = popup.body;
-    content.append(body);
-  }
-  if (popup.imageUrl !== '') {
-    const image = document.createElement('img');
-    image.src = popup.imageUrl;
-    image.alt = '';
-    content.append(image);
-  }
-  const action = document.createElement('a');
-  action.href = popup.buttonUrl;
-  action.textContent = popup.buttonLabel;
+  const {host, dialog, action, close} = createPopupElements(popup);
   action.addEventListener('click', () => track('popup_click'));
-  const close = document.createElement('button');
-  close.type = 'button';
   close.autofocus = true;
-  close.setAttribute('aria-label', 'Close');
-  close.textContent = '×';
   close.addEventListener('click', () => dialog.close());
-  content.append(action, close);
-  dialog.append(content);
   // A dialog opened with showModal closes on the Escape key and, when it closes, returns focus to the element that had it before it opened.
   dialog.addEventListener('close', () => {
     track('popup_close');
     host.remove();
   });
 
-  root.append(css, dialog);
   document.body.append(host);
   dialog.showModal();
   track('popup_impression');

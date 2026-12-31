@@ -274,10 +274,8 @@ func TestHandlerProtectsPages(t *testing.T) {
 
 	header := s.send(t, http.MethodGet, "/visitors", session, nil).Header()
 
-	for _, want := range []string{"frame-ancestors 'none'", "style-src 'self'"} {
-		if policy := header.Get("Content-Security-Policy"); !strings.Contains(policy, want) {
-			t.Errorf("Content-Security-Policy = %q, want %s", policy, want)
-		}
+	if policy, want := header.Get("Content-Security-Policy"), "frame-ancestors 'self'"; !strings.Contains(policy, want) {
+		t.Errorf("Content-Security-Policy = %q, want %s", policy, want)
 	}
 	if got := header.Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", got)

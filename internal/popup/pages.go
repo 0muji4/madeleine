@@ -97,7 +97,7 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 {{end}}</table>
 `))
 
-var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse(previewTemplate + `<!DOCTYPE html>
+var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
 {{if .Popup.ID}}<title>Edit popup</title>
@@ -105,7 +105,7 @@ var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse
 {{else}}<title>Register a popup</title>
 <h1>Register a popup</h1>
 {{end}}{{with .Message}}<p role="alert">{{.}}</p>
-{{end}}<form method="post" action="{{.Action}}" enctype="multipart/form-data">
+{{end}}<form id="popup" method="post" action="{{.Action}}" enctype="multipart/form-data">
 {{/* Enter in an input presses the first button of the form. */}}<p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 <p><label>Headline <input name="headline" value="{{.Popup.Headline}}" required></label>
 <p><label>Body <textarea name="body">{{.Popup.Body}}</textarea></label>
@@ -119,8 +119,9 @@ Choosing a new image replaces it. <label><input type="checkbox" name="remove_ima
 <fieldset>
 <legend>Preview</legend>
 <p>The popup with the entered values, on a computer and on a smartphone with a screen 390 pixels wide. The button in the preview opens the button URL in a new tab.
-{{/* No fragment, so that the browser shows the reason for rejecting an image at the top. */}}<p><button name="update_preview" value="1" formnovalidate>Update the preview</button>
-{{with .Preview}}{{template "preview" .}}{{end}}</fieldset>
+{{/* The CSS of a popup makes it narrower than 480 pixels only on a screen narrower than 534 pixels, so 640 pixels show it as a computer does. */}}<p><iframe src="/popups/preview" title="Popup on a computer" width="640" height="640"></iframe>
+<iframe src="/popups/preview" title="Popup on a smartphone" width="390" height="640"></iframe>
+</fieldset>
 <fieldset>
 <legend>Where to show</legend>
 <p><label><input type="checkbox" name="platform" value="web"{{if .Checked "web"}} checked{{end}}> Website</label>
@@ -204,6 +205,7 @@ The event that the popup encourages, and the conversion window. The results page
 <p><button>{{if .Popup.ID}}Save{{else}}Register{{end}}</button>
 </form>
 <p><a href="/popups">Back to the list</a></p>
+<script src="/static/form.js"></script>
 `))
 
 type listData struct {
@@ -230,8 +232,6 @@ type formData struct {
 	PropertyNames []string
 	// CountriesUnavailable is whether the delivery server cannot find the countries of users.
 	CountriesUnavailable bool
-	// WebsiteOrigin is the origin of the website.
-	WebsiteOrigin string
 }
 
 // Checked reports whether the checkbox of platform is checked.
@@ -373,7 +373,6 @@ func (p *Pages) renderForm(w http.ResponseWriter, r *http.Request, status int, d
 		return
 	}
 	data.PropertyNames = names
-	data.WebsiteOrigin = p.WebsiteOrigin
 	data.CountriesUnavailable = p.CountryDatabase == nil || !p.CountryDatabase.Loaded()
 	render(w, status, formTemplate, data)
 }
@@ -520,7 +519,7 @@ func (p *Pages) popupInPath(w http.ResponseWriter, r *http.Request) (Popup, bool
 const maxFormBytes = 1 << 20
 
 // popupInForm returns the popup in the form that the marketer sent. It returns false after writing the response
-// if the form cannot be registered, or if the marketer pressed a button for the audience or the preview instead of registering. current is the popup that the form changes.
+// if the form cannot be registered, or if the marketer pressed a button for the audience instead of registering. current is the popup that the form changes.
 func (p *Pages) popupInForm(w http.ResponseWriter, r *http.Request, current Popup) (Popup, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	if err := r.ParseMultipartForm(maxFormBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
@@ -538,7 +537,7 @@ func (p *Pages) popupInForm(w http.ResponseWriter, r *http.Request, current Popu
 		return Popup{}, false
 	}
 	audience := audienceInForm(r.PostForm, p.location)
-	if pressAudienceButton(r.PostForm, &audience) || r.PostForm.Has("update_preview") {
+	if pressAudienceButton(r.PostForm, &audience) {
 		p.renderEntered(w, r, http.StatusOK, current, imageHash, audience, err)
 		return Popup{}, false
 	}

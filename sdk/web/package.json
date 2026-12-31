@@ -16,6 +16,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:preview": "rolldown -c",
     "prepack": "npm run build",
     "typecheck": "tsc -p .",
     "test": "vitest run",
@@ -29,6 +30,7 @@
     "@types/node": "^26.6.12",
     "gts": "^7.0.0",
     "happy-dom": "^21.0.4",
+    "rolldown": "^1.4.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },

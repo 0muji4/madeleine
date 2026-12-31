@@ -165,7 +165,7 @@ When the browser, the delivery server, and PostgreSQL run on the same machine an
 
 ### Operator pages
 
-The pages for registering and changing popups get input fields for the audience. The fields are divided into the shared conditions and the "or" groups, and the marketer lists rows of behavior conditions in both. The marketer adds rows and groups with the buttons "Add a condition" and "Add a group", and removes a row with the button "Remove" next to it. When the marketer presses a button, the delivery server returns a page that keeps the values entered so far, as when updating the preview, and in which the row or the group is added or removed (DD: Registering popups). The delivery server does not register empty rows and empty groups.
+The pages for registering and changing popups get input fields for the audience. The fields are divided into the shared conditions and the "or" groups, and the marketer lists rows of behavior conditions in both. The marketer adds rows and groups with the buttons "Add a condition" and "Add a group", and removes a row with the button "Remove" next to it. When the marketer presses a button, the delivery server returns a page that keeps the values entered so far, as when an entered value is wrong, and in which the row or the group is added or removed (DD: Registering popups). The delivery server does not register empty rows and empty groups.
 
 Each time the delivery server returns this page, it shows the entered audience as a sentence (R4). When the marketer presses the button "Update the description", the marketer can check, before registering, a sentence that reflects the last values entered. The list page shows the audience as the same sentence.
 

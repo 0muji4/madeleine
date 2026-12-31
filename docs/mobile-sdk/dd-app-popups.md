@@ -49,7 +49,7 @@ For these reasons, this DD adopts the chosen design, in which the SDK draws with
 
 ### Registering the places to show popups
 
-For each popup, the delivery server stores which of the website, the iOS app, and the Android app to show it on, and the place to show it on each selected platform (R1). The place on the website is, as before, the path and the match type (exact match or prefix match). The places in the iOS app and the Android app are their screen names. Screen names have no hierarchy like paths, so the delivery server compares screen names by exact match. The delivery server accepts only registrations that select one or more platforms and enter a place for each selected platform.
+For each popup, the delivery server stores which of the website, the iOS app, and the Android app to show it on, and the place to show it on each selected platform (R1). The marketer selects a platform by entering the place for it. The place on the website is, as before, the path and the match type (exact match or prefix match). The places in the iOS app and the Android app are their screen names. Screen names have no hierarchy like paths, so the delivery server compares screen names by exact match. The delivery server accepts only registrations with a place for one or more platforms.
 
 The iOS app and the Android app have separate screen name fields because the same screen can have different screen names in the two apps. The screen names that the SDK measures automatically are class names (DD: Measuring app events), so, for example, the screen name of the home screen is HomeViewController on iOS and HomeActivity on Android.
 

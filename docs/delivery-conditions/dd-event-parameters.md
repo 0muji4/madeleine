@@ -79,7 +79,7 @@ The delivery server also includes, as before, the event names of behavior condit
 
 ### Operator pages
 
-The delivery server adds to the form a table of event parameter conditions, in which each row chooses the behavior condition row it belongs to. The marketer enters the parameter name, chooses a comparison, and enters, according to the comparison, a list of values, a number, or true or false. To include "no value" in a list of values, the marketer checks the checkbox next to the list. The comparison determines the type of the value: "Is one of" and "Is none of" compare strings, "Is true or false" compares booleans, "Has no value" checks that the parameter is absent, and the others compare numbers. The sentence of the audience shows a condition as a phrase such as "add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days".
+The marketer adds event parameter conditions inside the row of the behavior condition that they belong to (DD: Operator pages). The marketer enters the parameter name, chooses a comparison, and enters, according to the comparison, a list of values, a number, or true or false. To include "no value" in a list of values, the marketer checks the checkbox next to the list. The comparison determines the type of the value: "Is one of" and "Is none of" compare strings, "Is true or false" compares booleans, "Has no value" checks that the parameter is absent, and the others compare numbers. The sentence of the audience shows a condition as a phrase such as "add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days".
 
 ## References
 

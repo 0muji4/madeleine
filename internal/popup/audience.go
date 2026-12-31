@@ -3,7 +3,6 @@ package popup
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,9 +21,9 @@ const displayLayout = "2006-01-02 15:04"
 
 // Condition is one condition of an audience. Item and Comparison decide which of the other fields it uses.
 type Condition struct {
-	// Item is the value of one of items.
+	// Item is one of the keys of comparisons.
 	Item string `json:"item"`
-	// Comparison is the value of one of the comparisons of Item.
+	// Comparison is one of the comparisons of Item.
 	Comparison string `json:"comparison"`
 
 	// A condition on behavior counts the events with the name EventName, or the page views of Path, and compares the count with Times.
@@ -45,11 +44,9 @@ type Condition struct {
 	// StringValues and IncludesNoValue are the list of "in" and "not_in".
 	StringValues []string `json:"string_values"`
 	// IncludesNoValue is whether "no value" is in the list.
-	IncludesNoValue bool `json:"includes_no_value"`
-	// Number is NaN when the entered value is not a number.
-	Number *float64 `json:"number"`
-	// Time is the zero time when the entered value is not a time.
-	Time *time.Time `json:"time"`
+	IncludesNoValue bool       `json:"includes_no_value"`
+	Number          *float64   `json:"number"`
+	Time            *time.Time `json:"time"`
 	// Days is the number of days of "days_at_least" and "days_less_than".
 	Days    int    `json:"days"`
 	Version string `json:"version"`
@@ -58,15 +55,13 @@ type Condition struct {
 // ParameterCondition is a condition on the value of an event parameter.
 type ParameterCondition struct {
 	Name string `json:"name"`
-	// Comparison is the value of one of parameterComparisons.
+	// Comparison is one of parameterComparisons.
 	Comparison string `json:"comparison"`
 	// StringValues and IncludesNoValue are the list of "in" and "not_in".
 	StringValues    []string `json:"string_values"`
 	IncludesNoValue bool     `json:"includes_no_value"`
-	// Number is NaN when the entered value is not a number.
-	Number *float64 `json:"number"`
-	// Bool is nil when the entered value is neither true nor false.
-	Bool *bool `json:"bool"`
+	Number          *float64 `json:"number"`
+	Bool            *bool    `json:"bool"`
 }
 
 // UnmarshalJSON reads a from an array of the rows of popup_conditions, in order of group and row.
@@ -381,15 +376,12 @@ func listText(comparison string, values []string, includesNoValue bool) string {
 
 // numberText describes the comparison with number, such as "is at least 100".
 func numberText(comparison string, number float64) string {
-	return "is " + strings.ReplaceAll(comparison, "_", " ") + " " + formatNumber(&number)
+	return "is " + strings.ReplaceAll(comparison, "_", " ") + " " + formatNumber(number)
 }
 
-// formatNumber formats number as marketers enter it. nil and NaN are empty.
-func formatNumber(number *float64) string {
-	if number == nil || math.IsNaN(*number) {
-		return ""
-	}
-	return strconv.FormatFloat(*number, 'g', -1, 64)
+// formatNumber formats number as marketers enter it.
+func formatNumber(number float64) string {
+	return strconv.FormatFloat(number, 'g', -1, 64)
 }
 
 // quantity returns n with unit in the singular or the plural, such as "1 day" and "2 days".

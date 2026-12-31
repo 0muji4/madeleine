@@ -31,16 +31,18 @@ func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *
 	mux.HandleFunc("GET /visitors", references.Visitors)
 	mux.HandleFunc("GET /visitors/{id}", references.Events)
 	mux.HandleFunc("GET /api/popups", popups.List)
-	mux.HandleFunc("GET /popups/new", popups.NewForm)
+	mux.HandleFunc("POST /api/popups", popups.Create)
+	mux.HandleFunc("GET /api/popups/new", popups.New)
+	mux.HandleFunc("GET /api/popups/{id}", popups.Get)
+	mux.HandleFunc("PUT /api/popups/{id}", popups.Update)
+	mux.HandleFunc("POST /api/audience-sentence", popups.DescribeAudience)
+	mux.HandleFunc("POST /api/images", popups.AddImage)
 	mux.HandleFunc("GET /popups/preview", popups.Preview)
-	mux.HandleFunc("POST /popups", popups.Create)
-	mux.HandleFunc("GET /popups/{id}", popups.Edit)
-	mux.HandleFunc("POST /popups/{id}", popups.Update)
 	mux.HandleFunc("GET /popups/{id}/results", popups.Results)
 	mux.Handle("GET /static/", http.FileServerFS(popup.StaticFiles))
 	mux.HandleFunc("GET /live", liveViews.Show)
 	mux.HandleFunc("GET /user-properties", userProperties.Form)
 	mux.HandleFunc("POST /user-properties", userProperties.Import)
-	// The pages for registering and changing popups load it to show the uploaded image.
+	// The preview loads it to show the uploaded image.
 	mux.Handle("GET /madeleine/images/{hash}", images)
 }

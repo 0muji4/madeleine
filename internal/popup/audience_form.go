@@ -1,10 +1,10 @@
 package popup
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,156 +12,327 @@ import (
 	"time"
 )
 
-// choice is an option of a select element.
-type choice struct {
-	Value, Name string
-}
-
-// item is what a condition is about, with the comparisons to choose from. The first one is chosen in a new row.
-type item struct {
-	Value, Name string
-	Comparisons []choice
-}
-
 var (
-	listComparisons   = []choice{{"in", "Is one of"}, {"not_in", "Is none of"}}
-	numberComparisons = []choice{{"at_least", "At least"}, {"at_most", "At most"}, {"greater_than", "Greater than"}, {"less_than", "Less than"}}
-	dayComparisons    = []choice{{"days_at_least", "N days or more since"}, {"days_less_than", "Less than N days since"}}
-	noValue           = choice{"no_value", "Has no value"}
+	listComparisons   = []string{"in", "not_in"}
+	numberComparisons = []string{"at_least", "at_most", "greater_than", "less_than"}
+	dayComparisons    = []string{"days_at_least", "days_less_than"}
 )
 
-// items lists the items of conditions in the order of the select element.
-var items = []item{
-	{Value: "behavior", Name: "Number of events", Comparisons: []choice{{"at_least", "At least"}, {"less_than", "Fewer than"}}},
-	{Value: "first_use", Name: "First-use time", Comparisons: slices.Concat([]choice{{"from", "At or after"}, {"before", "Before"}}, dayComparisons)},
-	{Value: "language", Name: "Language", Comparisons: listComparisons},
-	{Value: "country", Name: "Country", Comparisons: listComparisons},
-	{Value: "app_version", Name: "App version", Comparisons: []choice{{"from", "At or above"}, {"before", "Before"}, noValue}},
-	{Value: "user_property", Name: "User property", Comparisons: slices.Concat(listComparisons, numberComparisons, dayComparisons, []choice{noValue})},
+// comparisons has the comparisons of the conditions on each item.
+var comparisons = map[string][]string{
+	"behavior":      {"at_least", "less_than"},
+	"first_use":     slices.Concat([]string{"from", "before"}, dayComparisons),
+	"language":      listComparisons,
+	"country":       listComparisons,
+	"app_version":   {"from", "before", "no_value"},
+	"user_property": slices.Concat(listComparisons, numberComparisons, dayComparisons, []string{"no_value"}),
 }
 
 // parameterComparisons are the comparisons of event parameter conditions.
-var parameterComparisons = slices.Concat(listComparisons, numberComparisons, []choice{{"is", "Is true or false"}, noValue})
+var parameterComparisons = slices.Concat(listComparisons, numberComparisons, []string{"is", "no_value"})
 
-// findItem returns the item whose Value is value. It returns false if there is none.
-func findItem(value string) (item, bool) {
-	i := slices.IndexFunc(items, func(it item) bool { return it.Value == value })
-	if i < 0 {
-		return item{}, false
+// enteredAudience is an audience as the form holds it.
+type enteredAudience struct {
+	Shared []enteredCondition   `json:"shared"`
+	Groups [][]enteredCondition `json:"groups"`
+}
+
+// enteredCondition is a condition as the form holds it, with each input as the string that the marketer entered.
+type enteredCondition struct {
+	Item       string `json:"item"`
+	Comparison string `json:"comparison"`
+
+	// These are the inputs of a condition on behavior.
+	EventName  string             `json:"event_name"`
+	Path       string             `json:"path"`
+	PathMatch  string             `json:"path_match"`
+	Times      string             `json:"times"`
+	PastDays   string             `json:"past_days"`
+	Parameters []enteredParameter `json:"parameters"`
+
+	PropertyName string `json:"property_name"`
+	// Value is a list separated by commas, a number, a number of days, a time in datetimeLayout or an app version, depending on Item and Comparison.
+	Value           string `json:"value"`
+	IncludesNoValue bool   `json:"includes_no_value"`
+}
+
+// enteredParameter is an event parameter condition as the form holds it.
+type enteredParameter struct {
+	Name       string `json:"name"`
+	Comparison string `json:"comparison"`
+	// Value is a list separated by commas, a number, or "true" or "false", depending on Comparison.
+	Value           string `json:"value"`
+	IncludesNoValue bool   `json:"includes_no_value"`
+}
+
+// newEnteredAudience returns a as the form holds it, with times in location.
+func newEnteredAudience(a Audience, location *time.Location) enteredAudience {
+	// The script repeats over the arrays, and fails on null.
+	entered := enteredAudience{Shared: newEnteredConditions(a.Shared, location), Groups: make([][]enteredCondition, len(a.Groups))}
+	for i, group := range a.Groups {
+		entered.Groups[i] = newEnteredConditions(group, location)
 	}
-	return items[i], true
+	return entered
 }
 
-// offers reports whether value is the Value of one of choices.
-func offers(choices []choice, value string) bool {
-	return slices.ContainsFunc(choices, func(c choice) bool { return c.Value == value })
-}
-
-// place returns the conditions of the place number: 0 for the shared conditions, and 1 or more for a group.
-// A number that the form does not have is the shared conditions.
-func (a *Audience) place(number int) *[]Condition {
-	if number < 1 || number > len(a.Groups) {
-		return &a.Shared
+func newEnteredConditions(conditions []Condition, location *time.Location) []enteredCondition {
+	entered := make([]enteredCondition, len(conditions))
+	for i, c := range conditions {
+		entered[i] = newEnteredCondition(c, location)
 	}
-	return &a.Groups[number-1]
+	return entered
 }
 
-// audienceInForm returns the audience in the form, including its empty rows and empty groups. It does not validate the values.
-// The form has one group field per group, and numbers the rows of all places from 1, as in condition.1.item.
-func audienceInForm(form url.Values, location *time.Location) Audience {
-	parameters := parameterConditionsInForm(form)
-	a := Audience{Groups: make([][]Condition, len(form["group"]))}
-	for row := 1; form.Has(conditionField(row, "item")); row++ {
-		c := conditionInForm(form, row, location)
-		c.ParameterConditions = parameters[row]
-		number, _ := strconv.Atoi(form.Get(conditionField(row, "place")))
-		place := a.place(number)
-		*place = append(*place, c)
+func newEnteredCondition(c Condition, location *time.Location) enteredCondition {
+	e := enteredCondition{
+		Item:            c.Item,
+		Comparison:      c.Comparison,
+		EventName:       c.EventName,
+		Path:            c.Path,
+		PathMatch:       cmp.Or(c.PathMatch, "exact"),
+		Times:           formatCount(c.Times),
+		PastDays:        formatCount(c.PastDays),
+		Parameters:      make([]enteredParameter, len(c.ParameterConditions)),
+		PropertyName:    c.PropertyName,
+		IncludesNoValue: c.IncludesNoValue,
 	}
-	return a
-}
-
-// conditionField returns the name of the field name in the condition row row.
-func conditionField(row int, name string) string {
-	return fmt.Sprintf("condition.%d.%s", row, name)
-}
-
-// parameterField returns the name of the field name in the event parameter condition row row.
-func parameterField(row int, name string) string {
-	return fmt.Sprintf("parameter.%d.%s", row, name)
-}
-
-// conditionInForm returns the condition in the row row of the form.
-// It marks a value that cannot be parsed, and a value in the input that the comparison does not use, so that the row is not empty and Condition.check rejects it.
-func conditionInForm(form url.Values, row int, location *time.Location) Condition {
-	field := func(name string) string { return strings.TrimSpace(form.Get(conditionField(row, name))) }
-	c := Condition{Item: field("item"), Comparison: field("comparison")}
-	if c.Item == "behavior" {
-		c.EventName, c.Path = field("event_name"), field("path")
-		c.Times, c.PastDays = parseCount(field("times")), parseCount(field("past_days"))
-		// Browsers send the match also for a row with an event name.
-		if c.Path != "" {
-			c.PathMatch = field("path_match")
-		}
-		return c
+	for i, pc := range c.ParameterConditions {
+		e.Parameters[i] = newEnteredParameter(pc)
 	}
-	c.PropertyName = field("property_name")
-	value := field("value")
 	switch c.Comparison {
 	case "in", "not_in":
-		c.StringValues, c.IncludesNoValue = splitList(value), form.Has(conditionField(row, "no_value"))
-		for i, v := range c.StringValues {
-			switch c.Item {
-			case "language":
-				c.StringValues[i] = strings.ToLower(v)
-			case "country":
-				c.StringValues[i] = strings.ToUpper(v)
-			}
+		e.Value = strings.Join(c.StringValues, ", ")
+	case "at_least", "at_most", "greater_than", "less_than":
+		// A condition on behavior also has these comparisons, but no Number.
+		if c.Number != nil {
+			e.Value = formatNumber(*c.Number)
+		}
+	case "days_at_least", "days_less_than":
+		e.Value = formatCount(c.Days)
+	case "from", "before":
+		e.Value = c.Version
+		if c.Time != nil {
+			e.Value = c.Time.In(location).Format(datetimeLayout)
+		}
+	}
+	return e
+}
+
+func newEnteredParameter(c ParameterCondition) enteredParameter {
+	e := enteredParameter{Name: c.Name, Comparison: c.Comparison, IncludesNoValue: c.IncludesNoValue}
+	switch c.Comparison {
+	case "in", "not_in":
+		e.Value = strings.Join(c.StringValues, ", ")
+	case "at_least", "at_most", "greater_than", "less_than":
+		e.Value = formatNumber(*c.Number)
+	case "is":
+		e.Value = strconv.FormatBool(*c.Bool)
+	}
+	return e
+}
+
+// formatCount formats n as the form holds it: an empty string if n is 0, which means that there is no value.
+func formatCount(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
+}
+
+// parse returns the audience of e without the empty conditions and groups, with times interpreted in location.
+// If a value is invalid, it returns a formError, whose field is a condition such as "shared.0" or "groups.1.0", or a place such as "groups.1".
+func (e enteredAudience) parse(location *time.Location) (Audience, error) {
+	var a Audience
+	var err error
+	if a.Shared, err = parseConditions(e.Shared, "shared", location); err != nil {
+		return Audience{}, err
+	}
+	for i, group := range e.Groups {
+		conditions, err := parseConditions(group, fmt.Sprintf("groups.%d", i), location)
+		if err != nil {
+			return Audience{}, err
+		}
+		if conditions != nil {
+			a.Groups = append(a.Groups, conditions)
+		}
+	}
+	return a, nil
+}
+
+// parseConditions returns the conditions of the place whose field is place, without the empty ones.
+func parseConditions(entered []enteredCondition, place string, location *time.Location) ([]Condition, error) {
+	var conditions []Condition
+	for i, e := range entered {
+		if e.empty() {
+			continue
+		}
+		c, err := e.parse(location)
+		if err != nil {
+			return nil, &formError{field: fmt.Sprintf("%s.%d", place, i), message: err.Error()}
+		}
+		conditions = append(conditions, c)
+	}
+	if err := checkRanges(conditions); err != nil {
+		return nil, &formError{field: place, message: err.Error()}
+	}
+	return conditions, nil
+}
+
+// empty reports whether the marketer entered nothing in e. "Has no value" needs no other input, so a condition with it is never empty.
+func (e enteredCondition) empty() bool {
+	return e.Comparison != "no_value" && !e.IncludesNoValue && len(e.Parameters) == 0 &&
+		strings.TrimSpace(e.EventName+e.Path+e.Times+e.PastDays+e.PropertyName+e.Value) == ""
+}
+
+// countryCodePattern matches an uppercase two-letter country code of ISO 3166-1.
+var countryCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// languageTagPattern matches a language tag in which letters and digits are joined by hyphens.
+var languageTagPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+var errParametersWithoutEvent = errors.New("Event parameter conditions apply only to a condition with an event name.")
+
+// parse returns the condition of e, or an error, whose text is for marketers, if a value is invalid.
+func (e enteredCondition) parse(location *time.Location) (Condition, error) {
+	if !slices.Contains(comparisons[e.Item], e.Comparison) {
+		return Condition{}, errors.New("Choose how to compare.")
+	}
+	if e.Item == "behavior" {
+		return e.parseBehavior()
+	}
+	if len(e.Parameters) > 0 {
+		return Condition{}, errParametersWithoutEvent
+	}
+	c := Condition{Item: e.Item, Comparison: e.Comparison}
+	if c.Item == "user_property" {
+		c.PropertyName = strings.TrimSpace(e.PropertyName)
+		if c.PropertyName == "" {
+			return Condition{}, errors.New("Choose a user property.")
+		}
+	}
+	var err error
+	switch c.Comparison {
+	case "in", "not_in":
+		c.IncludesNoValue = e.IncludesNoValue
+		c.StringValues, err = parseList(c.Item, e.Value)
+		if err == nil && len(c.StringValues) == 0 && !c.IncludesNoValue {
+			err = errors.New("Enter the values, separated by commas, or check \"No value\".")
 		}
 	case "at_least", "at_most", "greater_than", "less_than":
-		c.Number = parseNumber(value)
+		number, ok := parseNumber(e.Value)
+		if !ok {
+			err = errors.New("Enter a number.")
+		}
+		c.Number = &number
 	case "days_at_least", "days_less_than":
-		c.Days = parseCount(value)
-		if value == "" && field("time") != "" {
-			c.Days = -1
+		var ok bool
+		if c.Days, ok = parseCount(e.Value); !ok {
+			err = errors.New("Enter an integer of 1 or more as the days.")
 		}
 	case "from", "before":
 		if c.Item == "app_version" {
-			c.Version = value
-		} else if at := field("time"); at != "" || value != "" {
-			t, _ := time.ParseInLocation(datetimeLayout, at, location)
-			c.Time = &t
+			c.Version = strings.TrimSpace(e.Value)
+			if _, ok := parseVersion(c.Version); !ok {
+				err = errors.New("Enter an app version as numbers separated by dots, such as 3.2.0.")
+			}
+			break
 		}
+		at, parseErr := time.ParseInLocation(datetimeLayout, e.Value, location)
+		if parseErr != nil {
+			err = errors.New("Enter a date and time.")
+		}
+		c.Time = &at
 	}
-	return c
+	if err != nil {
+		return Condition{}, err
+	}
+	return c, nil
 }
 
-// parameterConditionsInForm returns the non-empty event parameter condition rows of the form, by the number of the condition row they belong to.
-// It marks a value that cannot be parsed, so that ParameterCondition.check rejects it.
-func parameterConditionsInForm(form url.Values) map[int][]ParameterCondition {
-	conditions := map[int][]ParameterCondition{}
-	for row := 1; form.Has(parameterField(row, "name")); row++ {
-		field := func(name string) string { return strings.TrimSpace(form.Get(parameterField(row, name))) }
-		value := field("value")
-		c := ParameterCondition{Name: field("name"), Comparison: field("comparison")}
-		if c.Name == "" && value == "" && !form.Has(parameterField(row, "no_value")) {
-			continue
-		}
-		switch c.Comparison {
-		case "in", "not_in":
-			c.StringValues, c.IncludesNoValue = splitList(value), form.Has(parameterField(row, "no_value"))
-		case "at_least", "at_most", "greater_than", "less_than":
-			c.Number = parseNumber(value)
-		case "is":
-			if value == "true" || value == "false" {
-				b := value == "true"
-				c.Bool = &b
-			}
-		}
-		condition, _ := strconv.Atoi(field("condition"))
-		conditions[condition] = append(conditions[condition], c)
+// parseBehavior returns the condition of e, a condition on behavior, or an error if a value is invalid.
+func (e enteredCondition) parseBehavior() (Condition, error) {
+	c := Condition{Item: e.Item, Comparison: e.Comparison, EventName: strings.TrimSpace(e.EventName), Path: strings.TrimSpace(e.Path)}
+	if (c.EventName == "") == (c.Path == "") {
+		return Condition{}, errors.New("Enter either an event name or a page view path, not both.")
 	}
-	return conditions
+	if c.Path != "" {
+		if !isPath(c.Path) {
+			return Condition{}, errors.New("Enter a page view path that starts with /.")
+		}
+		if e.PathMatch != "exact" && e.PathMatch != "prefix" {
+			return Condition{}, errors.New("Choose how to match the path.")
+		}
+		if len(e.Parameters) > 0 {
+			return Condition{}, errParametersWithoutEvent
+		}
+		c.PathMatch = e.PathMatch
+	}
+	var ok bool
+	if c.Times, ok = parseCount(e.Times); !ok {
+		return Condition{}, errors.New("Enter an integer of 1 or more as the count.")
+	}
+	if strings.TrimSpace(e.PastDays) != "" {
+		if c.PastDays, ok = parseCount(e.PastDays); !ok || c.PastDays > 30 {
+			return Condition{}, errors.New("Enter an integer from 1 to 30 as the past days, or leave it empty.")
+		}
+	}
+	for _, p := range e.Parameters {
+		pc, err := p.parse()
+		if err != nil {
+			return Condition{}, err
+		}
+		c.ParameterConditions = append(c.ParameterConditions, pc)
+	}
+	return c, nil
+}
+
+// parse returns the condition of e, or an error, whose text is for marketers, if a value is invalid.
+func (e enteredParameter) parse() (ParameterCondition, error) {
+	c := ParameterCondition{Name: strings.TrimSpace(e.Name), Comparison: e.Comparison}
+	if c.Name == "" {
+		return ParameterCondition{}, errors.New("Enter the name of each event parameter.")
+	}
+	if !slices.Contains(parameterComparisons, c.Comparison) {
+		return ParameterCondition{}, fmt.Errorf("Choose how to compare the event parameter %s.", c.Name)
+	}
+	switch c.Comparison {
+	case "in", "not_in":
+		c.StringValues, c.IncludesNoValue = splitList(e.Value), e.IncludesNoValue
+		if len(c.StringValues) == 0 && !c.IncludesNoValue {
+			return ParameterCondition{}, fmt.Errorf("Enter the values of the event parameter %s, separated by commas, or check \"No value\".", c.Name)
+		}
+	case "at_least", "at_most", "greater_than", "less_than":
+		number, ok := parseNumber(e.Value)
+		if !ok {
+			return ParameterCondition{}, fmt.Errorf("Enter a number for the event parameter %s.", c.Name)
+		}
+		c.Number = &number
+	case "is":
+		if e.Value != "true" && e.Value != "false" {
+			return ParameterCondition{}, fmt.Errorf("Choose true or false for the event parameter %s.", c.Name)
+		}
+		c.Bool = new(e.Value == "true")
+	}
+	return c, nil
+}
+
+// parseList returns the non-empty values in s, which are separated by commas, in the letter case in which the values of item are compared.
+func parseList(item, s string) ([]string, error) {
+	switch item {
+	case "language":
+		languages := splitList(strings.ToLower(s))
+		if slices.ContainsFunc(languages, func(l string) bool { return !languageTagPattern.MatchString(l) }) {
+			return nil, errors.New("Enter language tags such as ja or en-US, separated by commas.")
+		}
+		return languages, nil
+	case "country":
+		countries := splitList(strings.ToUpper(s))
+		if slices.ContainsFunc(countries, func(c string) bool { return !countryCodePattern.MatchString(c) }) {
+			return nil, errors.New("Enter two-letter country codes such as JP, separated by commas.")
+		}
+		return countries, nil
+	}
+	return splitList(s), nil
 }
 
 // splitList returns the non-empty values in s, which are separated by commas.
@@ -175,212 +346,16 @@ func splitList(s string) []string {
 	return values
 }
 
-// parseCount returns the integer s, 0 if s is empty, and -1 if s is not an integer of 1 or more that fits in an integer column.
-func parseCount(s string) int {
-	if s == "" {
-		return 0
-	}
-	n, err := strconv.ParseInt(s, 10, 32)
-	if err != nil || n < 1 {
-		return -1
-	}
-	return int(n)
+// parseCount returns the integer s. ok is false if s is not an integer of 1 or more that fits in an integer column.
+func parseCount(s string) (n int, ok bool) {
+	n64, err := strconv.ParseInt(strings.TrimSpace(s), 10, 32)
+	return int(n64), err == nil && n64 >= 1
 }
 
-// parseNumber returns the number s, nil if s is empty, and NaN if s is not a finite number.
-func parseNumber(s string) *float64 {
-	if s == "" {
-		return nil
-	}
-	n, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsInf(n, 0) {
-		n = math.NaN()
-	}
-	return &n
-}
-
-// pressAudienceButton changes a in the way of the button for the audience that sent the form. It returns false if another button sent the form.
-func pressAudienceButton(form url.Values, a *Audience) bool {
-	switch {
-	case form.Has("add_condition"):
-		number := form.Get("add_condition")
-		added, ok := findItem(form.Get("new_item." + number))
-		if !ok {
-			return true
-		}
-		n, _ := strconv.Atoi(number)
-		place := a.place(n)
-		*place = append(*place, Condition{Item: added.Value, Comparison: added.Comparisons[0].Value})
-	case form.Has("remove_condition"):
-		row, _ := strconv.Atoi(form.Get("remove_condition"))
-		a.remove(row)
-	case form.Has("add_group"):
-		a.Groups = append(a.Groups, nil)
-	case form.Has("update_description"):
-	default:
-		return false
-	}
-	return true
-}
-
-// remove removes the row whose number is row, counted from 1 over all places.
-func (a *Audience) remove(row int) {
-	for number := range len(a.Groups) + 1 {
-		place := a.place(number)
-		if row >= 1 && row <= len(*place) {
-			*place = slices.Delete(*place, row-1, row)
-			return
-		}
-		row -= len(*place)
-	}
-}
-
-// entered returns a without its empty rows and empty groups, or a formError with the number of the row if a row cannot be registered.
-func (a Audience) entered() (Audience, error) {
-	var entered Audience
-	row := 0
-	for number := range len(a.Groups) + 1 {
-		var conditions []Condition
-		for _, c := range *a.place(number) {
-			row++
-			if c.empty() {
-				continue
-			}
-			if err := c.check(); err != nil {
-				return Audience{}, &formError{field: fmt.Sprintf("condition.%d", row), message: fmt.Sprintf("Condition %d: %v", row, err)}
-			}
-			conditions = append(conditions, c)
-		}
-		if err := checkRanges(conditions); err != nil {
-			return Audience{}, &formError{field: "audience", message: err.Error()}
-		}
-		if number == 0 {
-			entered.Shared = conditions
-		} else if conditions != nil {
-			entered.Groups = append(entered.Groups, conditions)
-		}
-	}
-	return entered, nil
-}
-
-// empty reports whether the marketer entered nothing in the row of c. "Has no value" needs no other input, so its row is never empty.
-func (c Condition) empty() bool {
-	return c.Comparison != "no_value" && !c.IncludesNoValue &&
-		c.EventName == "" && c.Path == "" && c.Times == 0 && c.PastDays == 0 && c.ParameterConditions == nil &&
-		c.PropertyName == "" && len(c.StringValues) == 0 && c.Number == nil && c.Time == nil && c.Days == 0 && c.Version == ""
-}
-
-// countryCodePattern matches an uppercase two-letter country code of ISO 3166-1.
-var countryCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
-
-// languageTagPattern matches a language tag in which letters and digits are joined by hyphens.
-var languageTagPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-
-var errParametersWithoutEvent = errors.New("event parameter conditions apply only to a condition with an event name.")
-
-// check returns an error, whose text is for marketers, if c cannot be registered.
-func (c Condition) check() error {
-	it, ok := findItem(c.Item)
-	if !ok || !offers(it.Comparisons, c.Comparison) {
-		return errors.New("choose how to compare.")
-	}
-	if c.Item == "behavior" {
-		return c.checkBehavior()
-	}
-	if c.ParameterConditions != nil {
-		return errParametersWithoutEvent
-	}
-	if c.Item == "user_property" && c.PropertyName == "" {
-		return errors.New("choose a user property.")
-	}
-	switch c.Comparison {
-	case "in", "not_in":
-		if len(c.StringValues) == 0 && !c.IncludesNoValue {
-			return errors.New("enter the values, separated by commas, or check \"No value\".")
-		}
-		if c.Item == "language" && slices.ContainsFunc(c.StringValues, func(v string) bool { return !languageTagPattern.MatchString(v) }) {
-			return errors.New("enter language tags such as ja or en-US, separated by commas.")
-		}
-		if c.Item == "country" && slices.ContainsFunc(c.StringValues, func(v string) bool { return !countryCodePattern.MatchString(v) }) {
-			return errors.New("enter two-letter country codes such as JP, separated by commas.")
-		}
-	case "at_least", "at_most", "greater_than", "less_than":
-		return checkNumber(c.Number)
-	case "days_at_least", "days_less_than":
-		if c.Days < 1 {
-			return errors.New("enter an integer of 1 or more as the days.")
-		}
-	case "from", "before":
-		if c.Item == "app_version" {
-			if _, ok := parseVersion(c.Version); !ok {
-				return errors.New("enter an app version as numbers separated by dots, such as 3.2.0.")
-			}
-		} else if c.Time == nil || c.Time.IsZero() {
-			return errors.New("enter a date and time.")
-		}
-	}
-	return nil
-}
-
-// checkBehavior returns an error if c, a condition on behavior, cannot be registered.
-func (c Condition) checkBehavior() error {
-	if (c.EventName == "") == (c.Path == "") {
-		return errors.New("enter either an event name or a page view path, not both.")
-	}
-	if c.Path != "" && !isPath(c.Path) {
-		return errors.New("enter a page view path that starts with /.")
-	}
-	if c.Path != "" && c.PathMatch != "exact" && c.PathMatch != "prefix" {
-		return errors.New("choose how to match the path.")
-	}
-	if c.Times < 1 {
-		return errors.New("enter an integer of 1 or more as the count.")
-	}
-	if c.PastDays < 0 || c.PastDays > 30 {
-		return errors.New("enter an integer from 1 to 30 as the past days, or leave it empty.")
-	}
-	if c.Path != "" && c.ParameterConditions != nil {
-		return errParametersWithoutEvent
-	}
-	for _, pc := range c.ParameterConditions {
-		if err := pc.check(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// check returns an error, whose text is for marketers, if c cannot be registered.
-func (c ParameterCondition) check() error {
-	if c.Name == "" {
-		return errors.New("enter the name of each event parameter.")
-	}
-	if !offers(parameterComparisons, c.Comparison) {
-		return fmt.Errorf("choose how to compare the event parameter %s.", c.Name)
-	}
-	switch c.Comparison {
-	case "in", "not_in":
-		if len(c.StringValues) == 0 && !c.IncludesNoValue {
-			return fmt.Errorf("enter the values of the event parameter %s, separated by commas, or check \"No value\".", c.Name)
-		}
-	case "at_least", "at_most", "greater_than", "less_than":
-		if err := checkNumber(c.Number); err != nil {
-			return fmt.Errorf("enter a number for the event parameter %s.", c.Name)
-		}
-	case "is":
-		if c.Bool == nil {
-			return fmt.Errorf("enter true or false for the event parameter %s.", c.Name)
-		}
-	}
-	return nil
-}
-
-// checkNumber returns an error if number is not entered or is not a number.
-func checkNumber(number *float64) error {
-	if number == nil || math.IsNaN(*number) {
-		return errors.New("enter a number.")
-	}
-	return nil
+// parseNumber returns the number s. ok is false if s is not a finite number.
+func parseNumber(s string) (n float64, ok bool) {
+	n, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return n, err == nil && !math.IsInf(n, 0) && !math.IsNaN(n)
 }
 
 // checkRanges returns an error, whose text is for marketers, if no first-use time or no app version meets all of conditions.

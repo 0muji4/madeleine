@@ -153,6 +153,7 @@ func TestHandlerServesPagesAfterLogin(t *testing.T) {
 	}{
 		{path: "/api/operator", want: `{"name":"Tanaka"}`},
 		{path: "/api/popups", want: "page"},
+		{path: "/popups/preview", want: "page"},
 		{path: "/visitors", want: "page"},
 	}
 	for _, tt := range tests {
@@ -169,7 +170,7 @@ func TestHandlerServesPagesAfterLogin(t *testing.T) {
 func TestHandlerServesDrawnPagesToEveryone(t *testing.T) {
 	t.Parallel()
 	s := newTestServer(t)
-	for _, path := range []string{"/", "/register", "/popups"} {
+	for _, path := range []string{"/", "/register", "/popups", "/popups/new", "/popups/1"} {
 		t.Run(path, func(t *testing.T) {
 			rec := s.send(t, http.MethodGet, path, "", nil)
 
@@ -191,7 +192,7 @@ func TestHandlerShowsLoginScreenWithoutSession(t *testing.T) {
 	}{
 		{name: "page", method: http.MethodGet, path: "/visitors"},
 		{name: "unknown_path", method: http.MethodGet, path: "/not-found"},
-		{name: "form", method: http.MethodPost, path: "/popups"},
+		{name: "form", method: http.MethodPost, path: "/user-properties"},
 		{name: "unknown_session", method: http.MethodGet, path: "/visitors", session: "unknown"},
 	}
 	for _, tt := range tests {

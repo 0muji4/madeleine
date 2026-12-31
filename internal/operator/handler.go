@@ -53,13 +53,17 @@ func NewHandler(store *Store, origin *url.URL, pages http.Handler) (*Handler, er
 	h.mux.HandleFunc("GET /{$}", showPage)
 	h.mux.HandleFunc("GET /register", showPage)
 	h.mux.HandleFunc("GET /popups", showPage)
+	h.mux.HandleFunc("GET /popups/{id}", showPage)
 	h.mux.HandleFunc("GET /api/operator", h.requireLogin(showOperator))
 	h.mux.HandleFunc("POST /register/options", h.registerOptions)
 	h.mux.HandleFunc("POST /register", h.register)
 	h.mux.HandleFunc("POST /login/options", h.loginOptions)
 	h.mux.HandleFunc("POST /login", h.login)
 	h.mux.HandleFunc("POST /logout", h.logout)
-	h.mux.HandleFunc("/", h.requireLogin(func(w http.ResponseWriter, r *http.Request, _ operator) { pages.ServeHTTP(w, r) }))
+	servePages := h.requireLogin(func(w http.ResponseWriter, r *http.Request, _ operator) { pages.ServeHTTP(w, r) })
+	// Without its own pattern, this page would match the one of a popup.
+	h.mux.HandleFunc("GET /popups/preview", servePages)
+	h.mux.HandleFunc("/", servePages)
 	return h, nil
 }
 

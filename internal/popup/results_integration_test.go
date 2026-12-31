@@ -7,10 +7,8 @@ import (
 	"context"
 	"errors"
 	"io"
-	"maps"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -332,61 +330,6 @@ func TestResultsShowTheVerdictWhenTheResultsNoLongerChange(t *testing.T) {
 			}
 			if strings.Contains(rec.Body.String(), tt.dontWant) {
 				t.Errorf("GET /popups/%s/results at %v: body contains %q:\n%s", coupon.ID, tt.now, tt.dontWant, rec.Body)
-			}
-		})
-	}
-}
-
-func TestPagesLockTheDeliveryPeriodAfterTheVerdictAppears(t *testing.T) {
-	t.Parallel()
-	pool := pgtest.NewPool(t)
-	pages := NewPages(pool, jst)
-	registered := validForm()
-	registered.Set("holdout_percent", "20")
-	registered.Set("conversion_event_name", "purchase")
-	registered.Set("conversion_window_days", "1")
-	popup, err := parseForm(registered, jst)
-	if err != nil {
-		t.Fatalf("parsing a valid form: %v", err)
-	}
-	extended := maps.Clone(registered)
-	extended.Set("ends_at", "2027-01-20T00:00")
-	renamed := maps.Clone(registered)
-	renamed.Set("headline", "Year-end sale is over")
-	const wantMessage = "The delivery period cannot change after the verdict appears."
-	// The verdict appears at 2027-01-05 00:00.
-	tests := []struct {
-		name       string
-		now        time.Time
-		form       url.Values
-		wantStatus int
-	}{
-		{name: "period_a_minute_before", now: time.Date(2027, 1, 4, 23, 59, 0, 0, jst), form: extended, wantStatus: http.StatusSeeOther},
-		{name: "period_on_time", now: time.Date(2027, 1, 5, 0, 0, 0, 0, jst), form: extended, wantStatus: http.StatusBadRequest},
-		{name: "headline_on_time", now: time.Date(2027, 1, 5, 0, 0, 0, 0, jst), form: renamed, wantStatus: http.StatusSeeOther},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			id := registerPopup(t, pool, popup)
-			pages.now = func() time.Time { return tt.now }
-			update := formRequest("/popups/"+id, tt.form)
-			update.SetPathValue("id", id)
-			rec := httptest.NewRecorder()
-
-			pages.Update(rec, update)
-
-			if rec.Code != tt.wantStatus {
-				t.Errorf("POST /popups/%s: status = %d, want %d", id, rec.Code, tt.wantStatus)
-			}
-			if tt.wantStatus != http.StatusBadRequest {
-				return
-			}
-			body := rec.Body.String()
-			if !strings.Contains(body, wantMessage) {
-				t.Errorf("POST /popups/%s: body does not contain %q:\n%s", id, wantMessage, body)
-			}
-			if got, want := submittedValues(t, strings.NewReader(body)).Get("ends_at"), registered.Get("ends_at"); got != want {
-				t.Errorf("POST /popups/%s: the form shows the end %q, want the registered %q", id, got, want)
 			}
 		})
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,8 +91,8 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup) error {
 
 // insertAudience stores a, in order, as the audience of the popup whose ID is popupID.
 func insertAudience(ctx context.Context, tx pgx.Tx, popupID string, a Audience) error {
-	for number := range len(a.Groups) + 1 {
-		for i, c := range *a.place(number) {
+	for number, conditions := range slices.Concat([][]Condition{a.Shared}, a.Groups) {
+		for i, c := range conditions {
 			if err := insertCondition(ctx, tx, popupID, number, i+1, c); err != nil {
 				return err
 			}

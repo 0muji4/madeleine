@@ -8,15 +8,15 @@ describe('the button of a popup', () => {
   it.each([
     {
       name: 'the color of the popup',
-      buttonColor: '#ffd400',
-      background: '#ffd400',
-      label: '#000000',
+      buttonColor: '#c8352b',
+      background: '#c8352b',
+      label: '#ffffff',
     },
     {
       name: 'the color of the template without one',
       buttonColor: '',
-      background: '#c8352b',
-      label: '#ffffff',
+      background: '#ffd400',
+      label: '#000000',
     },
   ])('has $name', ({buttonColor, background, label}) => {
     const {action} = createPopupElements(create(PopupSchema, {buttonColor}));

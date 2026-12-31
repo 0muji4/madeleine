@@ -216,7 +216,7 @@ internal class PopupDialog(private val serverUrl: String, private val frontActiv
 
     private companion object {
         val TEXT = Color.rgb(0x1f, 0x1f, 0x1d)
-        val ACCENT = Color.rgb(0xc8, 0x35, 0x2b)
+        val ACCENT = Color.rgb(0xff, 0xd4, 0x00)
         const val TIMEOUT_MILLIS = 10_000
     }
 }

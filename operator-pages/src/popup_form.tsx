@@ -30,7 +30,7 @@ import {FileButton} from './file_button.js';
 import {Preview} from './preview.js';
 
 /** The color of the button in the template, which the SDK uses for a popup without button_color. */
-const templateButtonColor = '#c8352b';
+const templateButtonColor = '#ffd400';
 
 /** The names of the string values of a popup. */
 type TextFieldName = {

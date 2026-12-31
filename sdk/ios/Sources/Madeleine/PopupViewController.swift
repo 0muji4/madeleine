@@ -4,7 +4,7 @@
   /// Draws the modal template of a popup over the screen in front: the headline, the body, the image, the button and the close button.
   final class PopupViewController: UIViewController {
     private static let text = UIColor(red: 0x1f / 255, green: 0x1f / 255, blue: 0x1d / 255, alpha: 1)
-    private static let accent = RGBColor(red: 0xc8 / 255, green: 0x35 / 255, blue: 0x2b / 255)
+    private static let accent = RGBColor(red: 0xff / 255, green: 0xd4 / 255, blue: 0)
 
     private let popup: Madeleine_V1_Popup
     private let image: UIImage?

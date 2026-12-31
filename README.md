@@ -14,7 +14,7 @@ Madeleine is an open source web engagement tool. Its SDKs record what users do o
 
 Marketers register the popup on the operator pages, without a release:
 
-![A marketer enters a coupon popup, tries colors for its button in the preview, chooses the audience, and registers it](docs/images/register.gif)
+![A marketer enters a coupon popup, changes its button from yellow to red, chooses the audience, and registers it](docs/images/register.gif)
 
 The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste of a madeleine brings back the narrator's past. In the same way, one action of a user triggers an engagement based on the behavior that the user has built up.
 

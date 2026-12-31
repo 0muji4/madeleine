@@ -60,7 +60,7 @@ dialog::backdrop {
 }
 `;
 	/** The color of the button of a popup without buttonColor. */
-	const defaultButtonColor = "#c8352b";
+	const defaultButtonColor = "#ffd400";
 	/** Returns the color of the label of a button with color: white or black, whichever has the higher contrast ratio of WCAG 2.2. */
 	function labelColor(color) {
 		const [red, green, blue] = [

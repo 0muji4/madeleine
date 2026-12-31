@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -26,6 +27,33 @@ import (
 	"github.com/0muji4/madeleine/internal/record"
 )
 
+// listed returns the popups that pages lists.
+func listed(t *testing.T, pages *Pages) []listedPopup {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	pages.List(rec, httptest.NewRequest(http.MethodGet, "/api/popups", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/popups: status = %d, want %d\n%s", rec.Code, http.StatusOK, rec.Body)
+	}
+	var popups []listedPopup
+	if err := json.Unmarshal(rec.Body.Bytes(), &popups); err != nil {
+		t.Fatalf("GET /api/popups: %v\n%s", err, rec.Body)
+	}
+	return popups
+}
+
+func TestPagesListNoPopups(t *testing.T) {
+	t.Parallel()
+	pages := NewPages(pgtest.NewPool(t), jst)
+
+	got := listed(t, pages)
+
+	// The page repeats over an empty array, and fails on null.
+	if got == nil || len(got) != 0 {
+		t.Errorf("GET /api/popups without popups = %#v, want an empty array", got)
+	}
+}
+
 func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -33,7 +61,6 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	form := validForm()
 	wantStartsAt := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
 	wantEndsAt := time.Date(2026, 12, 31, 23, 59, 0, 0, jst)
-	wantListed := []string{"Year-end sale now on", "/items/ (prefix match)", "2026-12-20 00:00 – 2026-12-31 23:59"}
 	rec := httptest.NewRecorder()
 
 	pages.Create(rec, formRequest("/popups", form))
@@ -51,15 +78,19 @@ func TestPagesRegisterAPopupAndListIt(t *testing.T) {
 	if got := popups[0]; !got.StartsAt.Equal(wantStartsAt) || !got.EndsAt.Equal(wantEndsAt) {
 		t.Errorf("POST /popups: stored period = %v to %v, want %v to %v", got.StartsAt, got.EndsAt, wantStartsAt, wantEndsAt)
 	}
-	rec = httptest.NewRecorder()
-	pages.List(rec, httptest.NewRequest(http.MethodGet, "/popups", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /popups: status = %d, want %d", rec.Code, http.StatusOK)
-	}
-	for _, want := range wantListed {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("GET /popups: body does not contain %q:\n%s", want, rec.Body)
-		}
+	want := []listedPopup{{
+		ID:           popups[0].ID,
+		Headline:     "Year-end sale now on",
+		Path:         "/items/",
+		PathMatch:    "prefix",
+		StartsAt:     "2026-12-20T00:00",
+		EndsAt:       "2026-12-31T23:59",
+		RegisteredAt: popups[0].RegisteredAt.In(jst).Format(datetimeLayout),
+		Priority:     "Medium",
+		Audience:     "Every user",
+	}}
+	if diff := cmp.Diff(want, listed(t, pages)); diff != "" {
+		t.Errorf("GET /api/popups mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -342,11 +373,8 @@ func TestPagesChangeTheDaysBeforeShowingAgain(t *testing.T) {
 	want := validForm()
 	want.Set("redisplay", "again")
 	want.Set("redisplay_days", "7")
-	// The end of the cell follows the text, so that "1 days" does not count as "1 day".
-	const wantRegisteredListed, wantListed = "Shown again every 1 day</td>", "Shown again every 7 days</td>"
 	pages.Create(httptest.NewRecorder(), formRequest("/popups", registered))
-	registeredList := httptest.NewRecorder()
-	pages.List(registeredList, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	registeredList := listed(t, pages)
 	popups, err := listPopups(t.Context(), pool)
 	if err != nil || len(popups) != 1 {
 		t.Fatalf("listing popups after POST /popups: %v, %d popups", err, len(popups))
@@ -357,20 +385,19 @@ func TestPagesChangeTheDaysBeforeShowingAgain(t *testing.T) {
 	edit := httptest.NewRequest(http.MethodGet, target, nil)
 	edit.SetPathValue("id", popups[0].ID)
 	rec := httptest.NewRecorder()
-	list := httptest.NewRecorder()
 
 	pages.Update(httptest.NewRecorder(), update)
 	pages.Edit(rec, edit)
-	pages.List(list, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	list := listed(t, pages)
 
-	if !strings.Contains(registeredList.Body.String(), wantRegisteredListed) {
-		t.Errorf("GET /popups after registering: body does not contain %q:\n%s", wantRegisteredListed, registeredList.Body)
+	if got, want := registeredList[0].RedisplayDays, 1; got != want {
+		t.Errorf("GET /api/popups after registering: RedisplayDays = %d, want %d", got, want)
 	}
 	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
 		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
 	}
-	if !strings.Contains(list.Body.String(), wantListed) {
-		t.Errorf("GET /popups after changing: body does not contain %q:\n%s", wantListed, list.Body)
+	if got, want := list[0].RedisplayDays, 7; got != want {
+		t.Errorf("GET /api/popups after changing: RedisplayDays = %d, want %d", got, want)
 	}
 }
 
@@ -396,10 +423,8 @@ func TestPagesChangeThePriority(t *testing.T) {
 	registered.Set("priority", "3")
 	want := validForm()
 	want.Set("priority", "1")
-	const wantRegisteredListed, wantListed = "<td>High</td>", "<td>Low</td>"
 	pages.Create(httptest.NewRecorder(), formRequest("/popups", registered))
-	registeredList := httptest.NewRecorder()
-	pages.List(registeredList, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	registeredList := listed(t, pages)
 	popups, err := listPopups(t.Context(), pool)
 	if err != nil || len(popups) != 1 {
 		t.Fatalf("listing popups after POST /popups: %v, %d popups", err, len(popups))
@@ -410,20 +435,19 @@ func TestPagesChangeThePriority(t *testing.T) {
 	edit := httptest.NewRequest(http.MethodGet, target, nil)
 	edit.SetPathValue("id", popups[0].ID)
 	rec := httptest.NewRecorder()
-	list := httptest.NewRecorder()
 
 	pages.Update(httptest.NewRecorder(), update)
 	pages.Edit(rec, edit)
-	pages.List(list, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	list := listed(t, pages)
 
-	if !strings.Contains(registeredList.Body.String(), wantRegisteredListed) {
-		t.Errorf("GET /popups after registering: body does not contain %q:\n%s", wantRegisteredListed, registeredList.Body)
+	if got, want := registeredList[0].Priority, "High"; got != want {
+		t.Errorf("GET /api/popups after registering: Priority = %q, want %q", got, want)
 	}
 	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
 		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
 	}
-	if !strings.Contains(list.Body.String(), wantListed) {
-		t.Errorf("GET /popups after changing: body does not contain %q:\n%s", wantListed, list.Body)
+	if got, want := list[0].Priority, "Low"; got != want {
+		t.Errorf("GET /api/popups after changing: Priority = %q, want %q", got, want)
 	}
 }
 
@@ -473,18 +497,19 @@ func TestPagesListAudiences(t *testing.T) {
 	registerPopup(t, pool, popup)
 	popup.Audience = Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}}
 	registerPopup(t, pool, popup)
+	// The newest popup comes first.
 	want := []string{
-		"<td>Every user</td>",
-		"<td>Users who had add_to_cart fewer than 1 time in this session</td>",
+		"Users who had add_to_cart fewer than 1 time in this session",
+		"Every user",
 	}
-	rec := httptest.NewRecorder()
 
-	pages.List(rec, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	var got []string
+	for _, p := range listed(t, pages) {
+		got = append(got, p.Audience)
+	}
 
-	for _, w := range want {
-		if !strings.Contains(rec.Body.String(), w) {
-			t.Errorf("GET /popups: body does not contain %q:\n%s", w, rec.Body)
-		}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("GET /api/popups: audiences mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -531,25 +556,21 @@ func TestPagesChangeTheControlGroupAndTheConversionEvent(t *testing.T) {
 	want.Set("holdout_percent", "20")
 	want.Set("conversion_event_name", "purchase")
 	want.Set("conversion_window_days", "1")
-	wantListed := []string{"<td>20%</td>", `<a href="/popups/` + id + `/results">Results</a>`}
 	update := formRequest(target, want)
 	update.SetPathValue("id", id)
 	edit := httptest.NewRequest(http.MethodGet, target, nil)
 	edit.SetPathValue("id", id)
 	rec := httptest.NewRecorder()
-	list := httptest.NewRecorder()
 
 	pages.Update(httptest.NewRecorder(), update)
 	pages.Edit(rec, edit)
-	pages.List(list, httptest.NewRequest(http.MethodGet, "/popups", nil))
+	list := listed(t, pages)
 
 	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
 		t.Errorf("GET %s after changing: submitted form mismatch (-want +got):\n%s", target, diff)
 	}
-	for _, w := range wantListed {
-		if !strings.Contains(list.Body.String(), w) {
-			t.Errorf("GET /popups: body does not contain %q:\n%s", w, list.Body)
-		}
+	if got, want := list[0].HoldoutPercent, 20; got != want {
+		t.Errorf("GET /api/popups after changing: HoldoutPercent = %d, want %d", got, want)
 	}
 }
 
@@ -717,7 +738,6 @@ func TestPagesRegisterAnAppPopupAndShowIt(t *testing.T) {
 	want.Set("path_match", "exact")
 	want.Set("ios_screen", "HomeViewController")
 	want.Set("android_screen", "HomeActivity")
-	wantListed := "iOS app: HomeViewController<br>Android app: HomeActivity"
 	rec := httptest.NewRecorder()
 
 	pages.Create(rec, formRequest("/popups", want))
@@ -740,10 +760,8 @@ func TestPagesRegisterAnAppPopupAndShowIt(t *testing.T) {
 	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
 		t.Errorf("GET /popups/%s: submitted form mismatch (-want +got):\n%s", id, diff)
 	}
-	rec = httptest.NewRecorder()
-	pages.List(rec, httptest.NewRequest(http.MethodGet, "/popups", nil))
-	if !strings.Contains(rec.Body.String(), wantListed) {
-		t.Errorf("GET /popups: body does not contain %q:\n%s", wantListed, rec.Body)
+	if got := listed(t, pages)[0]; got.Path != "" || got.IOSScreen != "HomeViewController" || got.AndroidScreen != "HomeActivity" {
+		t.Errorf("GET /api/popups: path = %q, screens = %q and %q, want only HomeViewController and HomeActivity", got.Path, got.IOSScreen, got.AndroidScreen)
 	}
 }
 

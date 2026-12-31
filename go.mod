@@ -5,8 +5,11 @@ go 1.27.0
 // Build with a toolchain in which the known vulnerabilities of the standard library are fixed.
 toolchain go1.27.5
 
-// Exclude the Go code in the SDK's dependencies from go test ./... and similar commands.
-ignore ./sdk/web/node_modules
+// Exclude the Go code in npm packages from go test ./... and similar commands.
+ignore (
+	./operator-pages/node_modules
+	./sdk/web/node_modules
+)
 
 tool google.golang.org/protobuf/cmd/protoc-gen-go
 

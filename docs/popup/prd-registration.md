@@ -6,7 +6,7 @@ In web engagement, the display method that users are least likely to overlook is
 
 ## Approach
 
-We build this path with the popup as the engagement and with the simplest delivery conditions: the target page and the delivery period (Figure 1). What marketers can do with these delivery conditions, they can also do with GTM. We still build this path first so that we can confirm that the path works before we add delivery conditions that use behavior on top of it. The marketer enters values into a template that defines the popup's fields and their layout, attaches delivery conditions, and registers the popup on the delivery server.
+We build this path with the popup as the engagement and with the simplest delivery conditions: the target page and the delivery period (Figure 1). What marketers can do with these delivery conditions, they can also do with GTM. We still build this path first so that we can confirm that the path works before we add delivery conditions that use behavior on top of it. The marketer enters values into a template that defines the popup's fields and their layout, attaches delivery conditions, and registers the popup on the delivery server. Before registering it, the marketer can check the popup with the entered values in a preview.
 
 ![Figure 1: Comparison of the current state and the state after the popup delivery path is built](images/prd-registration-1.png)
 
@@ -44,8 +44,15 @@ Table 1 shows an example of a popup that a marketer registered.
 | Target page | Pages whose path starts with /items/ (prefix match) |
 | Delivery period | 2026-12-20 00:00 to 2026-12-31 23:59 |
 
+#### R3 The operator pages show the popup with the values that a marketer entered as a preview, before the marketer registers it.
+
+Once its delivery period starts, a registered popup is shown to the users who open the target pages. If the marketer first sees how the popup looks after the delivery starts, users see a wrong link or image, or a layout broken by long text, before the marketer does. Even if the marketer then stops the delivery, the wrong content cannot be taken back from the users who already saw it.
+
+Therefore, on the pages for registering and changing a popup, the marketer can see the popup with the entered values as a preview. The preview arranges the headline, body, image, and button in the layout of the template, and shows them at both the width on a computer and the width on a smartphone. This is because the same text wraps at different places and has a different height depending on the width. When the marketer presses the button in the preview, the destination page opens. In the example in Table 1, the marketer can press the button "Go to the sale" and check that the sale page opens, before registering the popup.
+
 ## Out of scope
 
 - Delivery conditions that use behavior
 - Popups built by writing arbitrary HTML and CSS
 - Templates other than the modal type (an image-only type, a type with two buttons, a type with input fields, and so on)
+- Showing a popup on the actual page to check it before its delivery period. The preview is enough to find mistakes in the content and the destination

@@ -2,11 +2,13 @@
 
 ## Background
 
-PRD: Registering popups requires that the delivery server register the values that a marketer entered in each field of the template as a popup (R1), and that it accept registration of one set of delivery conditions per popup (R2).
+PRD: Registering popups requires that the delivery server register the values that a marketer entered in each field of the template as a popup (R1), that it accept registration of one set of delivery conditions per popup (R2), and that the operator pages show the popup with the entered values as a preview before it is registered (R3).
 
 Of the template fields, the headline, body, button label, and button URL are short strings, and the delivery conditions are also strings and date-times. The delivery server only needs to store these in PostgreSQL as a popup row. In contrast, an image is a file, and the browser loads the image from somewhere when it shows the popup. Therefore, who places the image where, and up to what size the delivery server accepts it, change what the organization must provide and the amount of data that the delivery server transfers.
 
-The question that this DD answers is how the delivery server should accept the image that the marketer specifies, where it should store the image, and up to what size it should accept the image, so that marketers can create popups without asking engineers (R1).
+The preview is shown on the operator pages, but the popup that users see is drawn by the SDK on a page of the website. If the preview looks different from what users see, marketers do not notice a broken layout even when they look at the preview.
+
+This DD answers two questions. One is how the delivery server should accept the image that the marketer specifies, where it should store the image, and up to what size it should accept the image, so that marketers can create popups without asking engineers (R1). The other is how the operator pages should draw the preview, so that it looks the same as the popup that users see (R3).
 
 ## Overview
 
@@ -17,15 +19,17 @@ The marketer and the delivery server register a popup in the following order (Fi
 3. The delivery server checks the format, width, and byte size of the uploaded image, and does not accept images that exceed the limits (Q2).
 4. The delivery server stores the accepted image in PostgreSQL, keyed by the hash of its content. The popup row refers to the image by this hash or by the entered URL (Q1).
 5. The delivery server serves the image at /madeleine/images/\<hash> on the same origin as the website (Q1).
+6. When the marketer presses the button "Update the preview", the delivery server returns a page that shows the popup with the entered values (Q3). The marketer checks how it looks and where its button leads, and then registers it.
 
 ![Figure 1: Configuration for registering popups](images/dd-registration-1.svg)
 
 Figure 1: Configuration for registering popups. The center shows the delivery server, and the right shows PostgreSQL. The colored boxes are where images are stored and how they are served, which Q1 decides. The parentheses show the design question that decides each process.
 
-Of this configuration, the following two parts involve trade-offs between options and require a decision.
+Of this configuration, the following three parts involve trade-offs between options and require a decision.
 
 - Where to store images (Q1, R1): The organization only needs to provide PostgreSQL, as before; in exchange, the delivery server handles the transfer of uploaded images.
 - Image size (Q2, R1): The delivery server does not need image conversion; in exchange, marketers shrink images that exceed the limits before they upload them.
+- How to draw the preview (Q3, R3): The operator pages do not need the SDK; in exchange, both the SDK and the delivery server have the CSS that decides how the template looks.
 
 ## Q1 Where to store images
 
@@ -73,11 +77,33 @@ Another option is for the delivery server to shrink images that exceed the limit
 
 However, if the delivery server decodes and re-encodes an image, users see an image that differs from the one the marketer entered, which violates R1. Re-encoding changes the image quality and sometimes changes the format. Go's standard library can encode JPEG, PNG, and GIF, but has no way to encode WebP ([Go](https://pkg.go.dev/golang.org/x/image/webp)), so WebP images would change to another format. Also, animated GIFs require resizing every frame. If marketers shrink images themselves, they can check the image that will be shown before they register it.
 
+## Q3 How to draw the preview
+
+To satisfy R3, the preview must look the same as the popup that the SDK shows on the website. On the other hand, the only operator pages that use JavaScript are the pages for registering passkeys and logging in. The other pages work only with the HTML that the delivery server generates.
+
+### Chosen design: The delivery server draws it with HTML and CSS
+
+From the entered values, the delivery server generates HTML with the same structure as the one that the SDK creates, and applies the same CSS as the SDK. The layout and the look of the template are decided only by HTML and CSS, and nothing in them is calculated in JavaScript. Therefore, even without running the SDK, the preview looks the same as the popup in the same browser.
+
+With this method, both the SDK and the delivery server have the CSS of the template. If only one of them changes, the two look different, so automated tests check that they are the same.
+
+### Rejected alternative: Run the display code of the SDK on the operator pages
+
+Another option is for the operator pages to load the SDK and run its code that shows popups as it is. With this method, the CSS is in one place, and the two always look the same.
+
+However, with this method, the registration pages also need JavaScript. In addition, because the binary of the delivery server would contain the SDK, the SDK, written in TypeScript, would have to be built before the delivery server, written in Go. All that this method avoids is having a short piece of CSS in two places, and automated tests can find a difference between them. Therefore, we do not adopt this method.
+
 ## Detailed design
 
 ### Registration pages and list page
 
 The delivery server adds the pages for registering and changing popups and the list page to the operator pages.
+
+The pages for registering and changing popups are HTML forms that the delivery server generates. When the marketer presses the button "Update the preview", the browser sends the values entered so far to the delivery server, and the delivery server returns a page that keeps those values and has the preview. The popup is not registered at this point. Browsers do not carry a chosen image file over to the next page. Therefore, the delivery server stores the image that was sent in the way that Q1 decides, and returns the page with that image already specified. The page for changing a popup shows the preview of the registered values from when it is opened.
+
+The template makes a popup as wide as the smaller of 90% of the screen width and 480 CSS pixels. The preview shows two widths side by side: 480 CSS pixels as the width on a computer, and 351 CSS pixels, which is the width when the screen is 390 CSS pixels wide, as the width on a smartphone.
+
+The button in the preview opens the destination in a new tab, so that the values being entered are not lost. The operator pages and the website have different origins, so when the button URL is a path that starts with /, the delivery server adds the origin of the website. When the entered button URL is one that the delivery server does not register, the button has no link.
 
 The list page sorts popups by registration time, newest first. This lets marketers check the popup that they just registered at the top of the list.
 

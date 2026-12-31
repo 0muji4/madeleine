@@ -257,106 +257,16 @@ func TestPagesKeepTheUploadedImageWhenChangingTheAudience(t *testing.T) {
 	}
 }
 
-func TestPagesPreviewTheEnteredPopupWithoutRegisteringIt(t *testing.T) {
+func TestPagesGiveThePreviewTheOriginOfTheWebsite(t *testing.T) {
 	t.Parallel()
-	pool := pgtest.NewPool(t)
-	pages := NewPages(pool, jst)
+	pages := NewPages(nil, jst)
 	pages.WebsiteOrigin = "https://www.example.com"
-	image := encode(t, "png", 960, 540)
-	sum := sha256.Sum256(image)
-	hash := hex.EncodeToString(sum[:])
-	form, want := validForm(), validForm()
-	// The button works before the marketer enters the required fields that the preview does not show.
-	form.Set("path", "")
-	want.Set("path", "")
-	want.Set("image_hash", hash)
-	form.Set("update_preview", "1")
 	rec := httptest.NewRecorder()
 
-	pages.Create(rec, multipartRequest(t, "/popups", form, image))
+	pages.Preview(rec, httptest.NewRequest(http.MethodGet, "/popups/preview", nil))
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("POST /popups with update_preview: status = %d, want %d", rec.Code, http.StatusOK)
-	}
-	for _, text := range []string{
-		"<h2>Year-end sale now on</h2>",
-		"<p>10% off everything. Until December 31.</p>",
-		`<img src="/madeleine/images/` + hash + `" alt="">`,
-		`<a href="https://www.example.com/sale" target="_blank" rel="noreferrer">Shop the sale</a>`,
-	} {
-		if got := strings.Count(rec.Body.String(), text); got != 2 {
-			t.Errorf("POST /popups with update_preview: body contains %q %d times, want 2, for a computer and a smartphone:\n%s", text, got, rec.Body)
-		}
-	}
-	if diff := cmp.Diff(want, submittedValues(t, rec.Body)); diff != "" {
-		t.Errorf("POST /popups with update_preview: submitted form mismatch (-want +got):\n%s", diff)
-	}
-	popups, err := listPopups(t.Context(), pool)
-	if err != nil {
-		t.Fatalf("listing popups: %v", err)
-	}
-	if len(popups) != 0 {
-		t.Errorf("POST /popups with update_preview registered %d popups, want 0", len(popups))
-	}
-}
-
-func TestPagesPreviewARegisteredPopupWithoutChangingIt(t *testing.T) {
-	t.Parallel()
-	pool := pgtest.NewPool(t)
-	pages := NewPages(pool, jst)
-	id := storePopup(t, pool, nil, "")
-	target := "/popups/" + id
-	form := validForm()
-	form.Set("headline", "Sale ends today")
-	form.Set("update_preview", "1")
-	open := httptest.NewRequest(http.MethodGet, target, nil)
-	open.SetPathValue("id", id)
-	update := formRequest(target, form)
-	update.SetPathValue("id", id)
-	opened, updated := httptest.NewRecorder(), httptest.NewRecorder()
-
-	pages.Edit(opened, open)
-	pages.Update(updated, update)
-
-	if want := "<h2>Year-end sale now on</h2>"; !strings.Contains(opened.Body.String(), want) {
-		t.Errorf("GET %s: body does not contain %q:\n%s", target, want, opened.Body)
-	}
-	if want := "<h2>Sale ends today</h2>"; !strings.Contains(updated.Body.String(), want) {
-		t.Errorf("POST %s with update_preview: body does not contain %q:\n%s", target, want, updated.Body)
-	}
-	popup, err := getPopup(t.Context(), pool, id)
-	if err != nil {
-		t.Fatalf("getting the popup: %v", err)
-	}
-	if want := "Year-end sale now on"; popup.Headline != want {
-		t.Errorf("POST %s with update_preview: registered headline = %q, want %q", target, popup.Headline, want)
-	}
-}
-
-func TestPagesShowWhyThePreviewRejectsAnImage(t *testing.T) {
-	t.Parallel()
-	pages := NewPages(pgtest.NewPool(t), jst)
-	form := validForm()
-	form.Set("update_preview", "1")
-	want := "The image must be 960 pixels wide or less. This image is 961 pixels wide."
-	rec := httptest.NewRecorder()
-
-	pages.Create(rec, multipartRequest(t, "/popups", form, encode(t, "png", 961, 540)))
-
-	if !strings.Contains(rec.Body.String(), want) {
-		t.Errorf("POST /popups with update_preview: body does not contain %q:\n%s", want, rec.Body)
-	}
-}
-
-func TestPagesShowNoPreviewBeforeAValueIsEntered(t *testing.T) {
-	t.Parallel()
-	pages := NewPages(pgtest.NewPool(t), jst)
-	rec := httptest.NewRecorder()
-
-	pages.NewForm(rec, httptest.NewRequest(http.MethodGet, "/popups/new", nil))
-
-	if strings.Contains(rec.Body.String(), "shadowrootmode") {
-		t.Errorf("GET /popups/new: body has a preview:\n%s", rec.Body)
+	if want := `data-website-origin="https://www.example.com"`; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("GET /popups/preview: body does not contain %s:\n%s", want, rec.Body)
 	}
 }
 

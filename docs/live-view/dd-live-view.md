@@ -61,7 +61,7 @@ The delivery server distinguishes pages by the path that it obtains from the pag
 
 ### Live view page
 
-The delivery server returns the live view page, like the other operator pages, as HTML that does not use JavaScript. Because the page does not use JavaScript, the page reloads itself every 5 seconds with the meta refresh tag. The delivery server adds an event to the aggregate when it records the event, so the event appears in the numbers at the reload within 5 seconds of recording. Therefore, the time from an event's occurrence until it appears in the numbers stays within 10 seconds, including up to 5 seconds until recording, and the delivery server meets N1.
+The delivery server returns the live view page, like the viewing pages, as HTML that does not use JavaScript. Because the page does not use JavaScript, the page reloads itself every 5 seconds with the meta refresh tag. The delivery server adds an event to the aggregate when it records the event, so the event appears in the numbers at the reload within 5 seconds of recording. Therefore, the time from an event's occurrence until it appears in the numbers stays within 10 seconds, including up to 5 seconds until recording, and the delivery server meets N1.
 
 ### Rebuild at startup
 

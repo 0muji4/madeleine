@@ -94,7 +94,7 @@ A registration URL contains a random value that cannot be guessed, and becomes i
 
 The delivery server sets the host name on which passkeys can be used (the RP ID) to the host name of the operator pages. If the RP ID were a parent domain such as example.com, other sites in the same domain, such as www.example.com, could also use the passkeys for the operator pages. With the host name of the operator pages, only the operator pages can use the passkeys ([web.dev](https://web.dev/articles/webauthn-rp-id)).
 
-Registering a passkey and logging in need to call a JavaScript API of the browser (WebAuthn). Therefore, only these two pages use JavaScript. The other operator pages work with only the HTML that the delivery server generates.
+Registering a passkey and logging in need to call a JavaScript API of the browser (WebAuthn). Therefore, these two pages use JavaScript. The viewing pages work with only the HTML that the delivery server generates.
 
 ### Checking that the operator was verified
 

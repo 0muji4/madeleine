@@ -106,6 +106,8 @@ The SDK renders the popup inside the website's page. The website's CSS can apply
 
 The SDK adds one element at the end of the page, and renders the popup inside the Shadow DOM attached to that element. Selectors outside the Shadow DOM do not match elements inside it, and selectors inside do not match elements outside ([MDN](https://developer.mozilla.org/ja/docs/Web/API/Web_components/Using_shadow_DOM)). However, inherited properties such as font size and color are inherited across the Shadow DOM boundary. Therefore, the SDK resets all properties to their initial values on the popup's top-level element, and then applies the template's styles.
 
+The SDK adds the template's CSS to the Shadow DOM with adoptedStyleSheets, not with a style element. When the website restricts styles with style-src of its Content Security Policy, browsers disable the CSS of style elements that scripts add. This restriction does not apply to CSS added with adoptedStyleSheets.
+
 ### Rejected alternative: Add elements directly to the page
 
 Another option is for the SDK to add elements directly to the page and style them with class names that have a unique prefix. With this method, the popup's selectors do not match the website's elements.

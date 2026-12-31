@@ -1,7 +1,4 @@
 import {create} from '@bufbuild/protobuf';
-import {readFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {createEvent} from './event.js';
@@ -109,27 +106,6 @@ describe('PopupScheduler', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(shownPopups()).toHaveLength(1);
-  });
-
-  // CI runs only the tests of the side that a change modifies, so preview_test.go also compares the two.
-  it('shows the popup with the CSS of the preview on the operator pages', async () => {
-    const popupCss = readFileSync(
-      join(
-        dirname(fileURLToPath(import.meta.url)),
-        '../../../internal/popup/popup.css',
-      ),
-      'utf8',
-    );
-    const scheduler = new PopupScheduler(vi.fn());
-    const pageView = createEvent('page_view', {}, '/items/123');
-    scheduler.eventOccurred(pageView);
-
-    scheduler.receive(responseFor(pageView));
-    await vi.advanceTimersByTimeAsync(5000);
-
-    expect(shownPopups()[0].querySelector('style')!.textContent).toBe(
-      `\n${popupCss}`,
-    );
   });
 
   it('drops the popup when the user moves to another page within 5 seconds', async () => {
@@ -320,6 +296,20 @@ describe('PopupScheduler', () => {
       'red',
     );
     expect(getComputedStyle(root.querySelector('a')!).color).not.toBe('red');
+  });
+
+  // A Content Security Policy of the website that restricts style-src disables style elements that scripts add.
+  it('applies the CSS of the popup without a style element', async () => {
+    const scheduler = new PopupScheduler(vi.fn());
+    const pageView = createEvent('page_view', {}, '/items/123');
+    scheduler.eventOccurred(pageView);
+
+    scheduler.receive(responseFor(pageView));
+    await vi.advanceTimersByTimeAsync(5000);
+
+    const [root] = shownPopups();
+    expect(root.querySelector('style')).toBeNull();
+    expect(root.adoptedStyleSheets).toHaveLength(1);
   });
 
   it('removes the popup when the close button is pressed', async () => {

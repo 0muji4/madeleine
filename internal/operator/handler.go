@@ -14,9 +14,9 @@ import (
 // Browsers accept a cookie with the prefix __Host- only from the host itself, so the website cannot set it.
 const sessionCookie = "__Host-madeleine-session"
 
-// contentSecurityPolicy allows only what the operator pages use: their own script and forms, and popup images, which can be on any HTTPS host.
+// contentSecurityPolicy allows only what the operator pages use: their own script, stylesheet and forms, and popup images, which can be on any HTTPS host.
 // frame-ancestors keeps other sites from showing the pages in a frame and making operators click them unknowingly.
-const contentSecurityPolicy = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // Handler serves the operator pages to operators who have logged in, and the pages for registering passkeys and logging in to everyone.
 type Handler struct {

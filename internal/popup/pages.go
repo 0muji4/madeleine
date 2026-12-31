@@ -25,6 +25,8 @@ type Pages struct {
 	CountryDatabase interface{ Loaded() bool }
 	// Storage has the exported events. The results need it after the exporter drops months of events.
 	Storage export.Storage
+	// WebsiteOrigin is the origin of the website. The preview opens a button URL that is a path on it.
+	WebsiteOrigin string
 
 	pool     *pgxpool.Pool
 	location *time.Location
@@ -95,7 +97,7 @@ var listTemplate = template.Must(template.New("list").Funcs(templateFuncs).Parse
 {{end}}</table>
 `))
 
-var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
+var formTemplate = template.Must(template.New("form").Funcs(templateFuncs).Parse(previewTemplate + `<!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
 {{if .Popup.ID}}<title>Edit popup</title>
@@ -114,6 +116,11 @@ JPEG, PNG, WebP or GIF, up to 960 pixels wide and 200KB
 Choosing a new image replaces it. <label><input type="checkbox" name="remove_image"> Remove the image</label>
 {{end}}<p><label>Button label <input name="button_label" value="{{.Popup.ButtonLabel}}" required></label>
 <p><label>Button URL <input name="button_url" value="{{.Popup.ButtonURL}}" placeholder="/sale" required></label>
+<fieldset>
+<legend>Preview</legend>
+<p>The popup with the entered values, on a computer and on a smartphone with a screen 390 pixels wide. The button in the preview opens the button URL in a new tab.
+{{/* No fragment, so that the browser shows the reason for rejecting an image at the top. */}}<p><button name="update_preview" value="1" formnovalidate>Update the preview</button>
+{{with .Preview}}{{template "preview" .}}{{end}}</fieldset>
 <fieldset>
 <legend>Where to show</legend>
 <p><label><input type="checkbox" name="platform" value="web"{{if .Checked "web"}} checked{{end}}> Website</label>
@@ -223,6 +230,8 @@ type formData struct {
 	PropertyNames []string
 	// CountriesUnavailable is whether the delivery server cannot find the countries of users.
 	CountriesUnavailable bool
+	// WebsiteOrigin is the origin of the website.
+	WebsiteOrigin string
 }
 
 // Checked reports whether the checkbox of platform is checked.
@@ -364,6 +373,7 @@ func (p *Pages) renderForm(w http.ResponseWriter, r *http.Request, status int, d
 		return
 	}
 	data.PropertyNames = names
+	data.WebsiteOrigin = p.WebsiteOrigin
 	data.CountriesUnavailable = p.CountryDatabase == nil || !p.CountryDatabase.Loaded()
 	render(w, status, formTemplate, data)
 }
@@ -510,7 +520,7 @@ func (p *Pages) popupInPath(w http.ResponseWriter, r *http.Request) (Popup, bool
 const maxFormBytes = 1 << 20
 
 // popupInForm returns the popup in the form that the marketer sent. It returns false after writing the response
-// if the form cannot be registered, or if the marketer pressed a button for the audience instead of registering. current is the popup that the form changes.
+// if the form cannot be registered, or if the marketer pressed a button for the audience or the preview instead of registering. current is the popup that the form changes.
 func (p *Pages) popupInForm(w http.ResponseWriter, r *http.Request, current Popup) (Popup, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	if err := r.ParseMultipartForm(maxFormBytes); err != nil && !errors.Is(err, http.ErrNotMultipart) {
@@ -528,7 +538,7 @@ func (p *Pages) popupInForm(w http.ResponseWriter, r *http.Request, current Popu
 		return Popup{}, false
 	}
 	audience := audienceInForm(r.PostForm, p.location)
-	if pressAudienceButton(r.PostForm, &audience) {
+	if pressAudienceButton(r.PostForm, &audience) || r.PostForm.Has("update_preview") {
 		p.renderEntered(w, r, http.StatusOK, current, imageHash, audience, err)
 		return Popup{}, false
 	}

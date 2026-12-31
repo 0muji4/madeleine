@@ -94,6 +94,7 @@ func main() {
 	}()
 
 	popups := popup.NewPages(pool, time.Local)
+	popups.WebsiteOrigin = origin
 
 	// Without object storage, the delivery server keeps every month of events in PostgreSQL, so that no event is lost.
 	if bucket := os.Getenv("EXPORT_BUCKET"); bucket != "" {

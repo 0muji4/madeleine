@@ -12,6 +12,10 @@ Madeleine is an open source web engagement tool. Its SDKs record what users do o
 
 ![A user clicks "Add to cart" on the demo site, and a coupon popup appears](docs/images/demo.gif)
 
+Marketers register the popup on the operator pages, without a release:
+
+![A marketer enters a coupon popup and its audience, checks it in the preview, and registers it](docs/images/register.gif)
+
 The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste of a madeleine brings back the narrator's past. In the same way, one action of a user triggers an engagement based on the behavior that the user has built up.
 
 ## Features
@@ -81,7 +85,7 @@ npm run dev
 
 Then show a popup:
 
-1. Open http://localhost:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the shared conditions of the audience, choose "Number of events" and press "Add a condition". In the row, enter `add_to_cart` as the event name and `1` as the times, and choose "At least". Then press "Register".
+1. Open http://localhost:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the shared conditions of the audience, press "Add a condition" and choose "Number of events". Enter `add_to_cart` as the event name, choose "At least", and enter `1` as the times. Then press "Register".
 2. Open http://localhost:5173/items/123 and click "Add to cart". The popup appears.
 
 The recorded events are at http://localhost:8081/visitors, and the live view is at http://localhost:8081/live.

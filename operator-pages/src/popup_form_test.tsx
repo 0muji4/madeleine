@@ -16,6 +16,7 @@ const empty: Popup = {
   image_url: '',
   button_label: '',
   button_url: '',
+  button_color: '',
   path: '',
   path_match: 'exact',
   ios_screen: '',
@@ -299,6 +300,29 @@ describe('the image', () => {
   });
 });
 
+describe('the button color', () => {
+  it('is the one that the operator chooses', async () => {
+    const request = await openForm();
+
+    enter(screen.getByLabelText('Button color'), '#1f3a93');
+
+    expect(sent.at(-1)).toMatchObject({buttonColor: '#1f3a93'});
+    expect((await save(request)).button_color).toBe('#1f3a93');
+  });
+
+  it('returns to the one of the template', async () => {
+    const request = await openForm(
+      form({...registered, button_color: '#1f3a93'}),
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {name: 'Use the color of the template'}),
+    );
+
+    expect((await save(request)).button_color).toBe('');
+  });
+});
+
 describe('the preview', () => {
   it('receives the registered values, and each change', async () => {
     await openForm(form({...registered, button_url: ' /sale '}));
@@ -308,6 +332,7 @@ describe('the preview', () => {
       imageUrl: '',
       buttonLabel: 'Shop the sale',
       buttonUrl: '/sale',
+      buttonColor: '',
     };
     expect(sent.at(-1)).toEqual(content);
 

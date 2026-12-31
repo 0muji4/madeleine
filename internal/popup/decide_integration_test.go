@@ -297,6 +297,7 @@ func TestDecideReturnsTheTemplateValues(t *testing.T) {
 					ImageUrl:    tt.wantImageURL,
 					ButtonLabel: "Shop the sale",
 					ButtonUrl:   "/sale",
+					ButtonColor: "#1f3a93",
 				},
 				DelayMs: 5000,
 			}}

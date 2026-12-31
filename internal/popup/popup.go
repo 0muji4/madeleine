@@ -40,6 +40,8 @@ type Popup struct {
 	ImageURL    string `db:"image_url"`
 	ButtonLabel string `db:"button_label"`
 	ButtonURL   string `db:"button_url"`
+	// ButtonColor is # followed by 6 hexadecimal digits. It is empty if the button has the color of the template.
+	ButtonColor string `db:"button_color"`
 	// Path is the URL path of the page on which the popup is shown on the website. It is empty if the popup is not shown on the website.
 	Path string `db:"path"`
 	// PathMatch is how to match Path: "exact" or "prefix".
@@ -73,6 +75,7 @@ type enteredPopup struct {
 	ImageURL      string `json:"image_url"`
 	ButtonLabel   string `json:"button_label"`
 	ButtonURL     string `json:"button_url"`
+	ButtonColor   string `json:"button_color"`
 	Path          string `json:"path"`
 	PathMatch     string `json:"path_match"`
 	IOSScreen     string `json:"ios_screen"`
@@ -99,6 +102,7 @@ func newEnteredPopup(p Popup, location *time.Location) enteredPopup {
 		ImageURL:             p.ImageURL,
 		ButtonLabel:          p.ButtonLabel,
 		ButtonURL:            p.ButtonURL,
+		ButtonColor:          p.ButtonColor,
 		Path:                 p.Path,
 		PathMatch:            cmp.Or(p.PathMatch, "exact"),
 		IOSScreen:            p.IOSScreen,
@@ -141,6 +145,9 @@ const datetimeLayout = "2006-01-02T15:04"
 // imageHashPattern matches a hexadecimal SHA-256.
 var imageHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// colorPattern matches the value of an input element with type="color".
+var colorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
 // parse returns the popup of e, interpreting times in location.
 // If a value is invalid, it returns a formError.
 func (e enteredPopup) parse(location *time.Location) (Popup, error) {
@@ -151,6 +158,7 @@ func (e enteredPopup) parse(location *time.Location) (Popup, error) {
 		ImageURL:      strings.TrimSpace(e.ImageURL),
 		ButtonLabel:   strings.TrimSpace(e.ButtonLabel),
 		ButtonURL:     strings.TrimSpace(e.ButtonURL),
+		ButtonColor:   e.ButtonColor,
 		Path:          strings.TrimSpace(e.Path),
 		IOSScreen:     strings.TrimSpace(e.IOSScreen),
 		AndroidScreen: strings.TrimSpace(e.AndroidScreen),
@@ -174,6 +182,9 @@ func (e enteredPopup) parse(location *time.Location) (Popup, error) {
 	// A URL such as javascript: runs a script in the browser of the user who clicks the button.
 	if !isPath(p.ButtonURL) && !isHTTPSURL(p.ButtonURL) {
 		return Popup{}, &formError{field: "button_url", message: "Enter a button URL: a path that starts with / or a URL that starts with https."}
+	}
+	if p.ButtonColor != "" && !colorPattern.MatchString(p.ButtonColor) {
+		return Popup{}, &formError{field: "button_color", message: "Choose the button color again."}
 	}
 	if p.Path == "" && p.IOSScreen == "" && p.AndroidScreen == "" {
 		return Popup{}, &formError{field: "path", message: "Enter a target page path, or the screen name in an app."}

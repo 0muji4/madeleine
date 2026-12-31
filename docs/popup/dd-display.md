@@ -83,6 +83,8 @@ message Popup {
   string image_url = 4;
   string button_label = 5;
   string button_url = 6;
+  // # followed by 6 hexadecimal digits. Empty if the marketer did not choose a color.
+  string button_color = 7;
 }
 ```
 
@@ -132,6 +134,8 @@ The delivery server fetches the popup rows from PostgreSQL every time it decides
 
 The SDK renders the headline, body, image, button, and close button according to the layout of the modal template. The body and the image are optional fields, so the SDK does not render them when they are empty.
 
+The SDK gives the button label white or black, whichever has the higher contrast ratio with the button color. Whatever the button color is, the ratio is at least the 4.5:1 that WCAG 2.2 requires ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)).
+
 The SDK renders the popup following the WAI-ARIA Dialog (Modal) pattern ([W3C](https://www.w3.org/WAI/ARIA/apg/patterns/dialogmodal/)). The SDK gives the popup container the dialog role and aria-modal, and names the container by pointing aria-labelledby at the headline. When the SDK shows the popup, it moves focus into the popup, and when the popup closes, it returns focus to the original element. Users can close the popup with the close button or the Escape key. Either way, the SDK sends popup\_close.
 
 ### Interaction events
@@ -148,3 +152,4 @@ The delivery server also counts these three events per popup ID in the in-memory
 - WebKit "[Full Third-Party Cookie Blocking and More](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)"
 - MDN "[Using shadow DOM](https://developer.mozilla.org/ja/docs/Web/API/Web_components/Using_shadow_DOM)"
 - W3C "[Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialogmodal/)"
+- W3C "[Understanding SC 1.4.3: Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)"

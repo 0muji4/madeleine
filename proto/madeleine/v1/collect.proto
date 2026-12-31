@@ -100,4 +100,6 @@ message Popup {
   string image_url = 4;
   string button_label = 5;
   string button_url = 6;
+  // # followed by 6 hexadecimal digits. If empty, the SDK uses the color of the template.
+  string button_color = 7;
 }

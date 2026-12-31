@@ -317,6 +317,7 @@ func popupDecision(trigger collect.Event, p Popup, delay time.Duration) *madelei
 			ImageUrl:    imageURL,
 			ButtonLabel: p.ButtonLabel,
 			ButtonUrl:   p.ButtonURL,
+			ButtonColor: p.ButtonColor,
 		},
 		DelayMs: uint32(delay.Milliseconds()),
 	}

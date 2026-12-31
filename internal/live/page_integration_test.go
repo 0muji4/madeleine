@@ -3,6 +3,7 @@
 package live
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,7 +15,7 @@ import (
 	"github.com/0muji4/madeleine/internal/pgtest"
 )
 
-func TestShowShowsTheCountsOfRegisteredPopups(t *testing.T) {
+func TestShowReturnsTheCountsOfRegisteredPopups(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	if _, err := pool.Exec(t.Context(), `
@@ -33,13 +34,17 @@ func TestShowShowsTheCountsOfRegisteredPopups(t *testing.T) {
 	})
 	response := httptest.NewRecorder()
 
-	NewPages(a, pool, time.UTC).Show(response, httptest.NewRequest(http.MethodGet, "/live", nil))
+	NewPages(a, pool, time.UTC).Show(response, httptest.NewRequest(http.MethodGet, "/api/live", nil))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d: %s", response.Code, http.StatusOK, response.Body)
 	}
-	want := [][]string{{"Year-end sale now on", "1", "0", "0"}}
-	if diff := cmp.Diff(want, shown(t, response.Body).Popups); diff != "" {
+	var got view
+	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decoding %s: %v", response.Body, err)
+	}
+	want := []popupRow{{saleID, "Year-end sale now on", PopupCounts{Displays: 1}}}
+	if diff := cmp.Diff(want, got.Popups); diff != "" {
 		t.Errorf("the popups mismatch (-want +got):\n%s", diff)
 	}
 }

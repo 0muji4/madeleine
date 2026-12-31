@@ -71,7 +71,7 @@ The mobile demos in `sdk/ios/demo` and `sdk/android/demo` also run the SDK again
 
 ## Changing the operator pages
 
-The script in `operator-pages/` draws the login screen, the page for registering a passkey, the menu, the list of popups, and the pages for registering and changing popups. Templates in `internal/` still draw the other pages. The delivery server embeds the bundled script and the licenses of the packages in it from `internal/operator/static/operator/`. After changing the script, run these commands in `operator-pages` to check it and to bundle the two files again, and commit them too:
+The script in `operator-pages/` draws the operator pages. The delivery server embeds the bundled script and the licenses of the packages in it from `internal/operator/static/operator/`. After changing the script, run these commands in `operator-pages` to check it and to bundle the two files again, and commit them too:
 
 ```sh
 npm ci

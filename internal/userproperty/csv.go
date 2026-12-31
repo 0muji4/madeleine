@@ -26,16 +26,16 @@ const maxListedRows = 1000
 // rejectedRow is a row of a CSV file that was not imported.
 type rejectedRow struct {
 	// Line is the number of the line at which the row starts. The first line of the file is 1.
-	Line   int
-	Reason string
+	Line   int    `json:"line"`
+	Reason string `json:"reason"`
 }
 
 // importResult is the result of importing a CSV file.
 type importResult struct {
-	Imported int
+	Imported int `json:"imported"`
 	// Rejected is the number of rows that were not imported, and Rows are the first maxListedRows of them.
-	Rejected int
-	Rows     []rejectedRow
+	Rejected int           `json:"rejected"`
+	Rows     []rejectedRow `json:"rows"`
 }
 
 // fileError is the error for a file that cannot be imported, or not beyond some row.

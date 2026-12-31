@@ -63,7 +63,9 @@ type Snapshot struct {
 
 // PopupCounts holds how many times a popup was displayed, clicked and closed.
 type PopupCounts struct {
-	Displays, Clicks, Closes int
+	Displays int `json:"displays"`
+	Clicks   int `json:"clicks"`
+	Closes   int `json:"closes"`
 }
 
 // NewAggregation returns an empty aggregation.

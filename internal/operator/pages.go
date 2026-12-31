@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/0muji4/madeleine/internal/api"
 )
 
 // staticFiles has the script that draws the operator pages, and the licenses of the packages in the script.
@@ -30,23 +32,9 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 
 // showPage returns the page of the URL. It has no data of users or popups, so it needs no login.
 func showPage(w http.ResponseWriter, r *http.Request) {
-	writePage(w, http.StatusOK)
-}
-
-// rejectLoggedOut returns the login screen in place of a page, and a status that makes the script show it in place of JSON.
-func rejectLoggedOut(w http.ResponseWriter, r *http.Request) {
-	if strings.HasPrefix(r.URL.Path, "/api/") {
-		http.Error(w, "log in to the operator pages", http.StatusUnauthorized)
-		return
-	}
-	writePage(w, http.StatusForbidden)
-}
-
-func writePage(w http.ResponseWriter, status int) {
 	nonce := rand.Text()
 	w.Header().Set("Content-Security-Policy", contentSecurityPolicy+"; style-src 'nonce-"+nonce+"'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
 	if err := pageTemplate.Execute(w, nonce); err != nil {
 		log.Printf("operator: rendering a page: %v", err)
 	}
@@ -66,7 +54,7 @@ func serveStatic(w http.ResponseWriter, r *http.Request) {
 }
 
 func showOperator(w http.ResponseWriter, r *http.Request, o operator) {
-	writeJSON(w, struct {
+	api.WriteJSON(w, http.StatusOK, struct {
 		Name string `json:"name"`
 	}{o.Name})
 }

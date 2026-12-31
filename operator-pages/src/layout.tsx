@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Container,
+  LinearProgress,
   Menu,
   MenuItem,
   Tab,
@@ -11,7 +12,14 @@ import {
   Typography,
 } from '@mui/material';
 import {useState} from 'react';
-import {Link, Outlet, useLoaderData, useLocation} from 'react-router';
+import {
+  Link,
+  Outlet,
+  ScrollRestoration,
+  useLoaderData,
+  useLocation,
+  useNavigation,
+} from 'react-router';
 import {type Operator, post} from './api.js';
 
 /** The button with the operator's name, and the menu that it opens. */
@@ -50,7 +58,14 @@ function OperatorMenu({name}: Operator) {
 const asList = {list: {role: undefined}};
 const asLink = {role: undefined, 'aria-selected': undefined, tabIndex: 0};
 
-/** The links to the pages. The delivery server draws the pages of the links with href. */
+const links = [
+  {label: 'Popups', to: '/popups'},
+  {label: 'Live view', to: '/live'},
+  {label: 'Visitors', to: '/visitors'},
+  {label: 'User properties', to: '/user-properties'},
+];
+
+/** The links to the pages. */
 function Navigation() {
   const page = '/' + useLocation().pathname.split('/')[1];
   return (
@@ -70,22 +85,17 @@ function Navigation() {
         '& .MuiTab-root': {minWidth: 0, px: {xs: 1.25, md: 2}},
       }}
     >
-      <Tab
-        label="Popups"
-        value="/popups"
-        component={Link}
-        to="/popups"
-        {...asLink}
-        aria-current={page === '/popups' ? 'page' : undefined}
-      />
-      <Tab {...asLink} label="Live view" component="a" href="/live" />
-      <Tab {...asLink} label="Visitors" component="a" href="/visitors" />
-      <Tab
-        {...asLink}
-        label="User properties"
-        component="a"
-        href="/user-properties"
-      />
+      {links.map(({label, to}) => (
+        <Tab
+          key={to}
+          label={label}
+          value={to}
+          component={Link}
+          to={to}
+          {...asLink}
+          aria-current={page === to ? 'page' : undefined}
+        />
+      ))}
     </Tabs>
   );
 }
@@ -93,6 +103,7 @@ function Navigation() {
 /** The menu, and the page that the operator opened below it. */
 export function Layout() {
   const operator = useLoaderData<Operator>();
+  const {state} = useNavigation();
   return (
     <>
       <AppBar
@@ -112,12 +123,19 @@ export function Layout() {
           <Navigation />
           <OperatorMenu name={operator.name} />
         </Toolbar>
+        {state !== 'idle' && (
+          <LinearProgress
+            aria-label="Loading"
+            sx={{position: 'absolute', bottom: 0, width: '100%'}}
+          />
+        )}
       </AppBar>
       <Box component="main">
         <Container maxWidth="xl" sx={{py: 4}}>
           <Outlet />
         </Container>
       </Box>
+      <ScrollRestoration />
     </>
   );
 }

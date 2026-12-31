@@ -3,7 +3,6 @@ package popup
 import (
 	"math"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -84,25 +83,5 @@ func TestRatioDrifted(t *testing.T) {
 				t.Errorf("ratioDrifted(%d users, 20) = %v, want %v", len(tt.users), got, tt.want)
 			}
 		})
-	}
-}
-
-func TestResultsTemplateShowsADrift(t *testing.T) {
-	data := resultsData{
-		Popup:        Popup{ID: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", Headline: "Year-end sale now on", HoldoutPercent: 20},
-		Rows:         []resultRow{{Group: "Shown group", Users: 210, Rate: "–"}, {Group: "Control group", Users: 90, Rate: "–"}},
-		ControlShare: "30.0%",
-		Location:     jst,
-	}
-	const want = "The control group is 30.0% of the users, while 20% is registered."
-	var page strings.Builder
-
-	err := resultsTemplate.Execute(&page, data)
-
-	if err != nil {
-		t.Fatalf("rendering the results: %v", err)
-	}
-	if !strings.Contains(page.String(), want) {
-		t.Errorf("results page does not contain %q:\n%s", want, page.String())
 	}
 }

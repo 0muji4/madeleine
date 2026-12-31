@@ -3,6 +3,7 @@ package popup
 import (
 	"embed"
 	"html/template"
+	"log"
 	"net/http"
 )
 
@@ -21,5 +22,8 @@ var previewTemplate = template.Must(template.New("preview").Parse(`<!DOCTYPE htm
 
 // Preview shows the page in the preview, which draws the popup with the values that the form sends to it.
 func (p *Pages) Preview(w http.ResponseWriter, r *http.Request) {
-	render(w, http.StatusOK, previewTemplate, p.WebsiteOrigin)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := previewTemplate.Execute(w, p.WebsiteOrigin); err != nil {
+		log.Printf("popup: rendering the page in the preview: %v", err)
+	}
 }

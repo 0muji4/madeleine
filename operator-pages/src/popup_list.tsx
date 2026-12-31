@@ -1,19 +1,9 @@
-import {
-  Button,
-  Link,
-  Paper,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-} from '@mui/material';
+import {Button, Link, TableCell, TableRow, Typography} from '@mui/material';
 import type {ReactNode} from 'react';
 import {Link as RouterLink, useLoaderData} from 'react-router';
 import type {ListedPopup} from './api.js';
+import {DataTable} from './data_table.js';
+import {PageHeading} from './page_heading.js';
 
 const headers = [
   'Headline',
@@ -79,7 +69,9 @@ function PopupRow({popup}: {popup: ListedPopup}) {
         {popup.holdout_percent ? `${popup.holdout_percent}%` : 'None'}
       </TableCell>
       <TableCell>
-        <Link href={`/popups/${popup.id}/results`}>Results</Link>
+        <Link component={RouterLink} to={`/popups/${popup.id}/results`}>
+          Results
+        </Link>
       </TableCell>
     </TableRow>
   );
@@ -90,41 +82,16 @@ export function PopupList() {
   const popups = useLoaderData<ListedPopup[]>();
   return (
     <>
-      <title>Popups – Madeleine</title>
-      <Stack
-        direction="row"
-        sx={{justifyContent: 'space-between', alignItems: 'center', mb: 3}}
-      >
-        <Typography variant="h5" component="h1">
-          Popups
-        </Typography>
+      <PageHeading title="Popups">
         <Button variant="contained" component={RouterLink} to="/popups/new">
           Register a popup
         </Button>
-      </Stack>
-      <TableContainer component={Paper} variant="outlined">
-        <Table>
-          <TableHead>
-            <TableRow>
-              {headers.map(header => (
-                <TableCell key={header}>{header}</TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {popups.map(popup => (
-              <PopupRow key={popup.id} popup={popup} />
-            ))}
-            {popups.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={headers.length}>
-                  No popups are registered.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      </PageHeading>
+      <DataTable headers={headers} empty="No popups are registered.">
+        {popups.map(popup => (
+          <PopupRow key={popup.id} popup={popup} />
+        ))}
+      </DataTable>
     </>
   );
 }

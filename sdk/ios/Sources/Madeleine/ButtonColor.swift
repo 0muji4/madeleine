@@ -1,9 +1,9 @@
 import Foundation
 
-/// An opaque sRGB color whose components are from 0 to 1.
-struct RGBColor: Equatable {
-  static let white = RGBColor(red: 1, green: 1, blue: 1)
-  static let black = RGBColor(red: 0, green: 0, blue: 0)
+/// The color of a button or of its label: an opaque sRGB color whose components are from 0 to 1.
+struct ButtonColor: Equatable {
+  static let white = ButtonColor(red: 1, green: 1, blue: 1)
+  static let black = ButtonColor(red: 0, green: 0, blue: 0)
 
   let red: Double
   let green: Double
@@ -26,7 +26,7 @@ struct RGBColor: Equatable {
   }
 
   /// The color of the label of a button with this color: white or black, whichever has the higher contrast ratio of WCAG 2.2.
-  var labelColor: RGBColor {
+  var labelColor: ButtonColor {
     let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     let contrastWithWhite = 1.05 / (luminance + 0.05)
     let contrastWithBlack = (luminance + 0.05) / 0.05

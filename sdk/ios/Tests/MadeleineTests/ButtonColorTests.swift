@@ -4,15 +4,15 @@ import XCTest
 
 final class ButtonColorTests: XCTestCase {
   func testColorOfHexadecimalDigits() {
-    XCTAssertEqual(RGBColor("#1f3a93"), RGBColor(red: 31 / 255, green: 58 / 255, blue: 147 / 255))
+    XCTAssertEqual(ButtonColor("#1f3a93"), ButtonColor(red: 31 / 255, green: 58 / 255, blue: 147 / 255))
   }
 
   func testNoColorOfAnEmptyString() {
-    XCTAssertNil(RGBColor(""))
+    XCTAssertNil(ButtonColor(""))
   }
 
   func testLabelColorHasTheHigherContrastRatio() {
-    let want: [String: RGBColor] = [
+    let want: [String: ButtonColor] = [
       "#c8352b": .white,
       "#1f3a93": .white,
       "#000000": .white,
@@ -24,7 +24,7 @@ final class ButtonColorTests: XCTestCase {
     ]
 
     for (color, label) in want {
-      XCTAssertEqual(RGBColor(color)?.labelColor, label, "label color on \(color)")
+      XCTAssertEqual(ButtonColor(color)?.labelColor, label, "label color on \(color)")
     }
   }
 }

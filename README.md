@@ -18,7 +18,7 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 
 - **Event measurement.** The SDKs measure page views on the website, screen views in the apps, and custom events, and send them to the delivery server. The delivery server records each event in PostgreSQL once, even when an SDK sends it again.
 - **Operator pages with passkeys.** Marketers and engineers open the operator pages in the browsers of their own devices and log in with passkeys, so there are no passwords to guess or to enter on a fake login page.
-- **Popups without a release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the delivery period and the places to show them on: pages of the website and screens of the iOS and Android apps.
+- **Popups without a release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the delivery period and the places to show them on: pages of the website and screens of the iOS and Android apps. Before registering a popup, they check in a preview how it looks on a computer and on a smartphone, and where its button leads.
 - **Audiences.** Marketers choose the users who see a popup by their behavior, first-use time, language, country, app version and user properties. Some conditions can be required of every user, and others can be put in "or" groups, of which a user needs to match one. The operator pages describe the audience in a sentence.
 - **Behavior conditions.** A condition can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days. An event condition can also require values of the event's parameters, such as a category or a price range.
 - **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
@@ -278,7 +278,7 @@ The delivery server reads its configuration from environment variables. It recei
 | Variable | Description | Default |
 | --- | --- | --- |
 | `DATABASE_URL` | The PostgreSQL connection URL. Its `pool_max_conns` parameter (for example `?pool_max_conns=10`) sets the maximum number of connections. | |
-| `WEBSITE_ORIGIN` | The origin of the website, for example `https://www.example.com`. The delivery server accepts events from the website's SDK only from requests whose Origin header matches it. The apps' SDKs send to another path without this check. Required. | |
+| `WEBSITE_ORIGIN` | The origin of the website, for example `https://www.example.com`. The delivery server accepts events from the website's SDK only from requests whose Origin header matches it. The apps' SDKs send to another path without this check. The preview of a popup opens button URLs that are paths on this origin. Required. | |
 | `OPERATOR_ORIGIN` | The origin of the operator pages, for example `https://admin.example.com`. The `operator` command also reads it. Required. | |
 | `OPERATOR_ADDR` | The address on which the delivery server listens for the operator pages. | `:8081` |
 | `TZ` | The time zone of the dates and times on the operator pages, for example `Asia/Tokyo`. | The system time zone |

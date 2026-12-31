@@ -32,6 +32,7 @@ func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *
 	mux.HandleFunc("GET /visitors/{id}", references.Events)
 	mux.HandleFunc("GET /popups", popups.List)
 	mux.HandleFunc("GET /popups/new", popups.NewForm)
+	mux.HandleFunc("GET /popups/preview.css", popup.ServePreviewCSS)
 	mux.HandleFunc("POST /popups", popups.Create)
 	mux.HandleFunc("GET /popups/{id}", popups.Edit)
 	mux.HandleFunc("POST /popups/{id}", popups.Update)
@@ -39,6 +40,6 @@ func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *
 	mux.HandleFunc("GET /live", liveViews.Show)
 	mux.HandleFunc("GET /user-properties", userProperties.Form)
 	mux.HandleFunc("POST /user-properties", userProperties.Import)
-	// The edit page loads it to show the registered image.
+	// The pages for registering and changing popups load it to show the uploaded image.
 	mux.Handle("GET /madeleine/images/{hash}", images)
 }

@@ -1,11 +1,10 @@
 package userproperty
 
 import (
-	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -244,68 +243,64 @@ type errorReader struct{ err error }
 
 func (r errorReader) Read([]byte) (int, error) { return 0, r.err }
 
-// importRequest returns a request that sends file with the name fileName, as browsers do.
-func importRequest(t *testing.T, fileName, file string) *http.Request {
-	t.Helper()
-	var body bytes.Buffer
-	form := multipart.NewWriter(&body)
-	part, err := form.CreateFormFile("file", fileName)
-	if err != nil {
-		t.Fatalf("creating the form: %v", err)
-	}
-	if _, err := io.WriteString(part, file); err != nil {
-		t.Fatalf("writing the file into the form: %v", err)
-	}
-	if err := form.Close(); err != nil {
-		t.Fatalf("closing the form: %v", err)
-	}
-	req := httptest.NewRequest(http.MethodPost, "/user-properties", &body)
-	req.Header.Set("Content-Type", form.FormDataContentType())
-	return req
-}
-
-func TestPagesShowTheResultOfAnImport(t *testing.T) {
+func TestImportReturnsTheResult(t *testing.T) {
 	tests := []struct {
 		name       string
-		fileName   string
 		file       string
 		store      *fakeStore
 		wantStatus int
-		want       []string
+		want       importResponse
 	}{
-		{name: "imported", fileName: "ranks.csv", file: "user_id,rank\nu-1,gold\n,gold\n", store: &fakeStore{}, wantStatus: http.StatusOK,
-			want: []string{"1 row was imported.", "1 row was not imported.", "<td>3</td><td>the user ID is empty</td>"}},
-		{name: "many_rejected_rows", fileName: "ranks.csv", file: "user_id,rank\n" + strings.Repeat(",gold\n", 1001), store: &fakeStore{}, wantStatus: http.StatusOK,
-			want: []string{"0 rows were imported.", "1001 rows were not imported.", "The table shows the first 1000."}},
-		{name: "invalid_first_row", fileName: "ranks.csv", file: "user_id,<b>\nu-1,gold\n", store: &fakeStore{}, wantStatus: http.StatusBadRequest,
-			want: []string{"Column 2 of the first row, &#34;&lt;b&gt;&#34;, cannot be a user property"}},
-		{name: "no_file", fileName: "", store: &fakeStore{}, wantStatus: http.StatusBadRequest, want: []string{"Choose a CSV file."}},
-		{name: "too_many_names", fileName: "ranks.csv", file: "user_id,rank\nu-1,gold\n", store: &fakeStore{acceptErr: &NamesError{Names: []string{"rank"}}}, wantStatus: http.StatusBadRequest,
-			want: []string{"has no room for rank.", "0 rows were imported."}},
-		{name: "failure_after_the_first_batch", fileName: "ranks.csv", file: csvFile(20_000), store: &fakeStore{setErr: errors.New("connection reset"), setErrAfter: 1}, wantStatus: http.StatusInternalServerError,
-			want: []string{"The import stopped because of an error.", "10000 rows were imported."}},
+		{name: "imported", file: "user_id,rank\nu-1,gold\n,gold\n", store: &fakeStore{}, wantStatus: http.StatusOK,
+			want: importResponse{importResult: importResult{Imported: 1, Rejected: 1, Rows: []rejectedRow{{Line: 3, Reason: "the user ID is empty"}}}}},
+		{name: "invalid_first_row", file: "user_id\nu-1\n", store: &fakeStore{}, wantStatus: http.StatusBadRequest,
+			want: importResponse{Message: "The first row needs the names of user properties in the second and later columns, separated by commas.", importResult: importResult{Rows: []rejectedRow{}}}},
+		{name: "too_many_names", file: "user_id,rank\nu-1,gold\n", store: &fakeStore{acceptErr: &NamesError{Names: []string{"rank"}}}, wantStatus: http.StatusBadRequest,
+			want: importResponse{Message: "The import stopped because the delivery server accepts up to 25 names of user properties, and has no room for rank.", importResult: importResult{Rows: []rejectedRow{}}}},
+		{name: "failure_after_the_first_batch", file: csvFile(20_000), store: &fakeStore{setErr: errors.New("connection reset"), setErrAfter: 1}, wantStatus: http.StatusInternalServerError,
+			want: importResponse{Message: "The import stopped because of an error. Upload the file again.", importResult: importResult{Imported: 10_000, Rows: []rejectedRow{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 
-			NewPages(tt.store).Import(rec, importRequest(t, tt.fileName, tt.file))
+			NewPages(tt.store).Import(rec, importRequest(tt.file))
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
-			for _, want := range tt.want {
-				if !strings.Contains(rec.Body.String(), want) {
-					t.Errorf("the page does not contain %q:\n%.2000s", want, rec.Body)
-				}
+			var got importResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decoding the response %q: %v", rec.Body, err)
+			}
+			if diff := cmp.Diff(tt.want, got, cmp.AllowUnexported(importResponse{})); diff != "" {
+				t.Errorf("response mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
 }
 
-func TestPagesRejectFilesLargerThan100MB(t *testing.T) {
+func TestImportCSVListsTheFirst1000RejectedRows(t *testing.T) {
+	file := "user_id,rank\n" + strings.Repeat(",gold\n", 1001)
+
+	result, err := importCSV(t.Context(), &fakeStore{}, strings.NewReader(file), time.Now())
+
+	if err != nil {
+		t.Fatalf("importCSV() failed: %v", err)
+	}
+	if result.Rejected != 1001 || len(result.Rows) != 1000 {
+		t.Errorf("importCSV() rejected %d rows and listed %d, want 1001 and 1000", result.Rejected, len(result.Rows))
+	}
+}
+
+// importRequest returns a request that uploads file.
+func importRequest(file string) *http.Request {
+	return httptest.NewRequest(http.MethodPost, "/api/user-properties", strings.NewReader(file))
+}
+
+func TestImportRejectsFilesLargerThan100MB(t *testing.T) {
 	store := &fakeStore{}
-	req := importRequest(t, "ranks.csv", "user_id,rank\nu-1,gold\n")
+	req := importRequest("user_id,rank\nu-1,gold\n")
 	req.ContentLength = 101 << 20
 	rec := httptest.NewRecorder()
 

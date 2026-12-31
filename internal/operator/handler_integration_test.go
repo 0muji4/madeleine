@@ -17,7 +17,7 @@ import (
 
 const testOrigin = "https://admin.example.com"
 
-// testServer is a Handler whose pages read the request and respond "page", and whose clock moves only when a test changes now.
+// testServer is a Handler whose values read the request and respond "values", and whose clock moves only when a test changes now.
 type testServer struct {
 	*Handler
 	store *Store
@@ -31,14 +31,14 @@ func newTestServer(t *testing.T) *testServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pages := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	values := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		_, _ = io.WriteString(w, "page")
+		_, _ = io.WriteString(w, "values")
 	})
-	h, err := NewHandler(store, origin, pages)
+	h, err := NewHandler(store, origin, values)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +114,11 @@ func (s *testServer) mustLogin(t *testing.T, name string) (*device, string) {
 	return d, session
 }
 
-// checkPage checks the status of the response to a request for a page with session.
-func (s *testServer) checkPage(t *testing.T, session string, want int) {
+// checkValues checks the status of the response to a request for the values on a page with session.
+func (s *testServer) checkValues(t *testing.T, session string, want int) {
 	t.Helper()
-	if rec := s.send(t, http.MethodGet, "/visitors", session, nil); rec.Code != want {
-		t.Errorf("GET /visitors: status = %d, want %d", rec.Code, want)
+	if rec := s.send(t, http.MethodGet, "/api/visitors", session, nil); rec.Code != want {
+		t.Errorf("GET /api/visitors: status = %d, want %d", rec.Code, want)
 	}
 }
 
@@ -140,10 +140,10 @@ func (s *testServer) count(t *testing.T, table string) int {
 	return n
 }
 
-// scriptElement is in every page that the script draws, the login screen included.
+// scriptElement is in every page.
 const scriptElement = `<script src="/static/operator/operator.js"`
 
-func TestHandlerServesPagesAfterLogin(t *testing.T) {
+func TestHandlerServesValuesAfterLogin(t *testing.T) {
 	t.Parallel()
 	s := newTestServer(t)
 	_, session := s.mustLogin(t, "Tanaka")
@@ -151,10 +151,9 @@ func TestHandlerServesPagesAfterLogin(t *testing.T) {
 		path string
 		want string
 	}{
-		{path: "/api/operator", want: `{"name":"Tanaka"}`},
-		{path: "/api/popups", want: "page"},
-		{path: "/popups/preview", want: "page"},
-		{path: "/visitors", want: "page"},
+		{path: "/api/operator", want: `{"name":"Tanaka"}` + "\n"},
+		{path: "/api/popups", want: "values"},
+		{path: "/popups/preview", want: "values"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -167,10 +166,10 @@ func TestHandlerServesPagesAfterLogin(t *testing.T) {
 	}
 }
 
-func TestHandlerServesDrawnPagesToEveryone(t *testing.T) {
+func TestHandlerServesPagesToEveryone(t *testing.T) {
 	t.Parallel()
 	s := newTestServer(t)
-	for _, path := range []string{"/", "/register", "/popups", "/popups/new", "/popups/1"} {
+	for _, path := range []string{"/", "/register", "/popups", "/popups/new", "/popups/1", "/popups/1/results", "/live", "/visitors", "/visitors/1", "/user-properties"} {
 		t.Run(path, func(t *testing.T) {
 			rec := s.send(t, http.MethodGet, path, "", nil)
 
@@ -181,7 +180,7 @@ func TestHandlerServesDrawnPagesToEveryone(t *testing.T) {
 	}
 }
 
-func TestHandlerShowsLoginScreenWithoutSession(t *testing.T) {
+func TestHandlerRejectsRequestsForValuesWithoutSession(t *testing.T) {
 	t.Parallel()
 	s := newTestServer(t)
 	tests := []struct {
@@ -190,29 +189,17 @@ func TestHandlerShowsLoginScreenWithoutSession(t *testing.T) {
 		path    string
 		session string
 	}{
-		{name: "page", method: http.MethodGet, path: "/visitors"},
+		{name: "operator", method: http.MethodGet, path: "/api/operator"},
+		{name: "values", method: http.MethodGet, path: "/api/visitors"},
+		{name: "upload", method: http.MethodPost, path: "/api/user-properties"},
+		{name: "preview", method: http.MethodGet, path: "/popups/preview"},
 		{name: "unknown_path", method: http.MethodGet, path: "/not-found"},
-		{name: "form", method: http.MethodPost, path: "/user-properties"},
-		{name: "unknown_session", method: http.MethodGet, path: "/visitors", session: "unknown"},
+		{name: "unknown_session", method: http.MethodGet, path: "/api/visitors", session: "unknown"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := s.send(t, tt.method, tt.path, tt.session, nil)
-
-			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), scriptElement) {
-				t.Errorf("%s %s: status = %d, want %d and a page with the script:\n%s", tt.method, tt.path, rec.Code, http.StatusForbidden, rec.Body)
-			}
-		})
-	}
-}
-
-func TestHandlerRejectsAPIRequestsWithoutSession(t *testing.T) {
-	t.Parallel()
-	s := newTestServer(t)
-	for _, path := range []string{"/api/operator", "/api/popups"} {
-		t.Run(path, func(t *testing.T) {
-			if rec := s.send(t, http.MethodGet, path, "", nil); rec.Code != http.StatusUnauthorized {
-				t.Errorf("GET %s: status = %d, want %d", path, rec.Code, http.StatusUnauthorized)
+			if rec := s.send(t, tt.method, tt.path, tt.session, nil); rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s %s: status = %d, want %d", tt.method, tt.path, rec.Code, http.StatusUnauthorized)
 			}
 		})
 	}
@@ -287,7 +274,7 @@ func TestHandlerAcceptsOnlyItsHost(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.host, func(t *testing.T) {
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/visitors", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/visitors", nil)
 			req.Host = tt.host
 			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
 			rec := httptest.NewRecorder()
@@ -295,7 +282,7 @@ func TestHandlerAcceptsOnlyItsHost(t *testing.T) {
 			s.ServeHTTP(rec, req)
 
 			if rec.Code != tt.want {
-				t.Errorf("GET /visitors with Host %q: status = %d, want %d", tt.host, rec.Code, tt.want)
+				t.Errorf("GET /api/visitors with Host %q: status = %d, want %d", tt.host, rec.Code, tt.want)
 			}
 		})
 	}
@@ -320,7 +307,7 @@ func TestHandlerChecksOriginOfChanges(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequestWithContext(t.Context(), tt.method, testOrigin+"/visitors", nil)
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, testOrigin+"/api/visitors", nil)
 			req.Header["Origin"] = tt.origin
 			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
 			rec := httptest.NewRecorder()
@@ -328,7 +315,7 @@ func TestHandlerChecksOriginOfChanges(t *testing.T) {
 			s.ServeHTTP(rec, req)
 
 			if rec.Code != tt.want {
-				t.Errorf("%s /visitors with Origin %q: status = %d, want %d", tt.method, tt.origin, rec.Code, tt.want)
+				t.Errorf("%s /api/visitors with Origin %q: status = %d, want %d", tt.method, tt.origin, rec.Code, tt.want)
 			}
 		})
 	}
@@ -355,9 +342,8 @@ func TestLoginProtectsSessionCookie(t *testing.T) {
 func TestHandlerProtectsPages(t *testing.T) {
 	t.Parallel()
 	s := newTestServer(t)
-	_, session := s.mustLogin(t, "Tanaka")
 
-	header := s.send(t, http.MethodGet, "/visitors", session, nil).Header()
+	header := s.send(t, http.MethodGet, "/visitors", "", nil).Header()
 
 	if policy, want := header.Get("Content-Security-Policy"), "frame-ancestors 'self'"; !strings.Contains(policy, want) {
 		t.Errorf("Content-Security-Policy = %q, want %s", policy, want)
@@ -382,7 +368,7 @@ func TestLoggedInRequestsOutliveServerTimeouts(t *testing.T) {
 		time.Sleep(3 * timeout)
 		writer.Close()
 	}()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/user-properties", upload)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/api/user-properties", upload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,8 +382,8 @@ func TestLoggedInRequestsOutliveServerTimeouts(t *testing.T) {
 	}
 	defer resp.Body.Close()
 
-	if body, err := io.ReadAll(resp.Body); err != nil || string(body) != "page" {
-		t.Errorf("an upload that takes longer than the timeouts: body = %q, %v, want page", body, err)
+	if body, err := io.ReadAll(resp.Body); err != nil || string(body) != "values" {
+		t.Errorf("an upload that takes longer than the timeouts: body = %q, %v, want values", body, err)
 	}
 }
 
@@ -407,9 +393,9 @@ func TestSessionEndsAfterItsLifetime(t *testing.T) {
 	_, session := s.mustLogin(t, "Tanaka")
 
 	s.now = s.now.Add(sessionLifetime - time.Second)
-	s.checkPage(t, session, http.StatusOK)
+	s.checkValues(t, session, http.StatusOK)
 	s.now = s.now.Add(time.Second)
-	s.checkPage(t, session, http.StatusForbidden)
+	s.checkValues(t, session, http.StatusUnauthorized)
 }
 
 func TestLoginDeletesExpiredSessions(t *testing.T) {
@@ -434,7 +420,7 @@ func TestLogoutEndsSession(t *testing.T) {
 		t.Errorf("POST /logout: status = %d, want %d", rec.Code, http.StatusNoContent)
 	}
 
-	s.checkPage(t, session, http.StatusForbidden)
+	s.checkValues(t, session, http.StatusUnauthorized)
 	if got := s.count(t, "operator_sessions"); got != 0 {
 		t.Errorf("%d sessions are stored after the logout, want 0", got)
 	}
@@ -598,12 +584,12 @@ func TestStopEndsEverythingOfTheOperator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s.checkPage(t, stoppedSession, http.StatusForbidden)
+	s.checkValues(t, stoppedSession, http.StatusUnauthorized)
 	if status, _ := s.login(t, stopped); status != http.StatusForbidden {
 		t.Errorf("logging in after the stop: status = %d, want %d", status, http.StatusForbidden)
 	}
 	s.checkRegister(t, registration.Token, http.StatusForbidden)
-	s.checkPage(t, otherSession, http.StatusOK)
+	s.checkValues(t, otherSession, http.StatusOK)
 }
 
 func TestStopDuringLoginLeavesNoSession(t *testing.T) {

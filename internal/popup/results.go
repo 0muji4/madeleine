@@ -3,55 +3,41 @@ package popup
 import (
 	"errors"
 	"fmt"
-	"html/template"
 	"log"
 	"math"
 	"net/http"
 	"time"
 
+	"github.com/0muji4/madeleine/internal/api"
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/export"
 )
 
-var resultsTemplate = template.Must(template.New("results").Funcs(templateFuncs).Parse(`<!DOCTYPE html>
-<html lang="en">
-<meta charset="utf-8">
-<title>Results: {{.Popup.Headline}}</title>
-<h1>Results: {{.Popup.Headline}}</h1>
-{{with .ControlShare}}<p role="alert">The control group is {{.}} of the users, while {{$.Popup.HoldoutPercent}}% is registered. Find the cause, such as an SDK that fails to count one of the groups, before you use the verdict.
-{{end}}<p>The table counts the users who matched the delivery conditions during the delivery period.
-{{with .Popup.ConversionEventName}}<p>Conversion event: {{.}} within {{$.Popup.ConversionWindowDays}} {{if eq $.Popup.ConversionWindowDays 1}}day{{else}}days{{end}} after matching the delivery conditions
-{{else}}<p>The popup has no conversion event. Register one on the <a href="/popups/{{.Popup.ID}}">edit page</a> to see conversion rates.
-{{end}}<table>
-<tr><th>Group</th><th>Users who matched the delivery conditions</th>{{if .Popup.ConversionEventName}}<th>Users who converted</th><th>Conversion rate</th>{{end}}</tr>
-{{range .Rows}}<tr><td>{{.Group}}</td><td>{{.Users}}</td>{{if $.Popup.ConversionEventName}}<td>{{.Converted}}</td><td>{{.Rate}}</td>{{end}}</tr>
-{{end}}</table>
-{{with .Difference}}<p>Difference: {{.}}.
-{{end}}{{with .Verdict}}<p>Verdict: {{.}}.
-{{else}}{{if not .JudgedAt.IsZero}}<p>The verdict appears at {{datetime .JudgedAt .Location}}, when the delivery period, the conversion window and the 72 hours in which late events arrive have passed.
-{{end}}{{end}}<p><a href="/popups">Back to the list</a></p>
-`))
-
-type resultsData struct {
-	Popup      Popup
-	Rows       []resultRow
-	Difference string
-	// ControlShare is the share of the control group among the users, shown when it drifted from the registered percentage.
-	ControlShare string
-	// JudgedAt is the time from which the verdict is shown. It is zero if the popup has no verdict.
-	JudgedAt time.Time
-	Verdict  string
-	Location *time.Location
+// results are the values on the results page of a popup.
+type results struct {
+	Headline       string `json:"headline"`
+	HoldoutPercent int    `json:"holdout_percent"`
+	// ConversionEventName is empty if the popup has no conversion event.
+	ConversionEventName  string        `json:"conversion_event_name"`
+	ConversionWindowDays int           `json:"conversion_window_days"`
+	Groups               []groupResult `json:"groups"`
+	// Difference is the difference in conversion rates. It is empty if there are none to compare.
+	Difference string `json:"difference"`
+	// ControlShare is the share of the control group among the users. It is empty unless it drifted from HoldoutPercent.
+	ControlShare string `json:"control_share"`
+	// Verdict is empty until the time VerdictAt, which is empty if the popup has no verdict or has it already.
+	Verdict   string `json:"verdict"`
+	VerdictAt string `json:"verdict_at"`
 }
 
-type resultRow struct {
-	Group     string
-	Users     int
-	Converted int
-	Rate      string
+type groupResult struct {
+	Name      string `json:"name"`
+	Users     int    `json:"users"`
+	Converted int    `json:"converted"`
+	Rate      string `json:"rate"`
 }
 
-// Results shows the conversion rates of the shown group and the control group of the popup whose ID is id in the path,
+// Results returns the conversion rates of the shown group and the control group of the popup whose ID is id in the path,
 // and the verdict once the results no longer change.
 func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	popup, ok := p.popupInPath(w, r)
@@ -79,33 +65,38 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 			c.converted++
 		}
 	}
-	data := resultsData{Popup: popup, Rows: []resultRow{groupRow("Shown group", shown)}, Location: p.location}
+	res := results{
+		Headline:             popup.Headline,
+		HoldoutPercent:       popup.HoldoutPercent,
+		ConversionEventName:  popup.ConversionEventName,
+		ConversionWindowDays: popup.ConversionWindowDays,
+		Groups:               []groupResult{newGroupResult("Shown group", shown)},
+	}
 	if popup.HoldoutPercent > 0 || control.users > 0 {
-		data.Rows = append(data.Rows, groupRow("Control group", control))
+		res.Groups = append(res.Groups, newGroupResult("Control group", control))
 	}
 	if popup.ConversionEventName != "" && shown.users > 0 && control.users > 0 {
-		data.Difference = fmt.Sprintf("%+.1f points", 100*(shown.rate()-control.rate()))
+		res.Difference = fmt.Sprintf("%+.1f points", 100*(shown.rate()-control.rate()))
 	}
 	if popup.HoldoutPercent > 0 {
 		if ratioDrifted(users, popup.HoldoutPercent) {
-			data.ControlShare = fmt.Sprintf("%.1f%%", 100*float64(control.users)/float64(len(users)))
-		}
-		if popup.ConversionEventName != "" {
-			data.JudgedAt = judgedAt(popup)
+			res.ControlShare = fmt.Sprintf("%.1f%%", 100*float64(control.users)/float64(len(users)))
 		}
 		if p.judged(popup) {
-			data.Verdict = verdict(shown, control)
+			res.Verdict = verdict(shown, control)
+		} else if popup.ConversionEventName != "" {
+			res.VerdictAt = judgedAt(popup).In(p.location).Format(displayLayout)
 		}
 	}
-	render(w, http.StatusOK, resultsTemplate, data)
+	api.WriteJSON(w, http.StatusOK, res)
 }
 
-func groupRow(group string, c groupCount) resultRow {
-	row := resultRow{Group: group, Users: c.users, Converted: c.converted, Rate: "–"}
+func newGroupResult(name string, c groupCount) groupResult {
+	g := groupResult{Name: name, Users: c.users, Converted: c.converted, Rate: "–"}
 	if c.users > 0 {
-		row.Rate = fmt.Sprintf("%.1f%%", 100*c.rate())
+		g.Rate = fmt.Sprintf("%.1f%%", 100*c.rate())
 	}
-	return row
+	return g
 }
 
 // judgedAt returns the time after which no more users or conversions of p arrive: the conversion window of the users

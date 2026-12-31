@@ -78,7 +78,6 @@ export function Login() {
       buttonLabel="Log in with a passkey"
       onUse={async () => {
         await logIn();
-        // The delivery server still draws some of the pages, so load the page again from it.
         location.reload();
       }}
     />

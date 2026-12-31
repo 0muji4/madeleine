@@ -13,7 +13,7 @@ The question that this DD answers is where and when to aggregate the events of t
 The delivery server computes the live view numbers in the following order.
 
 1. Each time the delivery server records events, it adds the newly recorded events to an aggregate that it holds in its own memory (Q1).
-2. When the marketer opens the live view page, the delivery server computes the R1 to R3 numbers from the in-memory aggregate and returns them as HTML. The page reloads itself every 5 seconds.
+2. While the marketer has the live view page open, the script of the page sends a request to the delivery server every 5 seconds. For each request, the delivery server computes the R1 to R3 numbers from the in-memory aggregate and returns them as JSON.
 3. When the delivery server starts, it reads the events of the last 30 minutes from PostgreSQL and rebuilds the aggregate before it starts accepting events.
 
 In this design, the following one point has trade-offs between the alternatives and requires a decision.
@@ -61,7 +61,7 @@ The delivery server distinguishes pages by the path that it obtains from the pag
 
 ### Live view page
 
-The delivery server returns the live view page, like the viewing pages, as HTML that does not use JavaScript. Because the page does not use JavaScript, the page reloads itself every 5 seconds with the meta refresh tag. The delivery server adds an event to the aggregate when it records the event, so the event appears in the numbers at the reload within 5 seconds of recording. Therefore, the time from an event's occurrence until it appears in the numbers stays within 10 seconds, including up to 5 seconds until recording, and the delivery server meets N1.
+The script that runs in the browser draws the live view page, like the other operator pages (DD: Operator pages). The script receives the numbers from the delivery server every 5 seconds and replaces the numbers on the page. The delivery server adds an event to the aggregate when it records the event, so the event appears in the numbers that the script receives within 5 seconds of recording. Therefore, the time from an event's occurrence until it appears in the numbers stays within 10 seconds, including up to 5 seconds until recording, and the delivery server meets N1.
 
 ### Rebuild at startup
 

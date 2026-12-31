@@ -29,8 +29,8 @@ type Handler struct {
 }
 
 // NewHandler returns a handler that serves pages to the operators in store at origin, which ParseOrigin returned.
-// pages serves the JSON under /api/ and the pages that the script does not draw.
-func NewHandler(store *Store, origin *url.URL, pages http.Handler) (*Handler, error) {
+// values serves the values on the pages under /api/, and what the preview of a popup loads.
+func NewHandler(store *Store, origin *url.URL, values http.Handler) (*Handler, error) {
 	w, err := webauthn.New(&webauthn.Config{
 		// With the host name itself, other sites under the same domain cannot use the passkeys.
 		RPID:          origin.Hostname(),
@@ -54,16 +54,21 @@ func NewHandler(store *Store, origin *url.URL, pages http.Handler) (*Handler, er
 	h.mux.HandleFunc("GET /register", showPage)
 	h.mux.HandleFunc("GET /popups", showPage)
 	h.mux.HandleFunc("GET /popups/{id}", showPage)
+	h.mux.HandleFunc("GET /popups/{id}/results", showPage)
+	h.mux.HandleFunc("GET /live", showPage)
+	h.mux.HandleFunc("GET /visitors", showPage)
+	h.mux.HandleFunc("GET /visitors/{id}", showPage)
+	h.mux.HandleFunc("GET /user-properties", showPage)
 	h.mux.HandleFunc("GET /api/operator", h.requireLogin(showOperator))
 	h.mux.HandleFunc("POST /register/options", h.registerOptions)
 	h.mux.HandleFunc("POST /register", h.register)
 	h.mux.HandleFunc("POST /login/options", h.loginOptions)
 	h.mux.HandleFunc("POST /login", h.login)
 	h.mux.HandleFunc("POST /logout", h.logout)
-	servePages := h.requireLogin(func(w http.ResponseWriter, r *http.Request, _ operator) { pages.ServeHTTP(w, r) })
+	serveValues := h.requireLogin(func(w http.ResponseWriter, r *http.Request, _ operator) { values.ServeHTTP(w, r) })
 	// Without its own pattern, this page would match the one of a popup.
-	h.mux.HandleFunc("GET /popups/preview", servePages)
-	h.mux.HandleFunc("/", servePages)
+	h.mux.HandleFunc("GET /popups/preview", serveValues)
+	h.mux.HandleFunc("/", serveValues)
 	return h, nil
 }
 
@@ -95,7 +100,8 @@ func (h *Handler) requireLogin(next func(http.ResponseWriter, *http.Request, ope
 			return
 		}
 		if !ok {
-			rejectLoggedOut(w, r)
+			// The status makes the script show the login screen.
+			http.Error(w, "log in to the operator pages", http.StatusUnauthorized)
 			return
 		}
 		// Uploading a large CSV file and computing results from exported events can take longer than the timeouts of the server.

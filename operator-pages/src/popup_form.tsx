@@ -16,14 +16,7 @@ import {
   type TextFieldProps,
   Typography,
 } from '@mui/material';
-import {
-  type ChangeEvent,
-  type ReactNode,
-  type SubmitEvent,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import {type ReactNode, type SubmitEvent, useEffect, useState} from 'react';
 import {useLoaderData, useNavigate, useParams} from 'react-router';
 import {
   InvalidValueError,
@@ -33,6 +26,7 @@ import {
   uploadImage,
 } from './api.js';
 import {AudienceInputs, pathMatches} from './audience.js';
+import {FileButton} from './file_button.js';
 import {Preview} from './preview.js';
 
 /** The names of the string values of a popup. */
@@ -92,15 +86,6 @@ function ImageButtons({
   onChoose,
   onRemove,
 }: ImageButtonsProps) {
-  const input = useRef<HTMLInputElement>(null);
-  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const [file] = event.target.files!;
-    if (file) {
-      onChoose(file);
-    }
-    // Browsers fire no event when the operator removes a file and chooses it again.
-    event.target.value = '';
-  };
   return (
     <Stack
       direction="row"
@@ -108,21 +93,14 @@ function ImageButtons({
       useFlexGap
       sx={{alignItems: 'center', flexWrap: 'wrap'}}
     >
-      <input
-        ref={input}
-        type="file"
-        hidden
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        onChange={handleChange}
-      />
-      <Button
+      <FileButton
         id="image"
-        variant="outlined"
+        accept="image/jpeg,image/png,image/webp,image/gif"
         disabled={disabled}
-        onClick={() => input.current!.click()}
+        onChoose={onChoose}
       >
         {image ? 'Choose another image' : 'Choose an image'}
-      </Button>
+      </FileButton>
       {image && (
         <>
           <Typography variant="body2" sx={{overflowWrap: 'anywhere'}}>

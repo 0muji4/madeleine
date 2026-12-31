@@ -1,7 +1,6 @@
 package reference
 
 import (
-	"html/template"
 	"log"
 	"net/http"
 	"net/url"
@@ -9,31 +8,39 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/0muji4/madeleine/internal/api"
 	"github.com/0muji4/madeleine/internal/retention"
 )
 
-var eventsTemplate = template.Must(template.New("events").Parse(`<!DOCTYPE html>
-<html lang="en">
-<meta charset="utf-8">
-<title>{{.VisitorID}}</title>
-<h1>{{.VisitorID}}</h1>
-<table>
-<tr><th>Occurred at</th><th>Event name</th><th>URL</th><th>Event parameters</th><th>Received at</th></tr>
-{{range .Events}}<tr><td>{{.OccurredAt.Format "2006-01-02 15:04:05"}}</td><td>{{.Name}}</td><td>{{.URL}}</td><td>{{.Params}}</td><td>{{.ReceivedAt.Format "2006-01-02 15:04:05"}}</td></tr>
-{{end}}</table>
-{{with .Next}}<a href="{{.}}">Next {{$.PageSize}}</a>{{end}}
-`))
+// timeLayout is the format of the times that engineers read.
+const timeLayout = "2006-01-02 15:04:05"
+
+// eventList is a page of the events of a visitor.
+type eventList struct {
+	Events []shownEvent `json:"events"`
+	// Next is the query of the next page. It is empty on the last page.
+	Next string `json:"next"`
+}
+
+type shownEvent struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	URL        string `json:"url"`
+	Params     string `json:"params"`
+	OccurredAt string `json:"occurred_at"`
+	ReceivedAt string `json:"received_at"`
+}
 
 type eventRow struct {
 	ID, Name, URL, Params  string
 	OccurredAt, ReceivedAt time.Time
 }
 
-// Events shows the events of the visitor whose ID is id in the path.
+// Events returns the events of the visitor whose ID is id in the path.
 func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 	visitorID := r.PathValue("id")
 	q := r.URL.Query()
-	// Show the events after the last event of the previous page. On the first page, every event comes after this position.
+	// List the events after the last event of the previous page. On the first page, every event comes after this position.
 	after := eventRow{ID: "00000000-0000-0000-0000-000000000000"}
 	if q.Has("after_id") {
 		var err1, err2 error
@@ -64,28 +71,26 @@ func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := struct {
-		VisitorID string
-		Events    []eventRow
-		Next      string
-		PageSize  int
-	}{VisitorID: visitorID, PageSize: pageSize}
+	var list eventList
 	if len(events) > pageSize {
 		events = events[:pageSize]
 		last := events[len(events)-1]
-		next := url.Values{
+		list.Next = url.Values{
 			"after_id":          {last.ID},
 			"after_occurred_at": {last.OccurredAt.Format(time.RFC3339Nano)},
 			"after_received_at": {last.ReceivedAt.Format(time.RFC3339Nano)},
+		}.Encode()
+	}
+	list.Events = make([]shownEvent, len(events))
+	for i, e := range events {
+		list.Events[i] = shownEvent{
+			ID:         e.ID,
+			Name:       e.Name,
+			URL:        e.URL,
+			Params:     e.Params,
+			OccurredAt: e.OccurredAt.In(p.location).Format(timeLayout),
+			ReceivedAt: e.ReceivedAt.In(p.location).Format(timeLayout),
 		}
-		data.Next = "/visitors/" + url.PathEscape(visitorID) + "?" + next.Encode()
 	}
-	for i := range events {
-		events[i].OccurredAt = events[i].OccurredAt.In(p.location)
-		events[i].ReceivedAt = events[i].ReceivedAt.In(p.location)
-	}
-	data.Events = events
-	if err := eventsTemplate.Execute(w, data); err != nil {
-		log.Printf("reference: rendering events: %v", err)
-	}
+	api.WriteJSON(w, http.StatusOK, list)
 }

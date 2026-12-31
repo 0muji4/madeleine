@@ -5,7 +5,9 @@ package popup
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/export"
@@ -65,21 +69,22 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 		{holdout: true, converted: true},
 		{holdout: true, converted: false},
 	}
-	wantPage := []string{
-		"The table counts the users who matched the delivery conditions during the delivery period.",
-		"<tr><td>Shown group</td><td>3</td><td>1</td><td>33.3%</td></tr>",
-		"<tr><td>Control group</td><td>2</td><td>1</td><td>50.0%</td></tr>",
-		"Difference: -16.7 points.",
-		"The verdict appears at 2027-01-05 00:00,",
+	wantResults := results{
+		Headline:             "A coupon for the items in your cart",
+		HoldoutPercent:       20,
+		ConversionEventName:  "purchase",
+		ConversionWindowDays: 1,
+		Groups: []groupResult{
+			{Name: "Shown group", Users: 3, Converted: 1, Rate: "33.3%"},
+			{Name: "Control group", Users: 2, Converted: 1, Rate: "50.0%"},
+		},
+		Difference: "-16.7 points",
+		VerdictAt:  "2027-01-05 00:00",
 	}
 	now := time.Date(2026, 12, 22, 9, 0, 0, 0, jst)
 	pages.now = func() time.Time { return now }
-	req := httptest.NewRequest(http.MethodGet, "/popups/"+coupon.ID+"/results", nil)
-	req.SetPathValue("id", coupon.ID)
-	rec := httptest.NewRecorder()
 
 	users, err := pages.listExposedUsers(t.Context(), coupon)
-	pages.Results(rec, req)
 
 	if err != nil {
 		t.Fatalf("listExposedUsers() failed: %v", err)
@@ -87,10 +92,62 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 	if !slices.Equal(users, wantUsers) {
 		t.Errorf("listExposedUsers() = %+v, want %+v", users, wantUsers)
 	}
-	for _, want := range wantPage {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("GET /popups/%s/results: body does not contain %q:\n%s", coupon.ID, want, rec.Body)
-		}
+	if diff := cmp.Diff(wantResults, getResults(t, pages, coupon.ID)); diff != "" {
+		t.Errorf("results mismatch (-want +got):\n%s", diff)
+	}
+}
+
+// requestResults returns the response of pages to a request for the results of the popup with ID id.
+func requestResults(pages *Pages, id string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/api/popups/"+id+"/results", nil)
+	req.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+	pages.Results(rec, req)
+	return rec
+}
+
+// getResults returns the results of the popup with ID id.
+func getResults(t *testing.T, pages *Pages, id string) results {
+	t.Helper()
+	rec := requestResults(pages, id)
+	var res results
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("decoding the results %q: %v", rec.Body, err)
+	}
+	return res
+}
+
+func TestResultsShowADrift(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	coupon := Popup{
+		Headline:       "A coupon for the items in your cart",
+		ButtonLabel:    "Get the coupon",
+		ButtonURL:      "/coupons/cart",
+		Path:           "/",
+		PathMatch:      "prefix",
+		StartsAt:       time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		HoldoutPercent: 20,
+	}
+	coupon.ID = registerPopup(t, pool, coupon)
+	var events []collect.Event
+	for i := range 30 {
+		at := time.Date(2026, 12, 21, 10, i, 0, 0, jst)
+		events = append(events, collect.Event{VisitorID: fmt.Sprintf("v-%d", i), Name: "popup_holdout", Params: map[string]any{"popup_id": coupon.ID}, URL: "/cart", OccurredAt: at, ReceivedAt: at})
+	}
+	recordEvents(t, pool, events)
+	want := results{
+		Headline:       "A coupon for the items in your cart",
+		HoldoutPercent: 20,
+		Groups:         []groupResult{{Name: "Shown group", Rate: "–"}, {Name: "Control group", Users: 30, Rate: "0.0%"}},
+		ControlShare:   "100.0%",
+	}
+
+	got := getResults(t, NewPages(pool, jst), coupon.ID)
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("results mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -270,14 +327,11 @@ func TestResultsNameTheDaysThatCannotBeRead(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pages.Storage = tt.storage
-			req := httptest.NewRequest(http.MethodGet, "/popups/"+coupon.ID+"/results", nil)
-			req.SetPathValue("id", coupon.ID)
-			rec := httptest.NewRecorder()
 
-			pages.Results(rec, req)
+			rec := requestResults(pages, coupon.ID)
 
 			if rec.Code != http.StatusInternalServerError || !strings.HasSuffix(rec.Body.String(), tt.want) {
-				t.Errorf("GET /popups/%s/results: status = %d, body = %q, want %d and a body that ends with %q",
+				t.Errorf("GET /api/popups/%s/results: status = %d, body = %q, want %d and a body that ends with %q",
 					coupon.ID, rec.Code, rec.Body, http.StatusInternalServerError, tt.want)
 			}
 		})
@@ -308,28 +362,22 @@ func TestResultsShowTheVerdictWhenTheResultsNoLongerChange(t *testing.T) {
 	})
 	// The delivery period ends at 2026-12-31 23:59, the conversion window adds 1 day, and late events arrive up to 72 hours and 1 minute later.
 	tests := []struct {
-		name     string
-		now      time.Time
-		want     string
-		dontWant string
+		name          string
+		now           time.Time
+		wantVerdict   string
+		wantVerdictAt string
 	}{
-		{name: "a_minute_before", now: time.Date(2027, 1, 4, 23, 59, 0, 0, jst), want: "The verdict appears at 2027-01-05 00:00,", dontWant: "Verdict:"},
-		{name: "on_time", now: time.Date(2027, 1, 5, 0, 0, 0, 0, jst), want: "Verdict: No difference found.", dontWant: "The verdict appears"},
+		{name: "a_minute_before", now: time.Date(2027, 1, 4, 23, 59, 0, 0, jst), wantVerdictAt: "2027-01-05 00:00"},
+		{name: "on_time", now: time.Date(2027, 1, 5, 0, 0, 0, 0, jst), wantVerdict: "No difference found. The popup may still have an effect that this number of users could not confirm"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pages.now = func() time.Time { return tt.now }
-			req := httptest.NewRequest(http.MethodGet, "/popups/"+coupon.ID+"/results", nil)
-			req.SetPathValue("id", coupon.ID)
-			rec := httptest.NewRecorder()
 
-			pages.Results(rec, req)
+			got := getResults(t, pages, coupon.ID)
 
-			if !strings.Contains(rec.Body.String(), tt.want) {
-				t.Errorf("GET /popups/%s/results at %v: body does not contain %q:\n%s", coupon.ID, tt.now, tt.want, rec.Body)
-			}
-			if strings.Contains(rec.Body.String(), tt.dontWant) {
-				t.Errorf("GET /popups/%s/results at %v: body contains %q:\n%s", coupon.ID, tt.now, tt.dontWant, rec.Body)
+			if got.Verdict != tt.wantVerdict || got.VerdictAt != tt.wantVerdictAt {
+				t.Errorf("results at %v: verdict = %q at %q, want %q at %q", tt.now, got.Verdict, got.VerdictAt, tt.wantVerdict, tt.wantVerdictAt)
 			}
 		})
 	}

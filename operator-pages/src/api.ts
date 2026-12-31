@@ -87,6 +87,92 @@ export interface PopupFormData {
   countries_unavailable: boolean;
 }
 
+/** The results of a popup. The texts are empty when there is nothing to say. */
+export interface PopupResults {
+  headline: string;
+  holdout_percent: number;
+  conversion_event_name: string;
+  conversion_window_days: number;
+  groups: GroupResult[];
+  /** The difference in conversion rates, such as "+2.0 points". */
+  difference: string;
+  /** The share of the control group among the users if it drifted from holdout_percent, such as "30.0%". */
+  control_share: string;
+  verdict: string;
+  /** The time at which the verdict appears. */
+  verdict_at: string;
+}
+
+export interface GroupResult {
+  name: string;
+  users: number;
+  converted: number;
+  rate: string;
+}
+
+/** The numbers of the live view. The times are in the time zone of the delivery server. */
+export interface Live {
+  at: string;
+  active_users: number;
+  users_per_minute: MinuteUsers[];
+  pages: Count[];
+  events: Count[];
+  popups: PopupCounts[];
+}
+
+export interface MinuteUsers {
+  minute: string;
+  users: number;
+}
+
+export interface Count {
+  name: string;
+  count: number;
+}
+
+export interface PopupCounts {
+  id: string;
+  headline: string;
+  displays: number;
+  clicks: number;
+  closes: number;
+}
+
+/** A page of the list of visitors. */
+export interface VisitorList {
+  visitor_ids: string[];
+  /** The query of the next page. Empty on the last page. */
+  next: string;
+}
+
+/** A page of the list of the events of a visitor. */
+export interface EventList {
+  events: RecordedEvent[];
+  /** The query of the next page. Empty on the last page. */
+  next: string;
+}
+
+/** The times are in the time zone of the delivery server, such as 2026-12-20 00:00:00. */
+export interface RecordedEvent {
+  id: string;
+  name: string;
+  url: string;
+  /** The event parameters as JSON. */
+  params: string;
+  occurred_at: string;
+  received_at: string;
+}
+
+/** The result of importing a CSV file. */
+export interface ImportResult {
+  /** The reason why the file, or the rest of it, was not imported. Empty if the whole file was read. */
+  message: string;
+  imported: number;
+  /** The number of rows that were not imported, which can be more than rows has. */
+  rejected: number;
+  rows: Array<{line: number; reason: string}>;
+}
+
 /** The error of a request without a valid session. */
 export class LoggedOutError extends Error {
   constructor() {
@@ -104,19 +190,27 @@ export class InvalidValueError extends Error {
   }
 }
 
+const hasJson = (response: Response) =>
+  response.headers.get('Content-Type') === 'application/json';
+
+/** Returns the error of a response without JSON. */
+async function errorOf(response: Response): Promise<Error> {
+  if (response.status === 401) {
+    return new LoggedOutError();
+  }
+  return new Error(await response.text());
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
   if (response.ok) {
     return response;
   }
-  if (response.status === 401) {
-    throw new LoggedOutError();
-  }
-  if (response.headers.get('Content-Type') === 'application/json') {
+  if (hasJson(response)) {
     const {field, message} = await response.json();
     throw new InvalidValueError(field, message);
   }
-  throw new Error(await response.text());
+  throw await errorOf(response);
 }
 
 /** Requests the JSON at path from the delivery server. */
@@ -155,4 +249,16 @@ export async function describeAudience(audience: Audience): Promise<string> {
   const response = await post('/api/audience-sentence', audience);
   const {sentence} = await response.json();
   return sentence;
+}
+
+/** Imports the user properties in file. The result can say that the import stopped. */
+export async function importUserProperties(file: File): Promise<ImportResult> {
+  const response = await fetch('/api/user-properties', {
+    method: 'POST',
+    body: file,
+  });
+  if (!hasJson(response)) {
+    throw await errorOf(response);
+  }
+  return response.json();
 }

@@ -8,6 +8,8 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/0muji4/madeleine/internal/api"
 )
 
 // maxBodyBytes is the maximum size of a request with the response of a passkey. The responses take a few kilobytes.
@@ -59,7 +61,7 @@ func (h *Handler) registerOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	options.Response.Challenge = h.challenges.issue(h.now())
-	writeJSON(w, options.Response)
+	api.WriteJSON(w, http.StatusOK, options.Response)
 }
 
 // register registers the passkey that the browser created.
@@ -147,7 +149,7 @@ func (h *Handler) loginOptions(w http.ResponseWriter, r *http.Request) {
 		serverError(w, "creating login options", err)
 		return
 	}
-	writeJSON(w, options.Response)
+	api.WriteJSON(w, http.StatusOK, options.Response)
 }
 
 // login starts a session for the operator whose passkey signed the request.
@@ -199,15 +201,4 @@ func (h *Handler) verifyLogin(o operator, k passkey, response *protocol.ParsedCr
 		return errInvalidChallenge
 	}
 	return nil
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		serverError(w, "encoding a response", err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	// Writing fails only when the browser closed the connection.
-	_, _ = w.Write(b)
 }

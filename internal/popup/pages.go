@@ -4,7 +4,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"io"
 	"log"
 	"net/http"
@@ -13,10 +12,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/0muji4/madeleine/internal/api"
 	"github.com/0muji4/madeleine/internal/export"
 )
 
-// Pages serves the values on the pages on which marketers register popups, the page in the preview, and the results page.
+// Pages serves the values on the pages on which marketers register popups, the page in the preview, and the values on the results page.
 type Pages struct {
 	// CountryDatabase finds the countries of users. When it is nil or has no loaded file, the script warns that the country of every user has no value.
 	CountryDatabase interface{ Loaded() bool }
@@ -36,12 +36,6 @@ type Pages struct {
 // The times of delivery periods are treated as times in location.
 func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
 	return &Pages{pool: pool, location: location, now: time.Now, readingFiles: make(chan struct{}, 1)}
-}
-
-var templateFuncs = template.FuncMap{
-	"datetime": func(t time.Time, location *time.Location) string {
-		return t.In(location).Format(displayLayout)
-	},
 }
 
 // popupForm is what the script needs to draw the form for registering or changing a popup.
@@ -67,7 +61,7 @@ func (p *Pages) writeForm(w http.ResponseWriter, r *http.Request, popup Popup) {
 		http.Error(w, "listing the user property names failed", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, popupForm{
+	api.WriteJSON(w, http.StatusOK, popupForm{
 		Popup:                newEnteredPopup(popup, p.location),
 		HoldoutLocked:        p.started(popup),
 		ConversionLocked:     p.conversionLocked(popup),
@@ -202,7 +196,7 @@ func (p *Pages) DescribeAudience(w http.ResponseWriter, r *http.Request) {
 		writeInvalid(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
+	api.WriteJSON(w, http.StatusOK, struct {
 		Sentence string `json:"sentence"`
 	}{audience.Sentence(p.location)})
 }
@@ -231,7 +225,7 @@ func (p *Pages) AddImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "storing the image failed", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
+	api.WriteJSON(w, http.StatusOK, struct {
 		Hash string `json:"hash"`
 	}{hex.EncodeToString(img.hash[:])})
 }
@@ -270,24 +264,5 @@ func writeInvalid(w http.ResponseWriter, err error) {
 		http.Error(w, "checking the entered values failed", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusBadRequest, struct {
-		Field   string `json:"field"`
-		Message string `json:"message"`
-	}{invalid.field, invalid.message})
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Printf("popup: writing a response: %v", err)
-	}
-}
-
-func render(w http.ResponseWriter, status int, t *template.Template, data any) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := t.Execute(w, data); err != nil {
-		log.Printf("popup: rendering %s: %v", t.Name(), err)
-	}
+	api.WriteInvalid(w, invalid.field, invalid.message)
 }

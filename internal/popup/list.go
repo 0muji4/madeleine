@@ -4,6 +4,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/0muji4/madeleine/internal/api"
 )
 
 // listedPopup is a popup as the page with the registered popups receives it. The times are in datetimeLayout.
@@ -53,5 +55,5 @@ func (p *Pages) List(w http.ResponseWriter, r *http.Request) {
 	for i, popup := range popups {
 		listed[i] = newListedPopup(popup, p.location)
 	}
-	writeJSON(w, http.StatusOK, listed)
+	api.WriteJSON(w, http.StatusOK, listed)
 }

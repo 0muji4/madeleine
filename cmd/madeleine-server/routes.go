@@ -26,23 +26,22 @@ func addRoutes(mux *http.ServeMux, concurrency int, events *collect.Handler, app
 	mux.Handle("/madeleine/", collect.LimitConcurrency(concurrency, madeleine))
 }
 
-// addOperatorRoutes registers on mux the paths of the operator pages.
+// addOperatorRoutes registers on mux the paths that the script of the operator pages requests, and the page in the preview.
 func addOperatorRoutes(mux *http.ServeMux, references *reference.Pages, popups *popup.Pages, images *popup.ImageHandler, liveViews *live.Pages, userProperties *userproperty.Pages) {
-	mux.HandleFunc("GET /visitors", references.Visitors)
-	mux.HandleFunc("GET /visitors/{id}", references.Events)
 	mux.HandleFunc("GET /api/popups", popups.List)
 	mux.HandleFunc("POST /api/popups", popups.Create)
 	mux.HandleFunc("GET /api/popups/new", popups.New)
 	mux.HandleFunc("GET /api/popups/{id}", popups.Get)
 	mux.HandleFunc("PUT /api/popups/{id}", popups.Update)
+	mux.HandleFunc("GET /api/popups/{id}/results", popups.Results)
 	mux.HandleFunc("POST /api/audience-sentence", popups.DescribeAudience)
 	mux.HandleFunc("POST /api/images", popups.AddImage)
+	mux.HandleFunc("GET /api/live", liveViews.Show)
+	mux.HandleFunc("GET /api/visitors", references.Visitors)
+	mux.HandleFunc("GET /api/visitors/{id}", references.Events)
+	mux.HandleFunc("POST /api/user-properties", userProperties.Import)
 	mux.HandleFunc("GET /popups/preview", popups.Preview)
-	mux.HandleFunc("GET /popups/{id}/results", popups.Results)
 	mux.Handle("GET /static/", http.FileServerFS(popup.StaticFiles))
-	mux.HandleFunc("GET /live", liveViews.Show)
-	mux.HandleFunc("GET /user-properties", userProperties.Form)
-	mux.HandleFunc("POST /user-properties", userProperties.Import)
 	// The preview loads it to show the uploaded image.
 	mux.Handle("GET /madeleine/images/{hash}", images)
 }

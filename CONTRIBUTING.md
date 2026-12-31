@@ -1,5 +1,25 @@
 # Contributing to Madeleine
 
+## Repository layout
+
+```
+madeleine/
+├── cmd/madeleine-server/  The delivery server's main package
+├── internal/              The packages that implement the delivery server
+│   └── gen/               Go code generated from proto/
+├── proto/                 The messages between the SDK and the delivery server (Protocol Buffers)
+├── sdk/web/               The SDK for websites (TypeScript)
+│   └── demo/              A Vite demo site that runs the SDK against a local delivery server
+├── sdk/ios/               The SDK for iOS apps (Swift)
+│   └── demo/              An Xcode app that uses the local Swift package
+├── sdk/android/           The SDK for Android apps (Kotlin)
+│   ├── madeleine/         The SDK library module
+│   └── demo/              An app that uses the local SDK module
+├── Package.swift          The Swift package of the iOS SDK
+├── docs/                  Guides and design documents
+└── compose.yaml           PostgreSQL for development
+```
+
 ## Code style
 
 The delivery server follows the Google Go Style Guide, and its layout follows the server project layout of the Go documentation "Organizing a Go module". The delivery server's logic is in `internal/`, so other modules cannot import it. Commands are in `cmd/`, apart from the non-Go code in `sdk/`.
@@ -44,16 +64,9 @@ npm test
 npm run build
 ```
 
-The Vite demo in `sdk/web/demo` forwards requests for paths starting with `/madeleine/` to the local delivery server, so it runs the SDK end to end. Start the delivery server with `WEBSITE_ORIGIN=http://localhost:5173` and `OPERATOR_ORIGIN=http://localhost:8081` first.
+The Vite demo in `sdk/web/demo` forwards requests for paths starting with `/madeleine/` to the local delivery server, so it runs the SDK end to end. Start both as in [Quick start](README.md#quick-start). To check the visitor ID cookie in Safari, follow [the runbook](docs/event-measurement/runbook-safari-cookie.md).
 
-```sh
-(cd sdk/web && npm ci && npm run build)
-cd sdk/web/demo
-npm ci
-npm run dev
-```
-
-The mobile demos in `sdk/ios/demo` and `sdk/android/demo` also run the SDK against the local delivery server, at `localhost:8080` from the iOS Simulator and at `10.0.2.2:8080` from the Android Emulator. Open `sdk/ios/demo/MadeleineDemo.xcodeproj` in Xcode and run the MadeleineDemo scheme on an iOS Simulator. For Android, open `sdk/android` in Android Studio, run the demo module on an emulator, and allow the access to devices on the local network that the demo asks for at launch.
+The mobile demos in `sdk/ios/demo` and `sdk/android/demo` also run the SDK against the local delivery server, at `localhost:8080` from the iOS Simulator and at `10.0.2.2:8080` from the Android Emulator. To start them and check the SDKs, follow [the runbook](docs/mobile-sdk/runbook-demo-apps.md).
 
 ## Changing the preview of popups
 

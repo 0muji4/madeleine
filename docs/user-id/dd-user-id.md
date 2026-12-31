@@ -114,7 +114,7 @@ The delivery server also computes the session start from the timeline that combi
 
 The delivery server uses the user ID that the website passes without verifying it. What a person who passes a fake user ID can see is the popups that match another member's behavior, and the person can see the same popups by performing that behavior themselves. The response of the delivery server contains only the popups to show and does not contain the events of other members. If a person increases another member's counts with a fake user ID, the popups that the delivery server shows to that member change. However, to do so, the person needs to know that member's user ID.
 
-If the delivery server accepted only user IDs that the website's server signed with a key, the delivery server could prevent fake user IDs. To do so, every website that embeds the SDK would need to create signatures on its own server and manage the key. This burden is not worth the damage that it prevents, so the delivery server does not require signatures. Instead, the README asks websites to use a hard-to-guess per-member ID as the user ID.
+If the delivery server accepted only user IDs that the website's server signed with a key, the delivery server could prevent fake user IDs. To do so, every website that embeds the SDK would need to create signatures on its own server and manage the key. This burden is not worth the damage that it prevents, so the delivery server does not require signatures. Instead, [the README of the SDKs](../../sdk/README.md) asks websites to use a hard-to-guess per-member ID as the user ID.
 
 ## Out of scope
 

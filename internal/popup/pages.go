@@ -14,6 +14,7 @@ import (
 
 	"github.com/0muji4/madeleine/internal/api"
 	"github.com/0muji4/madeleine/internal/export"
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 // Pages serves the values on the pages on which marketers register popups, the page in the preview, and the values on the results page.
@@ -25,17 +26,16 @@ type Pages struct {
 	// WebsiteOrigin is the origin of the website. The preview opens a button URL that is a path on it.
 	WebsiteOrigin string
 
-	pool     *pgxpool.Pool
-	location *time.Location
-	now      func() time.Time
-	// readingFiles has room for the one request at a time that computes results from the exported files.
-	readingFiles chan struct{}
+	pool      *pgxpool.Pool
+	location  *time.Location
+	now       func() time.Time
+	exposures *record.Exposures
 }
 
 // NewPages returns the pages that register popups in the database of pool.
 // The times of delivery periods are treated as times in location.
 func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
-	return &Pages{pool: pool, location: location, now: time.Now, readingFiles: make(chan struct{}, 1)}
+	return &Pages{pool: pool, location: location, now: time.Now, exposures: record.NewExposures(pool)}
 }
 
 // popupForm is what the script needs to draw the form for registering or changing a popup.
@@ -55,7 +55,7 @@ type popupForm struct {
 
 // writeForm returns the form of popup as JSON.
 func (p *Pages) writeForm(w http.ResponseWriter, r *http.Request, popup Popup) {
-	names, err := listUserPropertyNames(r.Context(), p.pool)
+	names, err := record.ListUserPropertyNames(r.Context(), p.pool)
 	if err != nil {
 		log.Printf("popup: listing user property names: %v", err)
 		http.Error(w, "listing the user property names failed", http.StatusInternalServerError)

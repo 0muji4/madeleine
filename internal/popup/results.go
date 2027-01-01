@@ -11,6 +11,7 @@ import (
 	"github.com/0muji4/madeleine/internal/api"
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/export"
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 // results are the values on the results page of a popup.
@@ -44,7 +45,7 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	users, err := p.listExposedUsers(r.Context(), popup)
+	users, err := p.exposures.ListUsers(r.Context(), p.Storage, popup.delivery())
 	if err != nil {
 		log.Printf("popup: listing the users who matched: %v", err)
 		message := "counting conversions failed"
@@ -57,11 +58,11 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	var shown, control groupCount
 	for _, u := range users {
 		c := &shown
-		if u.holdout {
+		if u.Holdout {
 			c = &control
 		}
 		c.users++
-		if u.converted {
+		if u.Converted {
 			c.converted++
 		}
 	}
@@ -91,6 +92,17 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	api.WriteJSON(w, http.StatusOK, res)
 }
 
+// groupCount is the number of users of a group who matched the delivery conditions and the number of them who converted.
+type groupCount struct {
+	users     int
+	converted int
+}
+
+// rate returns the conversion rate of a group with users.
+func (c groupCount) rate() float64 {
+	return float64(c.converted) / float64(c.users)
+}
+
 func newGroupResult(name string, c groupCount) groupResult {
 	g := groupResult{Name: name, Users: c.users, Converted: c.converted, Rate: "–"}
 	if c.users > 0 {
@@ -99,10 +111,21 @@ func newGroupResult(name string, c groupCount) groupResult {
 	return g
 }
 
+// delivery returns the delivery of p. It lasts until the end of the minute of p.EndsAt.
+func (p Popup) delivery() record.Delivery {
+	return record.Delivery{
+		PopupID:              p.ID,
+		StartsAt:             p.StartsAt,
+		EndsAt:               p.EndsAt.Add(time.Minute),
+		ConversionEventName:  p.ConversionEventName,
+		ConversionWindowDays: p.ConversionWindowDays,
+	}
+}
+
 // judgedAt returns the time after which no more users or conversions of p arrive: the conversion window of the users
 // who matched at the end of the delivery period has passed, and so has the time in which the delivery server accepts late events.
 func judgedAt(p Popup) time.Time {
-	return p.EndsAt.Add(p.conversionWindow() + collect.MaxAge)
+	return p.EndsAt.Add(time.Duration(p.ConversionWindowDays)*24*time.Hour + collect.MaxAge)
 }
 
 // verdict returns whether the popup raised or lowered the conversion rate of the shown group compared to the control group.
@@ -120,7 +143,7 @@ func verdict(shown, control groupCount) string {
 
 // ratioDrifted reports whether the share of the control group among users, in the order in which they matched the delivery conditions,
 // drifted from holdoutPercent: whether the Bayes factor against the registered share reached 100 at any point.
-func ratioDrifted(users []exposedUser, holdoutPercent int) bool {
+func ratioDrifted(users []record.ExposedUser, holdoutPercent int) bool {
 	// Without a drift, the factor reaches 100 with a probability of at most 1%, however many users it is checked at.
 	const threshold = 100
 	// The alternative spreads the share around the registered one by about 4 points at 20%.
@@ -129,7 +152,7 @@ func ratioDrifted(users []exposedUser, holdoutPercent int) bool {
 	factor := 1.0
 	var held, all float64
 	for _, u := range users {
-		if u.holdout {
+		if u.Holdout {
 			factor *= (concentration*registered + held) / (concentration + all) / registered
 			held++
 		} else {

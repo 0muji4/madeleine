@@ -103,7 +103,7 @@ func main() {
 			log.Fatal(err)
 		}
 		popups.Storage = storage
-		exporter := &export.Exporter{Pool: pool, Storage: storage}
+		exporter := &record.Exporter{Pool: pool, Storage: storage}
 		go func() {
 			for now := time.Now(); ; now = <-time.After(24 * time.Hour) {
 				if err := exporter.Run(ctx, now); err != nil {

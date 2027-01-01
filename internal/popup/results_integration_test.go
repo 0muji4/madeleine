@@ -22,6 +22,7 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 	"github.com/0muji4/madeleine/internal/export"
 	"github.com/0muji4/madeleine/internal/pgtest"
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 func TestResultsCountConversionsPerUser(t *testing.T) {
@@ -62,12 +63,12 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 		{VisitorID: "v-8f1a", Name: "purchase", Params: map[string]any{}, URL: "/cart", OccurredAt: time.Date(2026, 12, 21, 16, 10, 0, 0, jst), ReceivedAt: time.Date(2026, 12, 21, 16, 10, 0, 0, jst)},
 	})
 	// In the order of matching: u-1001, v-2b8c, v-4d6e, v-2c9d and u-2002.
-	wantUsers := []exposedUser{
-		{holdout: false, converted: true},
-		{holdout: false, converted: false},
-		{holdout: false, converted: false},
-		{holdout: true, converted: true},
-		{holdout: true, converted: false},
+	wantUsers := []record.ExposedUser{
+		{Holdout: false, Converted: true},
+		{Holdout: false, Converted: false},
+		{Holdout: false, Converted: false},
+		{Holdout: true, Converted: true},
+		{Holdout: true, Converted: false},
 	}
 	wantResults := results{
 		Headline:             "A coupon for the items in your cart",
@@ -84,13 +85,13 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 	now := time.Date(2026, 12, 22, 9, 0, 0, 0, jst)
 	pages.now = func() time.Time { return now }
 
-	users, err := pages.listExposedUsers(t.Context(), coupon)
+	users, err := pages.exposures.ListUsers(t.Context(), pages.Storage, coupon.delivery())
 
 	if err != nil {
-		t.Fatalf("listExposedUsers() failed: %v", err)
+		t.Fatalf("ListUsers() failed: %v", err)
 	}
 	if !slices.Equal(users, wantUsers) {
-		t.Errorf("listExposedUsers() = %+v, want %+v", users, wantUsers)
+		t.Errorf("ListUsers() = %+v, want %+v", users, wantUsers)
 	}
 	if diff := cmp.Diff(wantResults, getResults(t, pages, coupon.ID)); diff != "" {
 		t.Errorf("results mismatch (-want +got):\n%s", diff)
@@ -179,7 +180,7 @@ func TestResultsStayTheSameAfterMonthsAreDropped(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	storage := &fileStorage{files: map[string][]byte{}}
-	exporter := &export.Exporter{Pool: pool, Storage: storage}
+	exporter := &record.Exporter{Pool: pool, Storage: storage}
 	pages := NewPages(pool, jst)
 	pages.Storage = storage
 	coupon := Popup{
@@ -228,12 +229,12 @@ func TestResultsStayTheSameAfterMonthsAreDropped(t *testing.T) {
 		event("v-6c1d", "", "popup_impression", sale.ID, time.Date(2027, 1, 30, 10, 0, 0, 0, time.UTC)),
 	})
 	// In the order of matching: u-1001, v-2c9d, v-4d6e, v-2b8c and v-9a4f.
-	want := []exposedUser{
-		{holdout: false, converted: true},
-		{holdout: true, converted: false},
-		{holdout: true, converted: true},
-		{holdout: false, converted: false},
-		{holdout: false, converted: true},
+	want := []record.ExposedUser{
+		{Holdout: false, Converted: true},
+		{Holdout: true, Converted: false},
+		{Holdout: true, Converted: true},
+		{Holdout: false, Converted: false},
+		{Holdout: false, Converted: true},
 	}
 	tests := []struct {
 		name string
@@ -274,13 +275,13 @@ func TestResultsStayTheSameAfterMonthsAreDropped(t *testing.T) {
 				}
 			}
 
-			users, err := pages.listExposedUsers(t.Context(), coupon)
+			users, err := pages.exposures.ListUsers(t.Context(), pages.Storage, coupon.delivery())
 
 			if err != nil {
-				t.Fatalf("listExposedUsers() failed: %v", err)
+				t.Fatalf("ListUsers() failed: %v", err)
 			}
 			if !slices.Equal(users, want) {
-				t.Errorf("listExposedUsers() = %+v, want %+v", users, want)
+				t.Errorf("ListUsers() = %+v, want %+v", users, want)
 			}
 			if tt.dropping {
 				if err := <-dropped; err != nil {
@@ -310,7 +311,7 @@ func TestResultsNameTheDaysThatCannotBeRead(t *testing.T) {
 	}
 	coupon.ID = registerPopup(t, pool, coupon)
 	recordEvents(t, pool, []collect.Event{impression("v-7f3a", coupon.ID, time.Date(2027, 1, 10, 10, 0, 0, 0, time.UTC))})
-	exporter := &export.Exporter{Pool: pool, Storage: storage}
+	exporter := &record.Exporter{Pool: pool, Storage: storage}
 	if err := exporter.Run(t.Context(), time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("exporting: %v", err)
 	}

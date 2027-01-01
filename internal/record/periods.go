@@ -65,8 +65,9 @@ func updatePeriods(ctx context.Context, pool *pgxpool.Pool, visitorID string, ev
 	})
 }
 
-// querier lets latestPeriod be called with either a pool or a transaction.
+// querier is a *pgxpool.Pool or a pgx.Tx.
 type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 

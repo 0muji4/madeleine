@@ -4,6 +4,8 @@ import (
 	"math"
 	"slices"
 	"testing"
+
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 func TestProbabilityShownIsHigher(t *testing.T) {
@@ -59,15 +61,15 @@ func TestVerdict(t *testing.T) {
 }
 
 func TestRatioDrifted(t *testing.T) {
-	held, shown := exposedUser{holdout: true}, exposedUser{}
-	twentyPercent := []exposedUser{held, shown, shown, shown, shown}
-	thirtyPercent := []exposedUser{held, held, held, shown, shown, shown, shown, shown, shown, shown}
-	fifteenPercent := slices.Concat(slices.Repeat([]exposedUser{held}, 3), slices.Repeat([]exposedUser{shown}, 17))
+	held, shown := record.ExposedUser{Holdout: true}, record.ExposedUser{}
+	twentyPercent := []record.ExposedUser{held, shown, shown, shown, shown}
+	thirtyPercent := []record.ExposedUser{held, held, held, shown, shown, shown, shown, shown, shown, shown}
+	fifteenPercent := slices.Concat(slices.Repeat([]record.ExposedUser{held}, 3), slices.Repeat([]record.ExposedUser{shown}, 17))
 	// The expected values follow the largest Bayes factor along the users, computed separately:
 	// 1.0, 47.6, 597 and 773 against a registered 20%.
 	tests := []struct {
 		name  string
-		users []exposedUser
+		users []record.ExposedUser
 		want  bool
 	}{
 		{name: "registered_share_for_1000_users", users: slices.Repeat(twentyPercent, 200), want: false},

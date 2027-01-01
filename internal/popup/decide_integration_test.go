@@ -21,7 +21,6 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 
 	"github.com/0muji4/madeleine/internal/collect"
-	"github.com/0muji4/madeleine/internal/export"
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 	"github.com/0muji4/madeleine/internal/pgtest"
 	"github.com/0muji4/madeleine/internal/record"
@@ -1661,6 +1660,49 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 	}
 }
 
+func TestDecideCountsDisplaysFromTheStartOfTheDelivery(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	startsAt := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
+	sale := registerPopup(t, pool, Popup{
+		Headline:    "Year-end sale now on",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    startsAt,
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+	})
+	recordEvents(t, pool, []collect.Event{
+		impression("v-before", sale, startsAt.Add(-time.Microsecond)),
+		impression("v-at", sale, startsAt),
+	})
+	decider := NewDecider(pool)
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+
+	tests := []struct {
+		visitorID string
+		want      []string
+	}{
+		{visitorID: "v-before", want: []string{sale}},
+		{visitorID: "v-at", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.visitorID, func(t *testing.T) {
+			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
+
+			decisions, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
+			}
+		})
+	}
+}
+
 func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1676,7 +1718,7 @@ func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	recordEvents(t, pool, []collect.Event{impression(visitorID, sale, time.Date(2026, 9, 15, 12, 0, 0, 0, jst))})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
-	exporter := &export.Exporter{Pool: pool, Storage: &fileStorage{files: map[string][]byte{}}}
+	exporter := &record.Exporter{Pool: pool, Storage: &fileStorage{files: map[string][]byte{}}}
 	if err := exporter.Run(t.Context(), at); err != nil {
 		t.Fatalf("Run(%v) failed: %v", at, err)
 	}

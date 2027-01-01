@@ -6,9 +6,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/0muji4/madeleine/internal/api"
+	"github.com/0muji4/madeleine/internal/record"
 	"github.com/0muji4/madeleine/internal/retention"
 )
 
@@ -31,17 +30,12 @@ type shownEvent struct {
 	ReceivedAt string `json:"received_at"`
 }
 
-type eventRow struct {
-	ID, Name, URL, Params  string
-	OccurredAt, ReceivedAt time.Time
-}
-
 // Events returns the events of the visitor whose ID is id in the path.
 func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 	visitorID := r.PathValue("id")
 	q := r.URL.Query()
 	// List the events after the last event of the previous page. On the first page, every event comes after this position.
-	after := eventRow{ID: "00000000-0000-0000-0000-000000000000"}
+	after := record.VisitorEvent{ID: "00000000-0000-0000-0000-000000000000"}
 	if q.Has("after_id") {
 		var err1, err2 error
 		after.ID = q.Get("after_id")
@@ -53,18 +47,7 @@ func (p *Pages) Events(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Order events with the same occurrence and reception times by event ID too, so that no event is repeated or missing between pages.
-	rows, err := p.pool.Query(r.Context(), `
-		SELECT event_id::text AS id, name, url, params::text, occurred_at, received_at FROM events
-		WHERE visitor_id = $1 AND (occurred_at, received_at, event_id) > ($2, $3, $4::uuid) AND occurred_at >= $5
-		ORDER BY occurred_at, received_at, event_id
-		LIMIT $6`, visitorID, after.OccurredAt, after.ReceivedAt, after.ID, retention.Oldest(p.now()), pageSize+1)
-	if err != nil {
-		log.Printf("reference: listing events: %v", err)
-		http.Error(w, "listing events failed", http.StatusInternalServerError)
-		return
-	}
-	events, err := pgx.CollectRows(rows, pgx.RowToStructByPos[eventRow])
+	events, err := record.ListVisitorEvents(r.Context(), p.pool, visitorID, retention.Oldest(p.now()), after, pageSize+1)
 	if err != nil {
 		log.Printf("reference: listing events: %v", err)
 		http.Error(w, "listing events failed", http.StatusInternalServerError)

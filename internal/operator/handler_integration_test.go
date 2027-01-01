@@ -233,6 +233,7 @@ func TestHandlerServesStaticFilesToEveryone(t *testing.T) {
 	}{
 		{path: "/static/operator/operator.js", wantContentType: "text/javascript; charset=utf-8"},
 		{path: "/static/operator/licenses.txt", wantContentType: "text/plain; charset=utf-8"},
+		{path: "/static/operator/icon.svg", wantContentType: "image/svg+xml"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {

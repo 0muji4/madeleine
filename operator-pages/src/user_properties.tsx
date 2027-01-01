@@ -108,7 +108,7 @@ export function UserProperties() {
         </Typography>
         <Box
           component="pre"
-          sx={{m: 0, p: 2, overflowX: 'auto', bgcolor: 'grey.100'}}
+          sx={{m: 0, p: 2, overflowX: 'auto', bgcolor: 'action.hover'}}
         >
           {example}
         </Box>

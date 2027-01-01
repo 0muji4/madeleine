@@ -25,6 +25,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark">
 <title>Madeleine</title>
 <div id="root"></div>
 <script src="/static/operator/operator.js" nonce="{{.}}"></script>

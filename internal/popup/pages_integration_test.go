@@ -167,7 +167,7 @@ func TestPagesReturnTheRegisteredPopup(t *testing.T) {
 	withResults.ImageURL = "https://cdn.example.com/sale.png"
 	withResults.ShowsAgain, withResults.RedisplayDays = true, "7"
 	withResults.Priority = "High"
-	withResults.Compares, withResults.ShownPercent = true, "20"
+	withResults.Compares, withResults.TreatmentPercent = true, "20"
 	withResults.ConversionEventName, withResults.ConversionWindowDays = "purchase", "1"
 	withAudience := validPopup()
 	withAudience.Audience = enteredAudience{
@@ -237,7 +237,7 @@ func TestPagesChangeAPopup(t *testing.T) {
 	want.StartsAt, want.EndsAt = "2026-12-21T00:00", "2026-12-30T23:59"
 	want.Priority = "Low"
 	want.Audience.Shared = []enteredCondition{{Item: "country", Comparison: "in", PathMatch: "exact", Parameters: []enteredParameter{}, Value: "JP"}}
-	want.Compares, want.ShownPercent = true, "20"
+	want.Compares, want.TreatmentPercent = true, "20"
 	want.ConversionEventName, want.ConversionWindowDays = "purchase", "1"
 
 	mustSend(t, pages.Update, before.ID, want)
@@ -376,16 +376,16 @@ func TestPagesRejectInvalidJSON(t *testing.T) {
 func TestPagesLockValuesAfterTheDeliveryStarts(t *testing.T) {
 	t.Parallel()
 	registered := validPopup()
-	registered.Compares, registered.ShownPercent = true, "20"
+	registered.Compares, registered.TreatmentPercent = true, "20"
 	registered.ConversionEventName, registered.ConversionWindowDays = "purchase", "1"
 	toEveryone := registered
-	toEveryone.Compares, toEveryone.ShownPercent = false, ""
+	toEveryone.Compares, toEveryone.TreatmentPercent = false, ""
 	// The delivery period starts at 2026-12-20 00:00, and the verdict appears at 2027-01-05 00:00.
 	beforeStart := time.Date(2026, 12, 19, 23, 59, 0, 0, jst)
 	start := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
 	beforeVerdict := time.Date(2027, 1, 4, 23, 59, 0, 0, jst)
 	verdict := time.Date(2027, 1, 5, 0, 0, 0, 0, jst)
-	changePercentage := func(p *enteredPopup) { p.ShownPercent = "10" }
+	changePercentage := func(p *enteredPopup) { p.TreatmentPercent = "10" }
 	changeEvent := func(p *enteredPopup) { p.ConversionEventName = "add_to_cart" }
 	extend := func(p *enteredPopup) { p.EndsAt = "2027-01-20T00:00" }
 	type locks struct{ Comparison, Conversion, Period bool }
@@ -435,11 +435,11 @@ func TestPagesLockValuesAfterTheDeliveryStarts(t *testing.T) {
 		}{
 			{
 				name: "percentage_at_the_start", now: start, change: changePercentage,
-				want: rejection{Field: "shown_percent", Message: "The choice to compare the effect and the percentage of the shown group cannot change after the delivery starts."},
+				want: rejection{Field: "treatment_percent", Message: "The choice to compare the effect and the percentage of the treatment group cannot change after the delivery starts."},
 			},
 			{
 				name: "no_comparison_at_the_start", now: start, change: func(p *enteredPopup) { p.Compares = false },
-				want: rejection{Field: "shown_percent", Message: "The choice to compare the effect and the percentage of the shown group cannot change after the delivery starts."},
+				want: rejection{Field: "treatment_percent", Message: "The choice to compare the effect and the percentage of the treatment group cannot change after the delivery starts."},
 			},
 			{
 				name: "event_at_the_start", now: start, change: changeEvent,

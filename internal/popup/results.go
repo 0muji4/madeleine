@@ -23,9 +23,9 @@ type results struct {
 	Groups               []groupResult `json:"groups"`
 	// Difference is the difference in conversion rates. It is empty if there are none to compare.
 	Difference string `json:"difference"`
-	// ShownShare and ControlShare are the shares of the two groups among the users. They are empty unless they drifted from half.
-	ShownShare   string `json:"shown_share"`
-	ControlShare string `json:"control_share"`
+	// TreatmentShare and ControlShare are the shares of the two groups among the users. They are empty unless they drifted from half.
+	TreatmentShare string `json:"treatment_share"`
+	ControlShare   string `json:"control_share"`
 	// Verdict is empty until the time VerdictAt, which is empty if the popup has no verdict or has it already.
 	Verdict   string `json:"verdict"`
 	VerdictAt string `json:"verdict_at"`
@@ -38,7 +38,7 @@ type groupResult struct {
 	Rate      string `json:"rate"`
 }
 
-// Results returns the conversion rates of the shown group and the control group of the popup whose ID is id in the path,
+// Results returns the conversion rates of the treatment group and the control group of the popup whose ID is id in the path,
 // and the verdict once the results no longer change.
 func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	popup, ok := p.popupInPath(w, r)
@@ -55,9 +55,9 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, message, http.StatusInternalServerError)
 		return
 	}
-	var shown, control groupCount
+	var treatment, control groupCount
 	for _, u := range users {
-		c := &shown
+		c := &treatment
 		if u.Holdout {
 			c = &control
 		}
@@ -66,25 +66,30 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 			c.converted++
 		}
 	}
+	// A popup delivered to every user has no treatment group, because nobody is compared with the users who were shown it.
+	shownTo := "Users shown the popup"
+	if popup.TreatmentPercent > 0 {
+		shownTo = "Treatment group"
+	}
 	res := results{
 		Headline:             popup.Headline,
 		ConversionEventName:  popup.ConversionEventName,
 		ConversionWindowDays: popup.ConversionWindowDays,
-		Groups:               []groupResult{newGroupResult("Shown group", shown)},
+		Groups:               []groupResult{newGroupResult(shownTo, treatment)},
 	}
-	if popup.ShownPercent > 0 {
+	if popup.TreatmentPercent > 0 {
 		res.Groups = append(res.Groups, newGroupResult("Control group", control))
 	}
-	if popup.ConversionEventName != "" && shown.users > 0 && control.users > 0 {
-		res.Difference = fmt.Sprintf("%+.1f points", 100*(shown.rate()-control.rate()))
+	if popup.ConversionEventName != "" && treatment.users > 0 && control.users > 0 {
+		res.Difference = fmt.Sprintf("%+.1f points", 100*(treatment.rate()-control.rate()))
 	}
-	if popup.ShownPercent > 0 {
+	if popup.TreatmentPercent > 0 {
 		if ratioDrifted(users) {
-			res.ShownShare = fmt.Sprintf("%.1f%%", 100*float64(shown.users)/float64(len(users)))
+			res.TreatmentShare = fmt.Sprintf("%.1f%%", 100*float64(treatment.users)/float64(len(users)))
 			res.ControlShare = fmt.Sprintf("%.1f%%", 100*float64(control.users)/float64(len(users)))
 		}
 		if p.judged(popup) {
-			res.Verdict = verdict(shown, control)
+			res.Verdict = verdict(treatment, control)
 		} else if popup.ConversionEventName != "" {
 			res.VerdictAt = judgedAt(popup).In(p.location).Format(displayLayout)
 		}
@@ -128,10 +133,10 @@ func judgedAt(p Popup) time.Time {
 	return p.EndsAt.Add(time.Duration(p.ConversionWindowDays)*24*time.Hour + collect.MaxAge)
 }
 
-// verdict returns whether the popup raised or lowered the conversion rate of the shown group compared to the control group.
-func verdict(shown, control groupCount) string {
+// verdict returns whether the popup raised or lowered the conversion rate of the treatment group compared to the control group.
+func verdict(treatment, control groupCount) string {
 	// Each direction gets 2.5%, so that a popup without an effect gets either of them with a probability of 5%.
-	switch probability := probabilityShownIsHigher(shown, control); {
+	switch probability := probabilityTreatmentIsHigher(treatment, control); {
 	case probability >= 0.975:
 		return "Raised the conversion rate"
 	case probability <= 0.025:
@@ -149,13 +154,13 @@ func ratioDrifted(users []record.ExposedUser) bool {
 	// The alternative spreads the share around half by about 5 points.
 	const concentration = 100
 	factor := 1.0
-	var shown, control float64
+	var treatment, control float64
 	for _, u := range users {
-		count := &shown
+		count := &treatment
 		if u.Holdout {
 			count = &control
 		}
-		factor *= (concentration/2 + *count) / (concentration + shown + control) / 0.5
+		factor *= (concentration/2 + *count) / (concentration + treatment + control) / 0.5
 		*count++
 		if factor >= threshold {
 			return true
@@ -164,15 +169,15 @@ func ratioDrifted(users []record.ExposedUser) bool {
 	return false
 }
 
-// probabilityShownIsHigher returns the probability that the conversion rate of the shown group is higher than that of the control group,
+// probabilityTreatmentIsHigher returns the probability that the conversion rate of the treatment group is higher than that of the control group,
 // when each conversion rate follows the beta distribution of a uniform prior updated by the group's counts.
-func probabilityShownIsHigher(shown, control groupCount) float64 {
-	aS, bS := float64(shown.converted+1), float64(shown.users-shown.converted+1)
+func probabilityTreatmentIsHigher(treatment, control groupCount) float64 {
+	aT, bT := float64(treatment.converted+1), float64(treatment.users-treatment.converted+1)
 	aC, bC := float64(control.converted+1), float64(control.users-control.converted+1)
 	// This is the closed form of Evan Miller's "Formulas for Bayesian A/B Testing", summed in logarithms to avoid overflow.
 	p := 0.0
-	for i := 0.0; i < aS; i++ {
-		p += math.Exp(logBeta(aC+i, bC+bS) - math.Log(bS+i) - logBeta(1+i, bS) - logBeta(aC, bC))
+	for i := 0.0; i < aT; i++ {
+		p += math.Exp(logBeta(aC+i, bC+bT) - math.Log(bT+i) - logBeta(1+i, bT) - logBeta(aC, bC))
 	}
 	return p
 }

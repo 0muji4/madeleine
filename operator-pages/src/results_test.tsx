@@ -8,11 +8,11 @@ const results: PopupResults = {
   conversion_event_name: 'purchase',
   conversion_window_days: 7,
   groups: [
-    {name: 'Shown group', users: 4000, converted: 480, rate: '12.0%'},
+    {name: 'Treatment group', users: 4000, converted: 480, rate: '12.0%'},
     {name: 'Control group', users: 4000, converted: 400, rate: '10.0%'},
   ],
   difference: '+2.0 points',
-  shown_share: '',
+  treatment_share: '',
   control_share: '',
   verdict: '',
   verdict_at: '2027-01-05 00:00',
@@ -47,7 +47,7 @@ describe('the results page', () => {
         'Users who converted',
         'Conversion rate',
       ],
-      ['Shown group', '4,000', '480', '12.0%'],
+      ['Treatment group', '4,000', '480', '12.0%'],
       ['Control group', '4,000', '400', '10.0%'],
     ]);
     expect(page.textContent).toContain(
@@ -76,13 +76,13 @@ describe('the results page', () => {
     await openResults(
       Response.json({
         ...results,
-        shown_share: '60.0%',
+        treatment_share: '60.0%',
         control_share: '40.0%',
       }),
     );
 
     expect(screen.getByRole('alert').textContent).toContain(
-      'The shown group has 60.0% of the users and the control group 40.0%,',
+      'The treatment group has 60.0% of the users and the control group 40.0%,',
     );
   });
 
@@ -98,7 +98,12 @@ describe('the results page', () => {
     );
 
     const cells = screen.getAllByRole('cell').map(cell => cell.textContent);
-    expect(cells).toEqual(['Shown group', '4,000', 'Control group', '4,000']);
+    expect(cells).toEqual([
+      'Treatment group',
+      '4,000',
+      'Control group',
+      '4,000',
+    ]);
     const link = screen.getByRole('link', {name: 'edit page'});
     expect(link.getAttribute('href')).toBe('/popups/1');
   });

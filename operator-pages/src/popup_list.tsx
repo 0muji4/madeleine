@@ -66,7 +66,9 @@ function PopupRow({popup}: {popup: ListedPopup}) {
       <TableCell>{popup.priority}</TableCell>
       <TableCell sx={{minWidth: 240}}>{popup.audience}</TableCell>
       <TableCell>
-        {popup.shown_percent ? `${popup.shown_percent}% shown` : 'None'}
+        {popup.treatment_percent
+          ? `Treatment group: ${popup.treatment_percent}%`
+          : 'None'}
       </TableCell>
       <TableCell>
         <Link component={RouterLink} to={`/popups/${popup.id}/results`}>

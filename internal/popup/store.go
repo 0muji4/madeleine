@@ -19,7 +19,7 @@ const popupColumns = `
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
 			button_label, button_url, coalesce(button_color, '') AS button_color, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
-			starts_at, ends_at, registered_at, coalesce(shown_percent, 0) AS shown_percent, reserved_values,
+			starts_at, ends_at, registered_at, coalesce(treatment_percent, 0) AS treatment_percent, reserved_values,
 			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
 			coalesce(redisplay_days, 0) AS redisplay_days, priority,
 			(
@@ -44,7 +44,7 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup) (string, erro
 		err = tx.QueryRow(ctx, `
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
-				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, shown_percent, reserved_values,
+				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, treatment_percent, reserved_values,
 				conversion_event_name, conversion_window_days, redisplay_days, priority, button_color
 			)
 			VALUES (
@@ -54,7 +54,7 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup) (string, erro
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
-			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.ShownPercent, values,
+			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.TreatmentPercent, values,
 			p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor).Scan(&id)
 		if err != nil {
 			return err
@@ -82,13 +82,13 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, started bool)
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
 				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
-				shown_percent = nullif($14, 0), reserved_values = $15,
+				treatment_percent = nullif($14, 0), reserved_values = $15,
 				conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0),
 				redisplay_days = nullif($18, 0), priority = $19, button_color = nullif($20, '')
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt,
-			p.ShownPercent, values, p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor)
+			p.TreatmentPercent, values, p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor)
 		if err != nil {
 			return err
 		}
@@ -116,7 +116,7 @@ func lockPopups(ctx context.Context, tx pgx.Tx) error {
 // It chooses them among the values that no other comparison with an overlapping delivery period has:
 // first the values never used, then the ones whose last comparison ended the earliest, so that every user takes part in a comparison sooner or later.
 func reserveValues(ctx context.Context, tx pgx.Tx, p Popup) ([]int16, error) {
-	if p.ShownPercent == 0 {
+	if p.TreatmentPercent == 0 {
 		return nil, nil
 	}
 	if err := lockPopups(ctx, tx); err != nil {
@@ -136,15 +136,15 @@ func reserveValues(ctx context.Context, tx pgx.Tx, p Popup) ([]int16, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The shown group and the control group each take ShownPercent values.
-	if needed := 2 * p.ShownPercent; len(free) >= needed {
+	// The treatment group and the control group each take TreatmentPercent values.
+	if needed := 2 * p.TreatmentPercent; len(free) >= needed {
 		return free[:needed], nil
 	}
 	if len(free) < 2 {
-		return nil, &formError{field: "shown_percent", message: "Other comparisons use all users in this delivery period. Choose another period, or deliver the popup to every user."}
+		return nil, &formError{field: "treatment_percent", message: "Other comparisons use all users in this delivery period. Choose another period, or deliver the popup to every user."}
 	}
 	return nil, &formError{
-		field:   "shown_percent",
+		field:   "treatment_percent",
 		message: fmt.Sprintf("Enter an integer from 1 to %d. Other comparisons in this delivery period use the rest of the users.", len(free)/2),
 	}
 }
@@ -152,7 +152,7 @@ func reserveValues(ctx context.Context, tx pgx.Tx, p Popup) ([]int16, error) {
 // keepValues returns the values that the popup whose ID is p.ID has reserved.
 // If another comparison that has one of them overlaps the delivery period of p, it returns a formError.
 func keepValues(ctx context.Context, tx pgx.Tx, p Popup) ([]int16, error) {
-	if p.ShownPercent == 0 {
+	if p.TreatmentPercent == 0 {
 		return nil, nil
 	}
 	if err := lockPopups(ctx, tx); err != nil {

@@ -12,9 +12,9 @@ Each time the marketer opens the results page, the delivery server shows the dri
 
 1. The delivery server orders the users by the time they matched the delivery conditions and computes, at each point, a Bayes factor that supports the drift of the ratio from 1:1, from the numbers of users of the two groups. If the Bayes factor reached 100 at any point, the delivery server says that the ratio has drifted (Q2).
 2. Until the conversion window and 72 hours have passed after the end of the delivery period, the delivery server shows the time at which it will show the verdict, in addition to the numbers of users and the conversion rates.
-3. After that time, the delivery server computes, from the users of the whole delivery period, the probability that the conversion rate of the shown group is higher than that of the control group. The delivery server shows that the popup "raised" the conversion rate if this probability is 97.5% or more, "lowered" if it is 2.5% or less, and "no difference found" otherwise (Q1).
+3. After that time, the delivery server computes, from the users of the whole delivery period, the probability that the conversion rate of the treatment group is higher than that of the control group. The delivery server shows that the popup "raised" the conversion rate if this probability is 97.5% or more, "lowered" if it is 2.5% or less, and "no difference found" otherwise (Q1).
 
-In the example of Table 1 of PRD: Comparing effectiveness, 480 of 4,000 users converted in the shown group and 400 of 4,000 users in the control group. The probability of this example is 99.8%, and the delivery server shows "raised". With the same conversion rates and 1,500 users in each group, the probability is 96.0%, and the delivery server shows "no difference found".
+In the example of Table 1 of PRD: Comparing effectiveness, 480 of 4,000 users converted in the treatment group and 400 of 4,000 users in the control group. The probability of this example is 99.8%, and the delivery server shows "raised". With the same conversion rates and 1,500 users in each group, the probability is 96.0%, and the delivery server shows "no difference found".
 
 Of this design, two decisions have trade-offs between options:
 
@@ -23,7 +23,7 @@ Of this design, two decisions have trade-offs between options:
 
 ## Q1 Thresholds of the verdict
 
-R1 requires the share of popups for which "raised" or "lowered" is shown when there is no real difference to stay within 5% in total. The delivery server computes the probability that the conversion rate of the shown group is higher than that of the control group, and splits this probability into the three verdicts with two thresholds. Therefore, the two thresholds determine the total of the errors in the two directions.
+R1 requires the share of popups for which "raised" or "lowered" is shown when there is no real difference to stay within 5% in total. The delivery server computes the probability that the conversion rate of the treatment group is higher than that of the control group, and splits this probability into the three verdicts with two thresholds. Therefore, the two thresholds determine the total of the errors in the two directions.
 
 ### Chosen design: Give 2.5% to each of the two directions
 
@@ -85,11 +85,11 @@ The delivery server starts showing the verdict when the conversion window and 72
 
 ### Computing the probability
 
-The delivery server represents the conversion rate of each group by the beta distribution Beta(1 + users who converted, 1 + users who did not convert), obtained from a uniform prior and the numbers of users and of users who converted. The delivery server computes the probability that the conversion rate of the shown group is higher with a closed form that adds as many terms as the number of users who converted (Evan Miller). GrowthBook and PostHog also show the same probability as Chance to Win.
+The delivery server represents the conversion rate of each group by the beta distribution Beta(1 + users who converted, 1 + users who did not convert), obtained from a uniform prior and the numbers of users and of users who converted. The delivery server computes the probability that the conversion rate of the treatment group is higher with a closed form that adds as many terms as the number of users who converted (Evan Miller). GrowthBook and PostHog also show the same probability as Chance to Win.
 
 ### The Bayes factor of a drift of the ratio
 
-Let x be the number of users of the control group up to a point, y the number of users of the shown group, and n their total. The delivery server represents the spread of the share of the control group in the total by a beta distribution with mean 50% and concentration 100, and computes the following Bayes factor.
+Let x be the number of users of the control group up to a point, y the number of users of the treatment group, and n their total. The delivery server represents the spread of the share of the control group in the total by a beta distribution with mean 50% and concentration 100, and computes the following Bayes factor.
 
 BF = [Γ(100) / Γ(100 + n)] × [Γ(50 + x) / Γ(50)] × [Γ(50 + y) / Γ(50)] ÷ 0.5^n
 

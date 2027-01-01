@@ -41,7 +41,7 @@ func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
 // popupForm is what the script needs to draw the form for registering or changing a popup.
 type popupForm struct {
 	Popup enteredPopup `json:"popup"`
-	// ComparisonLocked is whether the choice to compare the effect and the percentage of the shown group can no longer change.
+	// ComparisonLocked is whether the choice to compare the effect and the percentage of the treatment group can no longer change.
 	ComparisonLocked bool `json:"comparison_locked"`
 	// ConversionLocked is whether the conversion event and the conversion window can no longer change.
 	ConversionLocked bool `json:"conversion_locked"`
@@ -138,10 +138,10 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 
 // checkLocks returns a formError if popup changes a value of the registered popup current that can no longer change.
 func (p *Pages) checkLocks(current, popup Popup) error {
-	if p.started(current) && popup.ShownPercent != current.ShownPercent {
+	if p.started(current) && popup.TreatmentPercent != current.TreatmentPercent {
 		return &formError{
-			field:   "shown_percent",
-			message: "The choice to compare the effect and the percentage of the shown group cannot change after the delivery starts.",
+			field:   "treatment_percent",
+			message: "The choice to compare the effect and the percentage of the treatment group cannot change after the delivery starts.",
 		}
 	}
 	if p.conversionLocked(current) &&
@@ -158,7 +158,7 @@ func (p *Pages) checkLocks(current, popup Popup) error {
 }
 
 // started reports whether the delivery of the registered popup current has started.
-// From then on, the users of its groups are being compared, so the percentage of its shown group can no longer change.
+// From then on, the users of its groups are being compared, so the percentage of its treatment group can no longer change.
 func (p *Pages) started(current Popup) bool {
 	return current.ID != "" && !p.now().Before(current.StartsAt)
 }
@@ -166,12 +166,12 @@ func (p *Pages) started(current Popup) bool {
 // conversionLocked reports whether the conversion event and the conversion window of current can no longer change.
 // After the delivery of a popup whose effect is compared starts, a marketer who sees the results could choose them to find a difference.
 func (p *Pages) conversionLocked(current Popup) bool {
-	return p.started(current) && current.ShownPercent > 0
+	return p.started(current) && current.TreatmentPercent > 0
 }
 
 // judged reports whether the results page of current shows a verdict.
 func (p *Pages) judged(current Popup) bool {
-	return current.ShownPercent > 0 && current.ConversionEventName != "" && !p.now().Before(judgedAt(current))
+	return current.TreatmentPercent > 0 && current.ConversionEventName != "" && !p.now().Before(judgedAt(current))
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

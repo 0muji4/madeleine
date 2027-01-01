@@ -37,7 +37,7 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 		PathMatch:            "prefix",
 		StartsAt:             time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
 		EndsAt:               time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		ShownPercent:         20,
+		TreatmentPercent:     20,
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 1,
 	}
@@ -75,7 +75,7 @@ func TestResultsCountConversionsPerUser(t *testing.T) {
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 1,
 		Groups: []groupResult{
-			{Name: "Shown group", Users: 3, Converted: 1, Rate: "33.3%"},
+			{Name: "Treatment group", Users: 3, Converted: 1, Rate: "33.3%"},
 			{Name: "Control group", Users: 2, Converted: 1, Rate: "50.0%"},
 		},
 		Difference: "-16.7 points",
@@ -121,14 +121,14 @@ func TestResultsShowADrift(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	coupon := Popup{
-		Headline:     "A coupon for the items in your cart",
-		ButtonLabel:  "Get the coupon",
-		ButtonURL:    "/coupons/cart",
-		Path:         "/",
-		PathMatch:    "prefix",
-		StartsAt:     time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
-		EndsAt:       time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		ShownPercent: 20,
+		Headline:         "A coupon for the items in your cart",
+		ButtonLabel:      "Get the coupon",
+		ButtonURL:        "/coupons/cart",
+		Path:             "/",
+		PathMatch:        "prefix",
+		StartsAt:         time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		TreatmentPercent: 20,
 	}
 	coupon.ID = registerPopup(t, pool, coupon)
 	var events []collect.Event
@@ -138,10 +138,43 @@ func TestResultsShowADrift(t *testing.T) {
 	}
 	recordEvents(t, pool, events)
 	want := results{
-		Headline:     "A coupon for the items in your cart",
-		Groups:       []groupResult{{Name: "Shown group", Rate: "–"}, {Name: "Control group", Users: 50, Rate: "0.0%"}},
-		ShownShare:   "0.0%",
-		ControlShare: "100.0%",
+		Headline:       "A coupon for the items in your cart",
+		Groups:         []groupResult{{Name: "Treatment group", Rate: "–"}, {Name: "Control group", Users: 50, Rate: "0.0%"}},
+		TreatmentShare: "0.0%",
+		ControlShare:   "100.0%",
+	}
+
+	got := getResults(t, NewPages(pool, jst), coupon.ID)
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("results mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestResultsOfAPopupForEveryUser(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	coupon := Popup{
+		Headline:             "A coupon for the items in your cart",
+		ButtonLabel:          "Get the coupon",
+		ButtonURL:            "/coupons/cart",
+		Path:                 "/",
+		PathMatch:            "prefix",
+		StartsAt:             time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
+		EndsAt:               time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		ConversionEventName:  "purchase",
+		ConversionWindowDays: 1,
+	}
+	coupon.ID = registerPopup(t, pool, coupon)
+	shownAt := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	recordEvents(t, pool, []collect.Event{
+		{VisitorID: "v-2b8c", Name: "popup_impression", Params: map[string]any{"popup_id": coupon.ID}, URL: "/cart", OccurredAt: shownAt, ReceivedAt: shownAt},
+	})
+	want := results{
+		Headline:             "A coupon for the items in your cart",
+		ConversionEventName:  "purchase",
+		ConversionWindowDays: 1,
+		Groups:               []groupResult{{Name: "Users shown the popup", Users: 1, Rate: "0.0%"}},
 	}
 
 	got := getResults(t, NewPages(pool, jst), coupon.ID)
@@ -190,7 +223,7 @@ func TestResultsStayTheSameAfterMonthsAreDropped(t *testing.T) {
 		PathMatch:            "prefix",
 		StartsAt:             time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC),
 		EndsAt:               time.Date(2027, 3, 10, 0, 0, 0, 0, time.UTC),
-		ShownPercent:         20,
+		TreatmentPercent:     20,
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 7,
 	}
@@ -350,7 +383,7 @@ func TestResultsShowTheVerdictWhenTheResultsNoLongerChange(t *testing.T) {
 		PathMatch:            "prefix",
 		StartsAt:             time.Date(2026, 12, 21, 0, 0, 0, 0, jst),
 		EndsAt:               time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		ShownPercent:         20,
+		TreatmentPercent:     20,
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 1,
 	}

@@ -138,12 +138,12 @@ function comparisonNote(popup: Popup, locked: boolean) {
   if (!popup.compares) {
     return 'Every user who matches the delivery conditions is shown the popup, so there is no group to compare them with.';
   }
-  const percent = Number(popup.shown_percent);
+  const percent = Number(popup.treatment_percent);
   if (!Number.isInteger(percent) || percent < 1 || percent > 50) {
-    return 'The popup is shown to this percentage of the users who match the delivery conditions, and their behavior is compared with a control group of the same size that is not shown the popup.';
+    return 'This percentage of the users who match the delivery conditions is in the treatment group, which is shown the popup. Their behavior is compared with a control group of the same size, which is not shown it.';
   }
   const rest = 100 - 2 * percent;
-  return `Of the users who match the delivery conditions, ${percent}% are shown the popup, and ${percent}% are in the control group, which is not shown it. ${
+  return `Of the users who match the delivery conditions, ${percent}% are in the treatment group, which is shown the popup, and ${percent}% are in the control group, which is not shown it. ${
     rest
       ? `The other ${rest}% do not take part in the comparison, and can be shown other popups.`
       : 'Every user takes part in the comparison.'
@@ -162,7 +162,7 @@ export function PopupForm() {
   const invalid = error instanceof InvalidValueError ? error : undefined;
   // The input for the percentage is absent from the form for a popup that is delivered to every user.
   const shownAtInput =
-    invalid && (invalid.field !== 'shown_percent' || popup.compares);
+    invalid && (invalid.field !== 'treatment_percent' || popup.compares);
 
   useEffect(() => {
     if (invalid) {
@@ -417,7 +417,7 @@ export function PopupForm() {
               />
             </RadioGroup>
             {popup.compares &&
-              text('shown_percent', 'Shown group', {
+              text('treatment_percent', 'Treatment group', {
                 type: 'number',
                 required: true,
                 sx: {maxWidth: 320},

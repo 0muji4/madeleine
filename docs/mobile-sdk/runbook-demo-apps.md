@@ -117,7 +117,7 @@ rm /tmp/madeleine-relay.py
 
 ### Control group
 
-End the delivery of the popup from step 3, and register a popup that compares the effect with a shown group of 50% and has a delivery period of 7 days or longer.
+End the delivery of the popup from step 3, and register a popup that compares the effect with a treatment group of 50% and has a delivery period of 7 days or longer.
 
 Repeat reinstalling the demo and tapping "Add to cart" until you see both of two cases. In one, the popup appears and `popup_impression` is recorded. In the other, the screen stays as it is and `popup_holdout` is recorded.
 

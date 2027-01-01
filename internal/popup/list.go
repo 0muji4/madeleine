@@ -22,25 +22,25 @@ type listedPopup struct {
 	RedisplayDays int    `json:"redisplay_days"`
 	Priority      string `json:"priority"`
 	Audience      string `json:"audience"`
-	// ShownPercent is 0 if the popup is delivered to every user, without a comparison.
-	ShownPercent int `json:"shown_percent"`
+	// TreatmentPercent is 0 if the popup is delivered to every user, without a comparison.
+	TreatmentPercent int `json:"treatment_percent"`
 }
 
 func newListedPopup(p Popup, location *time.Location) listedPopup {
 	return listedPopup{
-		ID:            p.ID,
-		Headline:      p.Headline,
-		Path:          p.Path,
-		PathMatch:     p.PathMatch,
-		IOSScreen:     p.IOSScreen,
-		AndroidScreen: p.AndroidScreen,
-		StartsAt:      p.StartsAt.In(location).Format(datetimeLayout),
-		EndsAt:        p.EndsAt.In(location).Format(datetimeLayout),
-		RegisteredAt:  p.RegisteredAt.In(location).Format(datetimeLayout),
-		RedisplayDays: p.RedisplayDays,
-		Priority:      priorityName(p.Priority),
-		Audience:      p.Audience.Sentence(location),
-		ShownPercent:  p.ShownPercent,
+		ID:               p.ID,
+		Headline:         p.Headline,
+		Path:             p.Path,
+		PathMatch:        p.PathMatch,
+		IOSScreen:        p.IOSScreen,
+		AndroidScreen:    p.AndroidScreen,
+		StartsAt:         p.StartsAt.In(location).Format(datetimeLayout),
+		EndsAt:           p.EndsAt.In(location).Format(datetimeLayout),
+		RegisteredAt:     p.RegisteredAt.In(location).Format(datetimeLayout),
+		RedisplayDays:    p.RedisplayDays,
+		Priority:         priorityName(p.Priority),
+		Audience:         p.Audience.Sentence(location),
+		TreatmentPercent: p.TreatmentPercent,
 	}
 }
 

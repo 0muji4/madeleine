@@ -52,9 +52,9 @@ type Popup struct {
 	EndsAt        time.Time `db:"ends_at"`
 	RegisteredAt  time.Time `db:"registered_at"`
 	Audience      Audience  `db:"audience"`
-	// ShownPercent is the percentage, from 1 to 50, of the users who match the delivery conditions that are assigned to the shown group.
+	// TreatmentPercent is the percentage, from 1 to 50, of the users who match the delivery conditions that are assigned to the treatment group.
 	// The control group has the same percentage. It is 0 if the popup is delivered to every user, without a comparison.
-	ShownPercent int `db:"shown_percent"`
+	TreatmentPercent int `db:"treatment_percent"`
 	// ReservedValues are the values of userValue whose users take part in the comparison. insertPopup and updatePopup set them.
 	ReservedValues []int16 `db:"reserved_values"`
 	// ConversionEventName is the event that the popup encourages. It is empty if the popup has no conversion event.
@@ -90,9 +90,9 @@ type enteredPopup struct {
 	// Priority is the Name of one of priorities.
 	Priority string          `json:"priority"`
 	Audience enteredAudience `json:"audience"`
-	// Compares is whether to compare the effect of the popup, with ShownPercent of the users in the shown group.
+	// Compares is whether to compare the effect of the popup, with TreatmentPercent of the users in the treatment group.
 	Compares             bool   `json:"compares"`
-	ShownPercent         string `json:"shown_percent"`
+	TreatmentPercent     string `json:"treatment_percent"`
 	ConversionEventName  string `json:"conversion_event_name"`
 	ConversionWindowDays string `json:"conversion_window_days"`
 }
@@ -117,8 +117,8 @@ func newEnteredPopup(p Popup, location *time.Location) enteredPopup {
 		RedisplayDays:        formatCount(p.RedisplayDays),
 		Priority:             priorityName(p.Priority),
 		Audience:             newEnteredAudience(p.Audience, location),
-		Compares:             p.ShownPercent > 0,
-		ShownPercent:         formatCount(p.ShownPercent),
+		Compares:             p.TreatmentPercent > 0,
+		TreatmentPercent:     formatCount(p.TreatmentPercent),
 		ConversionEventName:  p.ConversionEventName,
 		ConversionWindowDays: formatCount(p.ConversionWindowDays),
 	}
@@ -228,8 +228,8 @@ func (e enteredPopup) parse(location *time.Location) (Popup, error) {
 		return Popup{}, err
 	}
 	if e.Compares {
-		if p.ShownPercent, ok = parseCount(e.ShownPercent); !ok || p.ShownPercent > 50 {
-			return Popup{}, &formError{field: "shown_percent", message: "Enter an integer from 1 to 50 as the percentage of the shown group."}
+		if p.TreatmentPercent, ok = parseCount(e.TreatmentPercent); !ok || p.TreatmentPercent > 50 {
+			return Popup{}, &formError{field: "treatment_percent", message: "Enter an integer from 1 to 50 as the percentage of the treatment group."}
 		}
 		// A shorter period can judge the popup by the users of some days of the week only.
 		if p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {

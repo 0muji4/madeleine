@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Comparing effectiveness requires the delivery server to accept, for each popup, the registration of the conversion event and the conversion window (R1). The website and the app send, as an event, the fact that a user in the control group matched the delivery conditions (R2). The delivery server computes the conversion rates of the shown group and the control group from all events since the start of the delivery period and shows them (R3). It also shows the results of a popup whose delivery period and conversion window add up to 90 days in about 10 seconds, and within 1 minute at most (N1), without a new server or paid service (N2).
+PRD: Comparing effectiveness requires the delivery server to accept, for each popup, the registration of the conversion event and the conversion window (R1). The website and the app send, as an event, the fact that a user in the control group matched the delivery conditions (R2). The delivery server computes the conversion rates of the treatment group and the control group from all events since the start of the delivery period and shows them (R3). It also shows the results of a popup whose delivery period and conversion window add up to 90 days in about 10 seconds, and within 1 minute at most (N1), without a new server or paid service (N2).
 
 The event of R2 is popup_holdout, decided in DD: Control groups. popup_holdout and popup_impression are both sent at the time the popup would be shown, so the delivery server can count the users who sent these events, by the same criterion, as the users of each group who matched the delivery conditions.
 
@@ -17,7 +17,7 @@ The delivery server shows conversion rates in this order:
 3. The delivery server reads the popup_impression and popup_holdout of that popup from the events table and the temporary table, and counts users per group (Q1).
 4. For each user, the delivery server checks whether the conversion event occurred within the conversion window after that event, and computes the conversion rate of each group.
 
-In the example of Table 1 of the PRD, the conversion rate of the shown group is 12.0% (480 of 4,000 users), and that of the control group is 10.0% (400 of 4,000 users). The delivery server shows the two conversion rates and their difference of +2.0 points.
+In the example of Table 1 of the PRD, the conversion rate of the treatment group is 12.0% (480 of 4,000 users), and that of the control group is 10.0% (400 of 4,000 users). The delivery server shows the two conversion rates and their difference of +2.0 points.
 
 Of this design, two decisions have trade-offs between options:
 
@@ -78,7 +78,7 @@ Therefore, this DD adopts the chosen design, which meets N1 and N2 with only the
 
 ### Registering conversion events
 
-The delivery server adds input fields for the conversion event name and the number of days of the conversion window to the popup registration and edit pages. The conversion event is optional, and the results page of a popup without a conversion event shows only the number of users in each group. The results page of a popup delivered to every user shows only the conversion rate of the shown group.
+The delivery server adds input fields for the conversion event name and the number of days of the conversion window to the popup registration and edit pages. The conversion event is optional, and the results page of a popup without a conversion event shows only the number of users in each group. The results page of a popup delivered to every user shows only the conversion rate of the users who were shown the popup.
 
 ### Users counted
 

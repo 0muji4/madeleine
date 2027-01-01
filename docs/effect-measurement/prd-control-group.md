@@ -10,13 +10,13 @@ For each popup, the marketer chooses whether to compare its effect or to deliver
 
 ![Figure 1 The role of the control group](images/prd-control-group-1.svg)
 
-Figure 1: The role of the control group. From the users who match the delivery conditions, the delivery server randomly chooses the shown group and the control group at the specified percentage (10% here). The marketer compares the purchase rates of the two groups to check the effect of the popup. The other users do not take part in the comparison.
+Figure 1: The role of the control group. From the users who match the delivery conditions, the delivery server randomly chooses the treatment group and the control group at the specified percentage (10% here). The marketer compares the purchase rates of the two groups to check the effect of the popup. The other users do not take part in the comparison.
 
 ## New concepts
 
-### Control group
+### Treatment group and control group
 
-A control group is the set of users who match the delivery conditions of a popup but are not shown that popup, so that its effect can be compared. The behavior of the control group represents how users behave when they are not shown the popup. Therefore, the control group is the baseline for comparison with the behavior of the users who saw the popup. Users who do not take part in the comparison are not shown the popup either, but they are not in the control group, because they are not the baseline of the comparison. Each popup has its own control group.
+A treatment is an action whose effect is to be measured. Here, the treatment is showing a popup. To compare the effect of a popup, the delivery server divides users who match its delivery conditions into two groups. The treatment group is the set of users who are shown the popup, and the control group is the set of users who are not. The behavior of the control group represents how users behave when they are not shown the popup. Therefore, the control group is the baseline for comparison with the behavior of the treatment group. Users who do not take part in the comparison are not shown the popup either, but they are not in the control group, because they are not the baseline of the comparison. Each popup has its own treatment group and control group.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ A control group is the set of users who match the delivery conditions of a popup
 
 #### R1 For each popup, the delivery server accepts the choice between comparing the effect and delivering to every user.
 
-The marketer chooses one of the two when registering a popup. To compare the effect, the marketer specifies the percentage of the shown group as an integer from 1% to 50%. The percentage of the control group is the same as that of the shown group, because, for the same number of users in the comparison, a difference is easiest to find when the two groups have the same number of users. At the upper limit of 50%, every user who matches the delivery conditions takes part in the comparison.
+The marketer chooses one of the two when registering a popup. To compare the effect, the marketer specifies the percentage of the treatment group as an integer from 1% to 50%. The percentage of the control group is the same as that of the treatment group, because, for the same number of users in the comparison, a difference is easiest to find when the two groups have the same number of users. At the upper limit of 50%, every user who matches the delivery conditions takes part in the comparison.
 
 The more the marketer worries about a bad effect of a popup, the smaller the percentage on which the marketer can try it. However, a smaller percentage means fewer users in the comparison, so small differences are harder to find.
 
@@ -34,15 +34,15 @@ To deliver to every user, the marketer specifies no percentage. There is no cont
 
 If the marketer chose which users to put in which group, the two groups would differ in more than the popup. For example, if users who are likely to purchase gather in one group, the difference in purchase rates does not represent the effect of the popup. A user once assigned stays in the same group for that popup. A user who does not take part in the comparison also stays out of it. If the assignment changed, users who were in the control group would later be shown the popup, and the baseline would break. Logged-in users are assigned per user ID, so they are in the same group on the website and in the app.
 
-#### R3 The website and the app show a popup whose effect is compared only to the users in the shown group.
+#### R3 The website and the app show a popup whose effect is compared only to the users in the treatment group.
 
 The website and the app do not show another popup on that page to users in the control group instead. If they did, the effect of the other popup would mix into the difference between the two groups. To users who do not take part in the comparison, by contrast, they show another popup whose delivery conditions match, as if the popup did not exist.
 
-Table 1 shows an example of four users who matched the delivery conditions of a popup whose shown group is 10%. Another popup whose delivery conditions all four users match is delivered on the same page.
+Table 1 shows an example of four users who matched the delivery conditions of a popup whose treatment group is 10%. Another popup whose delivery conditions all four users match is delivered on the same page.
 
 | User | Group | Popup whose effect is compared | The other popup |
 | --- | --- | --- | --- |
-| u-1001 | Shown group | Shown | Not shown |
+| u-1001 | Treatment group | Shown | Not shown |
 | v-2c9d | Control group | Not shown | Not shown |
 | v-7f3a | Not in the comparison | Not shown | Shown |
 | u-2002 | Not in the comparison | Not shown | Shown |
@@ -57,9 +57,9 @@ If a comparison were changed to delivery to every user midway, users who were in
 
 If users were chosen separately for each popup, the same user would take part in several comparisons and see several popups. For example, suppose that three popups are each compared at 50%. Of the users who match the delivery conditions of all three and open a page three times or more, 50% would be shown two or more popups, and 12.5% all three. Therefore, the delivery server assigns different users to each comparison.
 
-Each comparison is assigned twice the percentage of its shown group. Table 2 shows an example in which three popups whose delivery periods overlap are each compared at 10%.
+Each comparison is assigned twice the percentage of its treatment group. Table 2 shows an example in which three popups whose delivery periods overlap are each compared at 10%.
 
-| Popup | Shown group | Control group | Users assigned |
+| Popup | Treatment group | Control group | Users assigned |
 | --- | --- | --- | --- |
 | A | 10% | 10% | 20% |
 | B | 10% | 10% | 20% |

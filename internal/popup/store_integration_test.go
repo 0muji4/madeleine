@@ -17,15 +17,15 @@ import (
 // comparison returns a popup that is shown to percent of the users from the day from to the day to of January 2027.
 func comparison(percent, from, to int) Popup {
 	return Popup{
-		Headline:     "Year-end sale now on",
-		ButtonLabel:  "Shop the sale",
-		ButtonURL:    "/sale",
-		Path:         "/",
-		PathMatch:    "prefix",
-		StartsAt:     time.Date(2027, 1, from, 0, 0, 0, 0, jst),
-		EndsAt:       time.Date(2027, 1, to, 23, 59, 0, 0, jst),
-		Priority:     defaultPriority,
-		ShownPercent: percent,
+		Headline:         "Year-end sale now on",
+		ButtonLabel:      "Shop the sale",
+		ButtonURL:        "/sale",
+		Path:             "/",
+		PathMatch:        "prefix",
+		StartsAt:         time.Date(2027, 1, from, 0, 0, 0, 0, jst),
+		EndsAt:           time.Date(2027, 1, to, 23, 59, 0, 0, jst),
+		Priority:         defaultPriority,
+		TreatmentPercent: percent,
 	}
 }
 
@@ -94,12 +94,12 @@ func TestInsertPopupRejectsAComparisonWithoutEnoughValues(t *testing.T) {
 		{
 			name:   "some_values_left",
 			before: []Popup{comparison(30, 1, 7)},
-			want:   formError{field: "shown_percent", message: "Enter an integer from 1 to 20. Other comparisons in this delivery period use the rest of the users."},
+			want:   formError{field: "treatment_percent", message: "Enter an integer from 1 to 20. Other comparisons in this delivery period use the rest of the users."},
 		},
 		{
 			name:   "no_values_left",
 			before: []Popup{comparison(50, 1, 7)},
-			want:   formError{field: "shown_percent", message: "Other comparisons use all users in this delivery period. Choose another period, or deliver the popup to every user."},
+			want:   formError{field: "treatment_percent", message: "Other comparisons use all users in this delivery period. Choose another period, or deliver the popup to every user."},
 		},
 	}
 	for _, tt := range tests {
@@ -160,7 +160,7 @@ func TestUpdatePopupReservesValuesAgainBeforeTheStart(t *testing.T) {
 	p.ID = registerPopup(t, pool, p)
 	// The comparison reserved the values 20 to 59. Values of another comparison in the new period are not available to it.
 	registerPopup(t, pool, comparison(10, 15, 21))
-	p.StartsAt, p.EndsAt, p.ShownPercent = comparison(0, 15, 0).StartsAt, comparison(0, 0, 21).EndsAt, 40
+	p.StartsAt, p.EndsAt, p.TreatmentPercent = comparison(0, 15, 0).StartsAt, comparison(0, 0, 21).EndsAt, 40
 
 	if err := updatePopup(t.Context(), pool, p, false); err != nil {
 		t.Fatalf("updatePopup() failed: %v", err)
@@ -178,7 +178,7 @@ func TestUpdatePopupReleasesTheValuesWithoutAComparison(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	p := comparison(50, 1, 7)
 	p.ID = registerPopup(t, pool, p)
-	p.ShownPercent = 0
+	p.TreatmentPercent = 0
 
 	if err := updatePopup(t.Context(), pool, p, false); err != nil {
 		t.Fatalf("updatePopup() failed: %v", err)

@@ -1408,14 +1408,14 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:     "Year-end sale now on",
-		ButtonLabel:  "Shop the sale",
-		ButtonURL:    "/sale",
-		Path:         "/items/",
-		PathMatch:    "prefix",
-		StartsAt:     time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:       time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		ShownPercent: 20,
+		Headline:         "Year-end sale now on",
+		ButtonLabel:      "Shop the sale",
+		ButtonURL:        "/sale",
+		Path:             "/items/",
+		PathMatch:        "prefix",
+		StartsAt:         time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		TreatmentPercent: 20,
 	})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	tests := []struct {
@@ -1431,7 +1431,7 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 			want:      []*madeleinev1.PopupDecision{{EventId: pageViewID, Popup: &madeleinev1.Popup{PopupId: sale}, DelayMs: 5000, Holdout: true}},
 		},
 		{
-			name:      "shown_group",
+			name:      "treatment_group",
 			visitorID: "R4TKW2MXQZBN7DHJYC5LP3VEGA",
 			control:   false,
 			want: []*madeleinev1.PopupDecision{{
@@ -1462,14 +1462,14 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := Popup{
-		Headline:     "Year-end sale now on",
-		ButtonLabel:  "Shop the sale",
-		ButtonURL:    "/sale",
-		Path:         "/items/",
-		PathMatch:    "prefix",
-		StartsAt:     time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:       time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		ShownPercent: 20,
+		Headline:         "Year-end sale now on",
+		ButtonLabel:      "Shop the sale",
+		ButtonURL:        "/sale",
+		Path:             "/items/",
+		PathMatch:        "prefix",
+		StartsAt:         time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		TreatmentPercent: 20,
 	}
 	sale.ID = registerPopup(t, pool, sale)
 	// A user is u: and the user ID of the latest period while logged in, and v: and the visitor ID otherwise.
@@ -1540,7 +1540,7 @@ func TestDecideSkipsAPopupWhoseComparisonTheUserDoesNotTakePartIn(t *testing.T) 
 	}
 	everyone := registerPopup(t, pool, sale)
 	sale.Priority = 2
-	sale.ShownPercent = 10
+	sale.TreatmentPercent = 10
 	// The two comparisons reserve the values 0 to 19 and 20 to 39.
 	first := registerPopup(t, pool, sale)
 	second := registerPopup(t, pool, sale)
@@ -1576,14 +1576,14 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:     "Year-end sale now on",
-		ButtonLabel:  "Shop the sale",
-		ButtonURL:    "/sale",
-		Path:         "/items/",
-		PathMatch:    "prefix",
-		StartsAt:     time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:       time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		ShownPercent: 20,
+		Headline:         "Year-end sale now on",
+		ButtonLabel:      "Shop the sale",
+		ButtonURL:        "/sale",
+		Path:             "/items/",
+		PathMatch:        "prefix",
+		StartsAt:         time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		TreatmentPercent: 20,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	heldOutAt := time.Date(2026, 12, 21, 10, 0, 5, 0, jst)
@@ -1684,15 +1684,15 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:      "Year-end sale now on",
-		ButtonLabel:   "Shop the sale",
-		ButtonURL:     "/sale",
-		Path:          "/items/",
-		PathMatch:     "prefix",
-		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
-		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		RedisplayDays: 7,
-		ShownPercent:  20,
+		Headline:         "Year-end sale now on",
+		ButtonLabel:      "Shop the sale",
+		ButtonURL:        "/sale",
+		Path:             "/items/",
+		PathMatch:        "prefix",
+		StartsAt:         time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		RedisplayDays:    7,
+		TreatmentPercent: 20,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	heldOutAt := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)

@@ -56,7 +56,7 @@ func TestParsePopup(t *testing.T) {
 		Priority:             "High",
 		Audience:             enteredAudience{Shared: []enteredCondition{{Item: "country", Comparison: "in", Value: "JP"}}},
 		Compares:             true,
-		ShownPercent:         " 20 ",
+		TreatmentPercent:     " 20 ",
 		ConversionEventName:  " purchase ",
 		ConversionWindowDays: " 1 ",
 	}
@@ -76,7 +76,7 @@ func TestParsePopup(t *testing.T) {
 		RedisplayDays:        7,
 		Priority:             3,
 		Audience:             Audience{Shared: []Condition{{Item: "country", Comparison: "in", StringValues: []string{"JP"}}}},
-		ShownPercent:         20,
+		TreatmentPercent:     20,
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 1,
 	}
@@ -99,7 +99,7 @@ func TestParsePopupIgnoresTheInputsOfOtherChoices(t *testing.T) {
 	// The form keeps these values after the marketer makes another choice.
 	entered.PathMatch = "prefix"
 	entered.RedisplayDays = "7"
-	entered.ShownPercent = "20"
+	entered.TreatmentPercent = "20"
 
 	got := mustParse(t, entered)
 
@@ -123,9 +123,9 @@ func TestParsePopupAcceptsValidValues(t *testing.T) {
 		{name: "period_of_a_minute", enter: func(p *enteredPopup) { p.EndsAt = "2026-12-20T00:01" }},
 		{name: "again_after_1_day", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "1" }},
 		{name: "again_after_365_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "365" }},
-		{name: "shown_group_of_1_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "1" }},
-		{name: "shown_group_of_50_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "50" }},
-		{name: "comparison_for_7_days", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent, p.EndsAt = true, "20", "2026-12-27T00:00" }},
+		{name: "treatment_group_of_1_percent", enter: func(p *enteredPopup) { p.Compares, p.TreatmentPercent = true, "1" }},
+		{name: "treatment_group_of_50_percent", enter: func(p *enteredPopup) { p.Compares, p.TreatmentPercent = true, "50" }},
+		{name: "comparison_for_7_days", enter: func(p *enteredPopup) { p.Compares, p.TreatmentPercent, p.EndsAt = true, "20", "2026-12-27T00:00" }},
 		{name: "conversion_window_of_30_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "30" }},
 	}
 	for _, tt := range tests {
@@ -181,11 +181,11 @@ func TestParsePopupRejectsInvalidValues(t *testing.T) {
 		{name: "again_after_7.5_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "7.5" }, wantField: "redisplay_days"},
 		{name: "no_priority", enter: func(p *enteredPopup) { p.Priority = "" }, wantField: "priority"},
 		{name: "unknown_priority", enter: func(p *enteredPopup) { p.Priority = "Highest" }, wantField: "priority"},
-		{name: "shown_group_of_51_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "51" }, wantField: "shown_percent"},
-		{name: "shown_group_of_0_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "0" }, wantField: "shown_percent"},
-		{name: "shown_group_of_12.5_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "12.5" }, wantField: "shown_percent"},
-		{name: "no_shown_group_percentage", enter: func(p *enteredPopup) { p.Compares = true }, wantField: "shown_percent"},
-		{name: "comparison_a_minute_short_of_7_days", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent, p.EndsAt = true, "20", "2026-12-26T23:59" }, wantField: "ends_at"},
+		{name: "treatment_group_of_51_percent", enter: func(p *enteredPopup) { p.Compares, p.TreatmentPercent = true, "51" }, wantField: "treatment_percent"},
+		{name: "treatment_group_of_0_percent", enter: func(p *enteredPopup) { p.Compares, p.TreatmentPercent = true, "0" }, wantField: "treatment_percent"},
+		{name: "treatment_group_of_12.5_percent", enter: func(p *enteredPopup) { p.Compares, p.TreatmentPercent = true, "12.5" }, wantField: "treatment_percent"},
+		{name: "no_treatment_group_percentage", enter: func(p *enteredPopup) { p.Compares = true }, wantField: "treatment_percent"},
+		{name: "comparison_a_minute_short_of_7_days", enter: func(p *enteredPopup) { p.Compares, p.TreatmentPercent, p.EndsAt = true, "20", "2026-12-26T23:59" }, wantField: "ends_at"},
 		{name: "conversion_event_without_days", enter: func(p *enteredPopup) { p.ConversionEventName = "purchase" }, wantField: "conversion_window_days"},
 		{name: "conversion_window_of_0_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "0" }, wantField: "conversion_window_days"},
 		{name: "conversion_window_of_31_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "31" }, wantField: "conversion_window_days"},

@@ -23,9 +23,9 @@ export function Results() {
       <Stack spacing={2}>
         {results.control_share && (
           <Alert severity="warning">
-            The shown group has {results.shown_share} of the users and the
-            control group {results.control_share}, although both are chosen at
-            the same percentage. Find the cause, such as an SDK that fails to
+            The treatment group has {results.treatment_share} of the users and
+            the control group {results.control_share}, although both are chosen
+            at the same percentage. Find the cause, such as an SDK that fails to
             count one of the groups, before you use the verdict.
           </Alert>
         )}

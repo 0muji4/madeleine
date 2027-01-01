@@ -61,7 +61,7 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 	value := d.userValue(found.Key)
 	// For a user who does not take part in a comparison, the popup is as if it were not registered.
 	popups = slices.DeleteFunc(popups, func(p Popup) bool {
-		return p.ShownPercent > 0 && !slices.Contains(p.ReservedValues, int16(value))
+		return p.TreatmentPercent > 0 && !slices.Contains(p.ReservedValues, int16(value))
 	})
 	u := user{
 		firstUsedAt: found.FirstUsedAt,
@@ -307,7 +307,7 @@ func (k *counter) readPageViews(ctx context.Context) error {
 // If the user whose key is userKey is in the control group of p, the decision holds p out.
 func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration, userKey string) *madeleinev1.PopupDecision {
 	decision := popupDecision(trigger, p, delay)
-	if p.ShownPercent > 0 && d.inControlGroup(p.ID, userKey) {
+	if p.TreatmentPercent > 0 && d.inControlGroup(p.ID, userKey) {
 		// The SDK draws nothing for a held-out popup, so it needs only the ID.
 		decision.Popup = &madeleinev1.Popup{PopupId: p.ID}
 		decision.Holdout = true
@@ -321,7 +321,7 @@ func userValue(userKey string) int {
 	return int(hash(userKey) % userValues)
 }
 
-// inControlGroup reports whether the SHA-256 of popupID and userKey puts the user in the control group rather than the shown group.
+// inControlGroup reports whether the SHA-256 of popupID and userKey puts the user in the control group rather than the treatment group.
 // It depends on popupID, so that the users who saw a popup are spread evenly over the two groups of the next comparison with the same values.
 func inControlGroup(popupID, userKey string) bool {
 	return hash(popupID+userKey)%2 == 1

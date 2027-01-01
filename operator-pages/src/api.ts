@@ -21,8 +21,8 @@ export interface ListedPopup {
   redisplay_days: number;
   priority: string;
   audience: string;
-  /** The percentage of the shown group, or 0 when the popup is delivered to every user. */
-  shown_percent: number;
+  /** The percentage of the treatment group, or 0 when the popup is delivered to every user. */
+  treatment_percent: number;
 }
 
 /** A popup as the form holds it. The numbers and the times are the strings in the inputs. */
@@ -48,7 +48,7 @@ export interface Popup {
   audience: Audience;
   /** Whether the effect is compared, or the popup is delivered to every user. */
   compares: boolean;
-  shown_percent: string;
+  treatment_percent: string;
   conversion_event_name: string;
   conversion_window_days: string;
 }
@@ -100,7 +100,7 @@ export interface PopupResults {
   /** The difference in conversion rates, such as "+2.0 points". */
   difference: string;
   /** The shares of the two groups among the users if they drifted from half, such as "40.0%". */
-  shown_share: string;
+  treatment_share: string;
   control_share: string;
   verdict: string;
   /** The time at which the verdict appears. */

@@ -18,7 +18,7 @@ Figure 1: Comparison of the current state and the state after the change. The to
 
 #### R1 The delivery server accepts the registration of behavior conditions as delivery conditions of a popup.
 
-A behavior condition consists of three parts: an event name, a count, and "at least" or "fewer than". For page views, the marketer specifies a URL path and a match type (exact match or prefix match) instead of an event name. For example, "add\_to\_cart, 1 time, fewer than" represents the condition that add\_to\_cart occurred fewer than 1 time in this session. "At least 1 time" represents something the user did in this session, and "fewer than 1 time" represents something the user has not done yet, so the product does not need a separate condition for something the user has not done. In addition, the marketer can represent "exactly N times" by requiring both "at least N times" and "fewer than N+1 times", so the product does not need an equality operator either.
+A behavior condition consists of three parts: an event name, a count, and "at least" or "at most". For page views, the marketer specifies a URL path and a match type (exact match or prefix match) instead of an event name. For example, "add\_to\_cart, 0 times, at most" represents the condition that add\_to\_cart did not occur in this session. "At least 1 time" represents something the user did in this session, and "at most 0 times" represents something the user has not done yet, so the product does not need a separate condition for something the user has not done. In addition, the marketer can represent "exactly N times" by requiring both "at least N times" and "at most N times", so the product does not need an equality operator either.
 
 #### R2 The delivery server accepts the registration of behavior conditions divided into shared conditions and "or" groups.
 
@@ -29,7 +29,7 @@ Therefore, the marketer registers behavior conditions in the audience of the pop
 - **Shared conditions** hold the conditions required of every user to whom the popup is shown.
 - **"Or" groups** hold the conditions that can differ from user to user. The marketer can create several groups, and a user needs to match only one of them.
 
-Both in the shared conditions and in one group, a user must meet all the rows listed there. Without groups, the shared conditions alone determine the audience. In the example above, the marketer puts "add\_to\_cart fewer than 1 time" in the shared conditions, "at least 3 page views of pages whose path starts with /items/" in the first group, and "search at least 2 times" in the second group. Without shared conditions, the marketer would have to write "add\_to\_cart fewer than 1 time" in both groups, and if the marketer forgot it in one of them, the coupon would also be shown to users who added a product to the cart.
+Both in the shared conditions and in one group, a user must meet all the rows listed there. Without groups, the shared conditions alone determine the audience. In the example above, the marketer puts "add\_to\_cart at most 0 times" in the shared conditions, "at least 3 page views of pages whose path starts with /items/" in the first group, and "search at least 2 times" in the second group. Without shared conditions, the marketer would have to write "add\_to\_cart at most 0 times" in both groups, and if the marketer forgot it in one of them, the coupon would also be shown to users who added a product to the cart.
 
 The delivery server does not accept a registration that puts groups inside a group. Any combination of conditions can be rewritten as sets of conditions that are all required, joined by "or", so one level of groups is enough. The product also does not let the marketer build an expression by choosing AND and OR and enclosing them in parentheses. In an experiment with 13 children and 20 adults, the participants ignored the parentheses in 39% of the conditions that had them. In tasks to write conditions, 85% of the answers were correct with expressions, and 94% were correct when the participants arranged the conditions in frames ([Pane and Myers](https://ppig.org/files/2000-PPIG-12th-pane.pdf)).
 
@@ -40,7 +40,7 @@ Table 1 shows an example registration of the condition in the example in the bac
 | Target page | Pages whose path starts with /items/ (prefix match) |
 | Delivery period | 2026-12-20 00:00 – 2026-12-31 23:59 |
 | Shared conditions (row 1) | At least 3 page views of pages whose path starts with /items/ |
-| Shared conditions (row 2) | add\_to\_cart fewer than 1 time |
+| Shared conditions (row 2) | add\_to\_cart at most 0 times |
 
 #### R3 The website shows the popup on the displayed page at the moment the user meets the behavior conditions.
 
@@ -60,7 +60,7 @@ Table 2 shows an example in which two users open pages on the same day during th
 
 #### R4 The operator pages show the audience as a sentence.
 
-If the marketer puts a condition in the wrong place, the popup is shown to users whom the marketer did not intend. Therefore, the operator pages show the audience that the marketer entered as a sentence, such as "Users who had add\_to\_cart fewer than 1 time in this session, and either who had at least 3 page views of paths starting with /items/ in this session, or who had search at least 2 times in this session". The marketer can read this sentence before registering the popup and check that the audience is the intended one. The operator pages show the same sentence in the list of registered popups.
+If the marketer puts a condition in the wrong place, the popup is shown to users whom the marketer did not intend. Therefore, the operator pages show the audience that the marketer entered as a sentence, such as "Users who had add\_to\_cart at most 0 times in this session, and either who had at least 3 page views of paths starting with /items/ in this session, or who had search at least 2 times in this session". The marketer can read this sentence before registering the popup and check that the audience is the intended one. The operator pages show the same sentence in the list of registered popups.
 
 ### Non-functional requirements
 

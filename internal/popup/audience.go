@@ -301,9 +301,9 @@ func (c Condition) clause(location *time.Location) string {
 
 // behaviorClause describes c, a condition on behavior.
 func (c Condition) behaviorClause() string {
-	times := "fewer than"
-	if c.Comparison == "at_least" {
-		times = "at least"
+	times := "at least"
+	if c.Comparison == "at_most" {
+		times = "at most"
 	}
 	period := "in this session"
 	if c.PastDays > 0 {

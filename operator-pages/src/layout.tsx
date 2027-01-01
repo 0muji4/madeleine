@@ -115,8 +115,13 @@ export function Layout() {
         <Toolbar sx={{flexWrap: {xs: 'wrap', md: 'nowrap'}}}>
           <Typography
             variant="h6"
-            component="span"
-            sx={{mr: 4, flexGrow: {xs: 1, md: 0}}}
+            component={Link}
+            to="/"
+            sx={{
+              mr: {xs: 'auto', md: 4},
+              color: 'inherit',
+              textDecoration: 'none',
+            }}
           >
             Madeleine
           </Typography>

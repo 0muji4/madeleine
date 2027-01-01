@@ -62,8 +62,8 @@ export function Preview({content}: {content: PopupContent}) {
             // The value is null when the operator clicks the chosen button.
             onChange={(_, value: Screen | null) => value && setScreen(value)}
           >
-            <ToggleButton value="computer">Computer</ToggleButton>
             <ToggleButton value="smartphone">Smartphone</ToggleButton>
+            <ToggleButton value="computer">Computer</ToggleButton>
           </ToggleButtonGroup>
         }
       />

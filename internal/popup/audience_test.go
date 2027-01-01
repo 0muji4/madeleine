@@ -102,7 +102,7 @@ func TestConditionMetBy(t *testing.T) {
 }
 
 func TestAudienceSentence(t *testing.T) {
-	added := Condition{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}
+	added := Condition{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"}
 	viewed := Condition{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"}
 	searched := Condition{Item: "behavior", EventName: "search", Times: 2, Comparison: "at_least"}
 	from := time.Date(2027, 1, 1, 0, 0, 0, 0, jst)
@@ -114,11 +114,11 @@ func TestAudienceSentence(t *testing.T) {
 		{
 			// This is the example of R4 in PRD: In-session delivery conditions.
 			audience: Audience{Shared: []Condition{added}, Groups: [][]Condition{{viewed}, {searched}}},
-			want:     "Users who had add_to_cart fewer than 1 time in this session, and either who had at least 3 page views of paths starting with /items/ in this session, or who had search at least 2 times in this session",
+			want:     "Users who had add_to_cart at most 0 times in this session, and either who had at least 3 page views of paths starting with /items/ in this session, or who had search at least 2 times in this session",
 		},
 		{
 			audience: Audience{Groups: [][]Condition{{viewed}, {searched, added}}},
-			want:     "Users either who had at least 3 page views of paths starting with /items/ in this session, or who had search at least 2 times in this session and who had add_to_cart fewer than 1 time in this session",
+			want:     "Users either who had at least 3 page views of paths starting with /items/ in this session, or who had search at least 2 times in this session and who had add_to_cart at most 0 times in this session",
 		},
 		{
 			audience: Audience{Shared: []Condition{{Item: "country", Comparison: "in", StringValues: []string{"JP"}}}, Groups: [][]Condition{{searched}}},

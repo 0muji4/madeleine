@@ -439,6 +439,20 @@ describe('the preview', () => {
 });
 
 describe('the audience', () => {
+  it('accepts a count of 0 only for "At most"', async () => {
+    await openForm();
+    addCondition(
+      screen.getByRole('group', {name: 'Shared conditions'}),
+      'Number of events',
+    );
+    const row = within(screen.getByRole('group', {name: 'Number of events'}));
+    expect(row.getByLabelText('Times').getAttribute('min')).toBe('1');
+
+    choose(row.getByLabelText('Comparison'), 'At most');
+
+    expect(row.getByLabelText('Times').getAttribute('min')).toBe('0');
+  });
+
   it('has conditions on behavior with event parameters', async () => {
     const request = await openForm();
     fireEvent.click(screen.getByRole('button', {name: 'Add an “or” group'}));

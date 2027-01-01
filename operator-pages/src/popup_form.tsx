@@ -404,15 +404,15 @@ export function PopupForm() {
               }
             >
               <FormControlLabel
-                value="compare"
-                control={<Radio />}
-                label="Compare the effect"
-                disabled={loaded.comparison_locked}
-              />
-              <FormControlLabel
                 value="everyone"
                 control={<Radio />}
                 label="Deliver to every user"
+                disabled={loaded.comparison_locked}
+              />
+              <FormControlLabel
+                value="compare"
+                control={<Radio />}
+                label="Compare the effect"
                 disabled={loaded.comparison_locked}
               />
             </RadioGroup>

@@ -153,7 +153,9 @@ Only the delivery server has the code that checks the entered values and the cod
 
 ### Look
 
-The operator pages use the standard components and colors of Material UI. Madeleine has no product colors, so there is no reason to change the standard ones. However, the background of the menu is white instead of the standard blue. On the standard blue background, the contrast ratio of the menu items that are not selected is 2.6:1, which is below the 4.5:1 that WCAG 2.2 requires. The labels of buttons and menu items appear as they are written, not in all capitals as they do by default.
+The operator pages use the standard components and colors of Material UI. Madeleine has no product colors, so there is no reason to change the standard ones. However, the background of the menu has the same color as the page instead of the standard blue. On the standard blue background, the contrast ratio of the menu items that are not selected is 2.6:1, which is below the 4.5:1 that WCAG 2.2 requires. The labels of buttons and menu items appear as they are written, not in all capitals as they do by default.
+
+The pages use the light or the dark colors of Material UI, whichever the operator chose in the settings of the device. Because the pages follow that setting, they have no switch of their own. The preview of a popup has the same colors in both cases, because the SDK shows the popup to users in those colors.
 
 The text uses the fonts installed on the operator's device. Dates and times are entered with the inputs that browsers provide. On the pages for registering and changing popups, the save button stays at the top of the screen. The conditions on event parameters are inside the condition on behavior to which they belong. On devices with a narrow screen, the inputs are stacked vertically.
 
@@ -178,4 +180,5 @@ The delivery server moves the page that lists users and the page that shows the 
 - Metabase, "[Authenticating with OIDC](https://www.metabase.com/docs/latest/people-and-groups/authenticating-with-oidc)"
 - Unit 42, "[Pass the Passkey: A Novel Attack Surface in Passwordless Authentication](https://unit42.paloaltonetworks.com/passwordless-authentication-security-risks/)", Palo Alto Networks
 - Material UI, "[Content Security Policy (CSP)](https://mui.com/material-ui/guides/content-security-policy/)"
+- Material UI, "[Dark mode](https://mui.com/material-ui/customization/dark-mode/)"
 - Prometheus, "[web/ui](https://pkg.go.dev/github.com/prometheus/prometheus/web/ui)"

@@ -23,6 +23,8 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 - **Event measurement.** The SDKs measure page views on the website, screen views in the apps, and custom events, and send them to the delivery server. The delivery server records each event in PostgreSQL once, even when an SDK sends it again.
 - **Operator pages with passkeys.** Marketers and engineers open the operator pages in the browsers of their own devices and log in with passkeys, so there are no passwords to guess or to enter on a fake login page.
 - **Popups without a release.** Marketers register popups on the operator pages: a headline, a body, an image and a button, with the delivery period and the places to show them on: pages of the website and screens of the iOS and Android apps. Before registering a popup, they check in a preview how it looks on a computer and on a smartphone, and where its button leads.
+- **Showing again and priority.** Marketers choose whether a user sees a popup only once, or again a set number of days after the last display. When several popups match on one page, the delivery server chooses the one with the highest priority.
+- **Display suppression.** The website and the apps can suppress popups through the SDKs where popups should not appear, such as while a payment sheet is open.
 - **Audiences.** Marketers choose the users who see a popup by their behavior, first-use time, language, country, app version and user properties. Some conditions can be required of every user, and others can be put in "or" groups, of which a user needs to match one. The operator pages describe the audience in a sentence.
 - **Behavior conditions.** A condition can require that a user caused an event or viewed a page a given number of times, in this session or in the past 1 to 30 days. An event condition can also require values of the event's parameters, such as a category or a price range.
 - **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
@@ -43,7 +45,7 @@ Take these steps to show the first popup on your website:
 1. **Engineers who run servers** prepare PostgreSQL, and [start the delivery server](docs/running-the-delivery-server.md) with the origins of your website and of the operator pages.
 2. They add the two rules in the figure to the load balancer: [`/madeleine/` on the website](docs/running-the-delivery-server.md#forwarding-the-requests-of-the-sdks) and [a host name for the operator pages](docs/running-the-delivery-server.md#setting-up-the-operator-pages).
 3. They add operators with the `operator add` command. Each operator opens the printed URL and registers a passkey.
-4. **Engineers of the website** add [the web SDK](sdk/web/README.md), call `init` on every page, and release the website. For apps, engineers add [the iOS SDK](sdk/ios/README.md) or [the Android SDK](sdk/android/README.md).
+4. **Engineers of the website** add [the web SDK](sdk/web/README.md), call `init` on every page, and release the website. For apps, engineers add [the iOS SDK](sdk/ios/README.md) or [the Android SDK](sdk/android/README.md). The web SDK is not on the npm registry yet, and the Android SDK is not on Maven Central yet, so engineers add them from a clone of this repository.
 5. They open the website, and check on the operator pages that the page views arrive.
 6. **Marketers** register a popup on the operator pages. It appears on the website from the start of its delivery period, without another release.
 
@@ -85,10 +87,10 @@ npm run dev
 
 Then show a popup:
 
-1. Open http://localhost:8081/popups/new and register a popup. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the shared conditions of the audience, press "Add a condition" and choose "Number of events". Enter `add_to_cart` as the event name, choose "At least", and enter `1` as the times. Then press "Register".
+1. Open http://localhost:8081/popups/new and enter a headline, a button label, and a button URL such as `/coupon`. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the shared conditions of the audience, press "Add a condition" and choose "Number of events". Enter `add_to_cart` as the event name, choose "At least", and enter `1` as the times. Then press "Register".
 2. Open http://localhost:5173/items/123 and click "Add to cart". The popup appears.
 
-The recorded events are at http://localhost:8081/visitors, and the live view is at http://localhost:8081/live.
+To see the recorded events, open http://localhost:8081/visitors, enter today's date as the period, press "Show", and choose a visitor ID. The live view is at http://localhost:8081/live.
 
 ## Documentation
 

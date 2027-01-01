@@ -61,28 +61,28 @@ func TestVerdict(t *testing.T) {
 }
 
 func TestRatioDrifted(t *testing.T) {
-	held, shown := record.ExposedUser{Holdout: true}, record.ExposedUser{}
-	twentyPercent := []record.ExposedUser{held, shown, shown, shown, shown}
-	thirtyPercent := []record.ExposedUser{held, held, held, shown, shown, shown, shown, shown, shown, shown}
-	fifteenPercent := slices.Concat(slices.Repeat([]record.ExposedUser{held}, 3), slices.Repeat([]record.ExposedUser{shown}, 17))
+	control, shown := record.ExposedUser{Holdout: true}, record.ExposedUser{}
+	half := []record.ExposedUser{control, shown}
+	sixtyPercent := []record.ExposedUser{control, control, control, shown, shown}
+	fortyPercent := []record.ExposedUser{control, control, shown, shown, shown}
 	// The expected values follow the largest Bayes factor along the users, computed separately:
-	// 1.0, 47.6, 597 and 773 against a registered 20%.
+	// 1.0, 64.6, 400 and 400 against a share of half.
 	tests := []struct {
 		name  string
 		users []record.ExposedUser
 		want  bool
 	}{
-		{name: "registered_share_for_1000_users", users: slices.Repeat(twentyPercent, 200), want: false},
-		{name: "30_percent_for_200_users", users: slices.Repeat(thirtyPercent, 20), want: false},
-		{name: "30_percent_for_300_users", users: slices.Repeat(thirtyPercent, 30), want: true},
-		{name: "30_percent_and_then_15_percent", users: slices.Concat(slices.Repeat(thirtyPercent, 30), slices.Repeat(fifteenPercent, 35)), want: true},
+		{name: "half_for_1000_users", users: slices.Repeat(half, 500), want: false},
+		{name: "60_percent_for_300_users", users: slices.Repeat(sixtyPercent, 60), want: false},
+		{name: "60_percent_for_400_users", users: slices.Repeat(sixtyPercent, 80), want: true},
+		{name: "60_percent_and_then_40_percent", users: slices.Concat(slices.Repeat(sixtyPercent, 80), slices.Repeat(fortyPercent, 160)), want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ratioDrifted(tt.users, 20)
+			got := ratioDrifted(tt.users)
 
 			if got != tt.want {
-				t.Errorf("ratioDrifted(%d users, 20) = %v, want %v", len(tt.users), got, tt.want)
+				t.Errorf("ratioDrifted(%d users) = %v, want %v", len(tt.users), got, tt.want)
 			}
 		})
 	}

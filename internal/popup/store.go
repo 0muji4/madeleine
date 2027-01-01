@@ -3,6 +3,7 @@ package popup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -18,7 +19,7 @@ const popupColumns = `
 			coalesce(encode(image_hash, 'hex'), '') AS image_hash, coalesce(image_url, '') AS image_url,
 			button_label, button_url, coalesce(button_color, '') AS button_color, coalesce(path, '') AS path, coalesce(path_match, '') AS path_match,
 			coalesce(ios_screen, '') AS ios_screen, coalesce(android_screen, '') AS android_screen,
-			starts_at, ends_at, registered_at, holdout_percent,
+			starts_at, ends_at, registered_at, coalesce(shown_percent, 0) AS shown_percent, reserved_values,
 			coalesce(conversion_event_name, '') AS conversion_event_name, coalesce(conversion_window_days, 0) AS conversion_window_days,
 			coalesce(redisplay_days, 0) AS redisplay_days, priority,
 			(
@@ -31,24 +32,29 @@ const popupColumns = `
 				WHERE c.popup_id = popups.popup_id
 			) AS audience`
 
-// insertPopup registers p as a new popup and returns the ID that the delivery server assigned.
+// insertPopup registers p as a new popup, with values reserved for its comparison, and returns the ID that the delivery server assigned.
+// If other comparisons leave too few values, it returns a formError.
 func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup) (string, error) {
 	var id string
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `
+		values, err := reserveValues(ctx, tx, p)
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, `
 			INSERT INTO popups (
 				popup_id, headline, body, image_hash, image_url, button_label, button_url,
-				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, holdout_percent,
+				path, path_match, ios_screen, android_screen, starts_at, ends_at, registered_at, shown_percent, reserved_values,
 				conversion_event_name, conversion_window_days, redisplay_days, priority, button_color
 			)
 			VALUES (
 				gen_random_uuid(), $1, $2, decode(nullif($3, ''), 'hex'), nullif($4, ''), $5, $6,
-				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), $13,
-				nullif($14, ''), nullif($15, 0), nullif($16, 0), $17, nullif($18, '')
+				nullif($7, ''), nullif($8, ''), nullif($9, ''), nullif($10, ''), $11, $12, now(), nullif($13, 0), $14,
+				nullif($15, ''), nullif($16, 0), nullif($17, 0), $18, nullif($19, '')
 			)
 			RETURNING popup_id::text`,
 			p.Headline, p.Body, p.ImageHash, p.ImageURL, p.ButtonLabel, p.ButtonURL,
-			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.HoldoutPercent,
+			p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt, p.ShownPercent, values,
 			p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor).Scan(&id)
 		if err != nil {
 			return err
@@ -59,20 +65,30 @@ func insertPopup(ctx context.Context, pool *pgxpool.Pool, p Popup) (string, erro
 }
 
 // updatePopup changes the popup whose ID is p.ID to the values of p. It does not change the registration time.
-// If there is no such popup, it returns errNotFound.
-func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup) error {
+// started is whether its delivery started. From then on, updatePopup keeps the reserved values, so that no user changes groups.
+// If there is no such popup, it returns errNotFound. If the values for its comparison are not available, it returns a formError.
+func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup, started bool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		reserve := reserveValues
+		if started {
+			reserve = keepValues
+		}
+		values, err := reserve(ctx, tx, p)
+		if err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE popups
 			SET headline = $2, body = $3, image_hash = decode(nullif($4, ''), 'hex'), image_url = nullif($5, ''),
 				button_label = $6, button_url = $7, path = nullif($8, ''), path_match = nullif($9, ''),
 				ios_screen = nullif($10, ''), android_screen = nullif($11, ''), starts_at = $12, ends_at = $13,
-				holdout_percent = $14, conversion_event_name = nullif($15, ''), conversion_window_days = nullif($16, 0),
-				redisplay_days = nullif($17, 0), priority = $18, button_color = nullif($19, '')
+				shown_percent = nullif($14, 0), reserved_values = $15,
+				conversion_event_name = nullif($16, ''), conversion_window_days = nullif($17, 0),
+				redisplay_days = nullif($18, 0), priority = $19, button_color = nullif($20, '')
 			WHERE popup_id = $1`,
 			p.ID, p.Headline, p.Body, p.ImageHash, p.ImageURL,
 			p.ButtonLabel, p.ButtonURL, p.Path, p.PathMatch, p.IOSScreen, p.AndroidScreen, p.StartsAt, p.EndsAt,
-			p.HoldoutPercent, p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor)
+			p.ShownPercent, values, p.ConversionEventName, p.ConversionWindowDays, p.RedisplayDays, p.Priority, p.ButtonColor)
 		if err != nil {
 			return err
 		}
@@ -84,6 +100,84 @@ func updatePopup(ctx context.Context, pool *pgxpool.Pool, p Popup) error {
 		}
 		return insertAudience(ctx, tx, p.ID, p.Audience)
 	})
+}
+
+// overlaps is whether the delivery period of a row of popups overlaps the one from $2 to $3. Both last until the end of the minute of their end times.
+const overlaps = `starts_at < $3::timestamptz + interval '1 minute' AND $2 < ends_at + interval '1 minute'`
+
+// lockPopups makes other registrations and changes of popups wait until tx ends, so that two comparisons do not reserve the same value.
+// The decisions on popups, which only read, do not wait.
+func lockPopups(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `LOCK TABLE popups IN SHARE ROW EXCLUSIVE MODE`)
+	return err
+}
+
+// reserveValues returns the values for the comparison of p, or nil if the effect of p is not compared.
+// It chooses them among the values that no other comparison with an overlapping delivery period has:
+// first the values never used, then the ones whose last comparison ended the earliest, so that every user takes part in a comparison sooner or later.
+func reserveValues(ctx context.Context, tx pgx.Tx, p Popup) ([]int16, error) {
+	if p.ShownPercent == 0 {
+		return nil, nil
+	}
+	if err := lockPopups(ctx, tx); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT value
+		FROM generate_series(0, $4 - 1) AS value
+			LEFT JOIN popups ON value = ANY(reserved_values) AND popup_id::text <> $1
+		GROUP BY value
+		HAVING NOT coalesce(bool_or(`+overlaps+`), false)
+		ORDER BY max(ends_at) NULLS FIRST, value`, p.ID, p.StartsAt, p.EndsAt, userValues)
+	if err != nil {
+		return nil, err
+	}
+	free, err := pgx.CollectRows(rows, pgx.RowTo[int16])
+	if err != nil {
+		return nil, err
+	}
+	// The shown group and the control group each take ShownPercent values.
+	if needed := 2 * p.ShownPercent; len(free) >= needed {
+		return free[:needed], nil
+	}
+	if len(free) < 2 {
+		return nil, &formError{field: "shown_percent", message: "Other comparisons use all users in this delivery period. Choose another period, or deliver the popup to every user."}
+	}
+	return nil, &formError{
+		field:   "shown_percent",
+		message: fmt.Sprintf("Enter an integer from 1 to %d. Other comparisons in this delivery period use the rest of the users.", len(free)/2),
+	}
+}
+
+// keepValues returns the values that the popup whose ID is p.ID has reserved.
+// If another comparison that has one of them overlaps the delivery period of p, it returns a formError.
+func keepValues(ctx context.Context, tx pgx.Tx, p Popup) ([]int16, error) {
+	if p.ShownPercent == 0 {
+		return nil, nil
+	}
+	if err := lockPopups(ctx, tx); err != nil {
+		return nil, err
+	}
+	var values []int16
+	var taken bool
+	err := tx.QueryRow(ctx, `
+		SELECT reserved_values, EXISTS (
+			SELECT
+			FROM popups
+			WHERE popup_id <> changed.popup_id AND reserved_values && changed.reserved_values AND `+overlaps+`
+		)
+		FROM popups AS changed
+		WHERE popup_id = $1`, p.ID, p.StartsAt, p.EndsAt).Scan(&values, &taken)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if taken {
+		return nil, &formError{field: "ends_at", message: "Another comparison uses the same users in this delivery period. Choose a period that does not overlap it."}
+	}
+	return values, nil
 }
 
 // insertAudience stores a, in order, as the audience of the popup whose ID is popupID.

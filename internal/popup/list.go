@@ -10,36 +10,37 @@ import (
 
 // listedPopup is a popup as the page with the registered popups receives it. The times are in datetimeLayout.
 type listedPopup struct {
-	ID             string `json:"id"`
-	Headline       string `json:"headline"`
-	Path           string `json:"path"`
-	PathMatch      string `json:"path_match"`
-	IOSScreen      string `json:"ios_screen"`
-	AndroidScreen  string `json:"android_screen"`
-	StartsAt       string `json:"starts_at"`
-	EndsAt         string `json:"ends_at"`
-	RegisteredAt   string `json:"registered_at"`
-	RedisplayDays  int    `json:"redisplay_days"`
-	Priority       string `json:"priority"`
-	Audience       string `json:"audience"`
-	HoldoutPercent int    `json:"holdout_percent"`
+	ID            string `json:"id"`
+	Headline      string `json:"headline"`
+	Path          string `json:"path"`
+	PathMatch     string `json:"path_match"`
+	IOSScreen     string `json:"ios_screen"`
+	AndroidScreen string `json:"android_screen"`
+	StartsAt      string `json:"starts_at"`
+	EndsAt        string `json:"ends_at"`
+	RegisteredAt  string `json:"registered_at"`
+	RedisplayDays int    `json:"redisplay_days"`
+	Priority      string `json:"priority"`
+	Audience      string `json:"audience"`
+	// ShownPercent is 0 if the popup is delivered to every user, without a comparison.
+	ShownPercent int `json:"shown_percent"`
 }
 
 func newListedPopup(p Popup, location *time.Location) listedPopup {
 	return listedPopup{
-		ID:             p.ID,
-		Headline:       p.Headline,
-		Path:           p.Path,
-		PathMatch:      p.PathMatch,
-		IOSScreen:      p.IOSScreen,
-		AndroidScreen:  p.AndroidScreen,
-		StartsAt:       p.StartsAt.In(location).Format(datetimeLayout),
-		EndsAt:         p.EndsAt.In(location).Format(datetimeLayout),
-		RegisteredAt:   p.RegisteredAt.In(location).Format(datetimeLayout),
-		RedisplayDays:  p.RedisplayDays,
-		Priority:       priorityName(p.Priority),
-		Audience:       p.Audience.Sentence(location),
-		HoldoutPercent: p.HoldoutPercent,
+		ID:            p.ID,
+		Headline:      p.Headline,
+		Path:          p.Path,
+		PathMatch:     p.PathMatch,
+		IOSScreen:     p.IOSScreen,
+		AndroidScreen: p.AndroidScreen,
+		StartsAt:      p.StartsAt.In(location).Format(datetimeLayout),
+		EndsAt:        p.EndsAt.In(location).Format(datetimeLayout),
+		RegisteredAt:  p.RegisteredAt.In(location).Format(datetimeLayout),
+		RedisplayDays: p.RedisplayDays,
+		Priority:      priorityName(p.Priority),
+		Audience:      p.Audience.Sentence(location),
+		ShownPercent:  p.ShownPercent,
 	}
 }
 

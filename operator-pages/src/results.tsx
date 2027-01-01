@@ -23,10 +23,10 @@ export function Results() {
       <Stack spacing={2}>
         {results.control_share && (
           <Alert severity="warning">
-            The control group is {results.control_share} of the users, while{' '}
-            {results.holdout_percent}% is registered. Find the cause, such as an
-            SDK that fails to count one of the groups, before you use the
-            verdict.
+            The shown group has {results.shown_share} of the users and the
+            control group {results.control_share}, although both are chosen at
+            the same percentage. Find the cause, such as an SDK that fails to
+            count one of the groups, before you use the verdict.
           </Alert>
         )}
         {results.verdict && (

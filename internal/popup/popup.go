@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -53,8 +52,11 @@ type Popup struct {
 	EndsAt        time.Time `db:"ends_at"`
 	RegisteredAt  time.Time `db:"registered_at"`
 	Audience      Audience  `db:"audience"`
-	// HoldoutPercent is the percentage, from 0 to 50, of the users who match the delivery conditions that are assigned to the control group.
-	HoldoutPercent int `db:"holdout_percent"`
+	// ShownPercent is the percentage, from 1 to 50, of the users who match the delivery conditions that are assigned to the shown group.
+	// The control group has the same percentage. It is 0 if the popup is delivered to every user, without a comparison.
+	ShownPercent int `db:"shown_percent"`
+	// ReservedValues are the values of userValue whose users take part in the comparison. insertPopup and updatePopup set them.
+	ReservedValues []int16 `db:"reserved_values"`
 	// ConversionEventName is the event that the popup encourages. It is empty if the popup has no conversion event.
 	ConversionEventName string `db:"conversion_event_name"`
 	// ConversionWindowDays is the number of days after matching the delivery conditions in which a conversion counts.
@@ -86,11 +88,13 @@ type enteredPopup struct {
 	ShowsAgain    bool   `json:"shows_again"`
 	RedisplayDays string `json:"redisplay_days"`
 	// Priority is the Name of one of priorities.
-	Priority             string          `json:"priority"`
-	Audience             enteredAudience `json:"audience"`
-	HoldoutPercent       string          `json:"holdout_percent"`
-	ConversionEventName  string          `json:"conversion_event_name"`
-	ConversionWindowDays string          `json:"conversion_window_days"`
+	Priority string          `json:"priority"`
+	Audience enteredAudience `json:"audience"`
+	// Compares is whether to compare the effect of the popup, with ShownPercent of the users in the shown group.
+	Compares             bool   `json:"compares"`
+	ShownPercent         string `json:"shown_percent"`
+	ConversionEventName  string `json:"conversion_event_name"`
+	ConversionWindowDays string `json:"conversion_window_days"`
 }
 
 // newEnteredPopup returns p as the form holds it, with times in location.
@@ -113,7 +117,8 @@ func newEnteredPopup(p Popup, location *time.Location) enteredPopup {
 		RedisplayDays:        formatCount(p.RedisplayDays),
 		Priority:             priorityName(p.Priority),
 		Audience:             newEnteredAudience(p.Audience, location),
-		HoldoutPercent:       strconv.Itoa(p.HoldoutPercent),
+		Compares:             p.ShownPercent > 0,
+		ShownPercent:         formatCount(p.ShownPercent),
 		ConversionEventName:  p.ConversionEventName,
 		ConversionWindowDays: formatCount(p.ConversionWindowDays),
 	}
@@ -222,13 +227,14 @@ func (e enteredPopup) parse(location *time.Location) (Popup, error) {
 	if p.Audience, err = e.Audience.parse(location); err != nil {
 		return Popup{}, err
 	}
-	p.HoldoutPercent, err = strconv.Atoi(strings.TrimSpace(e.HoldoutPercent))
-	if err != nil || p.HoldoutPercent < 0 || p.HoldoutPercent > 50 {
-		return Popup{}, &formError{field: "holdout_percent", message: "Enter an integer from 0 to 50 as the control group percentage."}
-	}
-	// A shorter period can judge the popup by the users of some days of the week only.
-	if p.HoldoutPercent > 0 && p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {
-		return Popup{}, &formError{field: "ends_at", message: "A popup with a control group needs a delivery period of 7 days or longer, so that it covers every day of the week."}
+	if e.Compares {
+		if p.ShownPercent, ok = parseCount(e.ShownPercent); !ok || p.ShownPercent > 50 {
+			return Popup{}, &formError{field: "shown_percent", message: "Enter an integer from 1 to 50 as the percentage of the shown group."}
+		}
+		// A shorter period can judge the popup by the users of some days of the week only.
+		if p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {
+			return Popup{}, &formError{field: "ends_at", message: "Comparing the effect needs a delivery period of 7 days or longer, so that it covers every day of the week."}
+		}
 	}
 	p.ConversionEventName = strings.TrimSpace(e.ConversionEventName)
 	if p.ConversionEventName == "" {

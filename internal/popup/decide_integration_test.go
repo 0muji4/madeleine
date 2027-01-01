@@ -1401,36 +1401,39 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 	}
 }
 
+// takesPart is a Decider.userValue that gives every user the value 0, which the first registered comparison reserves.
+func takesPart(string) int { return 0 }
+
 func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:       "Year-end sale now on",
-		ButtonLabel:    "Shop the sale",
-		ButtonURL:      "/sale",
-		Path:           "/items/",
-		PathMatch:      "prefix",
-		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		HoldoutPercent: 20,
+		Headline:     "Year-end sale now on",
+		ButtonLabel:  "Shop the sale",
+		ButtonURL:    "/sale",
+		Path:         "/items/",
+		PathMatch:    "prefix",
+		StartsAt:     time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:       time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		ShownPercent: 20,
 	})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	tests := []struct {
 		name      string
 		visitorID string
-		bucket    int
+		control   bool
 		want      []*madeleinev1.PopupDecision
 	}{
 		{
-			name:      "bucket_below_the_percentage",
+			name:      "control_group",
 			visitorID: "QZ7LMB3XKD2W4PRTNVHYJ6CEFG",
-			bucket:    19,
+			control:   true,
 			want:      []*madeleinev1.PopupDecision{{EventId: pageViewID, Popup: &madeleinev1.Popup{PopupId: sale}, DelayMs: 5000, Holdout: true}},
 		},
 		{
-			name:      "bucket_at_the_percentage",
+			name:      "shown_group",
 			visitorID: "R4TKW2MXQZBN7DHJYC5LP3VEGA",
-			bucket:    20,
+			control:   false,
 			want: []*madeleinev1.PopupDecision{{
 				EventId: pageViewID,
 				Popup:   &madeleinev1.Popup{PopupId: sale, Headline: "Year-end sale now on", ButtonLabel: "Shop the sale", ButtonUrl: "/sale"},
@@ -1440,7 +1443,7 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			decider := &Decider{pool: pool, bucket: func(string, string) int { return tt.bucket }}
+			decider := &Decider{pool: pool, userValue: takesPart, inControlGroup: func(string, string) bool { return tt.control }}
 			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
 			got, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
@@ -1459,25 +1462,34 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := Popup{
-		Headline:       "Year-end sale now on",
-		ButtonLabel:    "Shop the sale",
-		ButtonURL:      "/sale",
-		Path:           "/items/",
-		PathMatch:      "prefix",
-		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		HoldoutPercent: 20,
+		Headline:     "Year-end sale now on",
+		ButtonLabel:  "Shop the sale",
+		ButtonURL:    "/sale",
+		Path:         "/items/",
+		PathMatch:    "prefix",
+		StartsAt:     time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:       time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		ShownPercent: 20,
 	}
 	sale.ID = registerPopup(t, pool, sale)
 	// A user is u: and the user ID of the latest period while logged in, and v: and the visitor ID otherwise.
-	buckets := map[string]int{"u:u-1001": 10, "v:v-7f3a": 30, "v:v-8b41": 30}
-	decider := &Decider{pool: pool, bucket: func(popupID, userKey string) int {
-		bucket, ok := buckets[userKey]
-		if popupID != sale.ID || !ok {
-			t.Errorf("bucket(%q, %q) is called, want the popup %q and a user in %v", popupID, userKey, sale.ID, buckets)
-		}
-		return bucket
-	}}
+	control := map[string]bool{"u:u-1001": true, "v:v-7f3a": false, "v:v-8b41": false}
+	decider := &Decider{
+		pool: pool,
+		userValue: func(userKey string) int {
+			if _, ok := control[userKey]; !ok {
+				t.Errorf("userValue(%q) is called, want a user in %v", userKey, control)
+			}
+			return 0
+		},
+		inControlGroup: func(popupID, userKey string) bool {
+			held, ok := control[userKey]
+			if popupID != sale.ID || !ok {
+				t.Errorf("inControlGroup(%q, %q) is called, want the popup %q and a user in %v", popupID, userKey, sale.ID, control)
+			}
+			return held
+		},
+	}
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	view := collect.Event{Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}
 	// A search without a login in the same request ends the period of u-1001 after the page view.
@@ -1513,18 +1525,65 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 	}
 }
 
+func TestDecideSkipsAPopupWhoseComparisonTheUserDoesNotTakePartIn(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.NewPool(t)
+	sale := Popup{
+		Headline:    "Year-end sale now on",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		Priority:    1,
+	}
+	everyone := registerPopup(t, pool, sale)
+	sale.Priority = 2
+	sale.ShownPercent = 10
+	// The two comparisons reserve the values 0 to 19 and 20 to 39.
+	first := registerPopup(t, pool, sale)
+	second := registerPopup(t, pool, sale)
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
+	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
+	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
+	tests := []struct {
+		name  string
+		value int
+		want  []string
+	}{
+		{name: "last_value_of_the_first", value: 19, want: []string{first}},
+		{name: "first_value_of_the_second", value: 20, want: []string{second}},
+		{name: "value_of_no_comparison", value: 40, want: []string{everyone}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			decider := &Decider{pool: pool, userValue: func(string) int { return tt.value }, inControlGroup: inControlGroup}
+
+			decisions, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
+
+			if err != nil {
+				t.Fatalf("Decide(%q) failed: %v", visitorID, err)
+			}
+			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", visitorID, diff)
+			}
+		})
+	}
+}
+
 func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:       "Year-end sale now on",
-		ButtonLabel:    "Shop the sale",
-		ButtonURL:      "/sale",
-		Path:           "/items/",
-		PathMatch:      "prefix",
-		StartsAt:       time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
-		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		HoldoutPercent: 20,
+		Headline:     "Year-end sale now on",
+		ButtonLabel:  "Shop the sale",
+		ButtonURL:    "/sale",
+		Path:         "/items/",
+		PathMatch:    "prefix",
+		StartsAt:     time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
+		EndsAt:       time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		ShownPercent: 20,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	heldOutAt := time.Date(2026, 12, 21, 10, 0, 5, 0, jst)
@@ -1538,7 +1597,7 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	}})
 	at := time.Date(2026, 12, 22, 10, 0, 0, 0, jst)
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
-	decider := &Decider{pool: pool, bucket: func(string, string) int { return 0 }}
+	decider := &Decider{pool: pool, userValue: takesPart, inControlGroup: func(string, string) bool { return true }}
 
 	decisions, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
 
@@ -1625,15 +1684,15 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
 	sale := registerPopup(t, pool, Popup{
-		Headline:       "Year-end sale now on",
-		ButtonLabel:    "Shop the sale",
-		ButtonURL:      "/sale",
-		Path:           "/items/",
-		PathMatch:      "prefix",
-		StartsAt:       time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
-		EndsAt:         time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		RedisplayDays:  7,
-		HoldoutPercent: 20,
+		Headline:      "Year-end sale now on",
+		ButtonLabel:   "Shop the sale",
+		ButtonURL:     "/sale",
+		Path:          "/items/",
+		PathMatch:     "prefix",
+		StartsAt:      time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
+		EndsAt:        time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
+		RedisplayDays: 7,
+		ShownPercent:  20,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	heldOutAt := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
@@ -1648,7 +1707,7 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, jst)
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
 	want := []*madeleinev1.PopupDecision{{EventId: pageViewID, Popup: &madeleinev1.Popup{PopupId: sale}, DelayMs: 5000, Holdout: true}}
-	decider := &Decider{pool: pool, bucket: func(string, string) int { return 0 }}
+	decider := &Decider{pool: pool, userValue: takesPart, inControlGroup: func(string, string) bool { return true }}
 
 	got, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
 

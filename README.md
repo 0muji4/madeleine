@@ -28,7 +28,7 @@ The name comes from the madeleine in Proust's *In Search of Lost Time*. A taste 
 - **Linking user IDs.** When the website or an app passes the ID of a logged-in member, the delivery server counts that member's behavior across browsers, apps and devices.
 - **User properties.** A condition can require values of attributes of users, such as a plan, a membership rank or the time of registration. The website and the apps set them through the SDKs, your servers set them by user ID, and marketers import them from CSV files.
 - **Live view.** The operator pages show the active users, the pages they are on, and the events of the past 30 minutes.
-- **Control groups and conversion rates.** A popup can hold out a percentage of the users who match its delivery conditions. Its results page compares the conversion rates of the two groups and, after the delivery period and the conversion window have passed, shows whether the popup raised or lowered the conversion rate. It also tells when the ratio of the two groups drifts from the registered percentage.
+- **Control groups and conversion rates.** Before delivering a popup to every user, marketers can compare its effect on 1% to 50% of the users who match its delivery conditions with a control group of the same size. Each user takes part in only one comparison at a time. The results page compares the conversion rates of the two groups and, after the delivery period and the conversion window have passed, shows whether the popup raised or lowered the conversion rate. It also tells when the sizes of the two groups differ by more than chance is likely to explain.
 
 ## Adding Madeleine to your system
 

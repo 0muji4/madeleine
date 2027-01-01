@@ -17,7 +17,7 @@ The delivery server shows conversion rates in this order:
 3. The delivery server reads the popup_impression and popup_holdout of that popup from the events table and the temporary table, and counts users per group (Q1).
 4. For each user, the delivery server checks whether the conversion event occurred within the conversion window after that event, and computes the conversion rate of each group.
 
-In the example of Table 1 of the PRD, the conversion rate of the shown group is 12.0% (480 of 4,000 users), and that of the control group is 10.0% (100 of 1,000 users). The delivery server shows the two conversion rates and their difference of +2.0 points.
+In the example of Table 1 of the PRD, the conversion rate of the shown group is 12.0% (480 of 4,000 users), and that of the control group is 10.0% (400 of 4,000 users). The delivery server shows the two conversion rates and their difference of +2.0 points.
 
 Of this design, two decisions have trade-offs between options:
 
@@ -34,7 +34,7 @@ When the marketer opens the results page, the delivery server reads the popup_im
 
 In this design, the recording of events stays as it is, with no processing added for conversion rates.
 
-In exchange, each time the page opens, the delivery server looks up the index as many times as the number of users who matched the delivery conditions. The time to open the page grows in proportion to this number of users. When each user has about 11 events, the delivery server computes the results for the 5,000 users of Table 1 of the PRD in 36 ms, and for 10 times as many, 50,000 users, in 420 ms.
+In exchange, each time the page opens, the delivery server looks up the index as many times as the number of users who matched the delivery conditions. The time to open the page grows in proportion to this number of users. When each user has about 11 events, the delivery server computes the results for 5,000 users in 36 ms, and for 10 times as many, 50,000 users, in 420 ms.
 
 ### Rejected alternative: Count the users per group each time a conversion event is recorded
 
@@ -78,7 +78,7 @@ Therefore, this DD adopts the chosen design, which meets N1 and N2 with only the
 
 ### Registering conversion events
 
-The delivery server adds input fields for the conversion event name and the number of days of the conversion window to the popup registration and edit pages. The conversion event is optional, and the results page of a popup without a conversion event shows only the number of users in each group. The results page of a popup whose control group ratio is 0% shows only the conversion rate of the shown group.
+The delivery server adds input fields for the conversion event name and the number of days of the conversion window to the popup registration and edit pages. The conversion event is optional, and the results page of a popup without a conversion event shows only the number of users in each group. The results page of a popup delivered to every user shows only the conversion rate of the shown group.
 
 ### Users counted
 

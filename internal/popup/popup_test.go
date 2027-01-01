@@ -13,18 +13,17 @@ var jst = time.FixedZone("JST", 9*60*60)
 // validPopup returns a popup on the website that passes every check. Its audience has no conditions.
 func validPopup() enteredPopup {
 	return enteredPopup{
-		Headline:       "Year-end sale now on",
-		Body:           "10% off everything. Until December 31.",
-		ButtonLabel:    "Shop the sale",
-		ButtonURL:      "/sale",
-		ButtonColor:    "#1f3a93",
-		Path:           "/items/",
-		PathMatch:      "prefix",
-		StartsAt:       "2026-12-20T00:00",
-		EndsAt:         "2026-12-31T23:59",
-		Priority:       "Medium",
-		Audience:       enteredAudience{Shared: []enteredCondition{}, Groups: [][]enteredCondition{}},
-		HoldoutPercent: "0",
+		Headline:    "Year-end sale now on",
+		Body:        "10% off everything. Until December 31.",
+		ButtonLabel: "Shop the sale",
+		ButtonURL:   "/sale",
+		ButtonColor: "#1f3a93",
+		Path:        "/items/",
+		PathMatch:   "prefix",
+		StartsAt:    "2026-12-20T00:00",
+		EndsAt:      "2026-12-31T23:59",
+		Priority:    "Medium",
+		Audience:    enteredAudience{Shared: []enteredCondition{}, Groups: [][]enteredCondition{}},
 	}
 }
 
@@ -56,7 +55,8 @@ func TestParsePopup(t *testing.T) {
 		RedisplayDays:        " 7 ",
 		Priority:             "High",
 		Audience:             enteredAudience{Shared: []enteredCondition{{Item: "country", Comparison: "in", Value: "JP"}}},
-		HoldoutPercent:       " 20 ",
+		Compares:             true,
+		ShownPercent:         " 20 ",
 		ConversionEventName:  " purchase ",
 		ConversionWindowDays: " 1 ",
 	}
@@ -76,7 +76,7 @@ func TestParsePopup(t *testing.T) {
 		RedisplayDays:        7,
 		Priority:             3,
 		Audience:             Audience{Shared: []Condition{{Item: "country", Comparison: "in", StringValues: []string{"JP"}}}},
-		HoldoutPercent:       20,
+		ShownPercent:         20,
 		ConversionEventName:  "purchase",
 		ConversionWindowDays: 1,
 	}
@@ -99,6 +99,7 @@ func TestParsePopupIgnoresTheInputsOfOtherChoices(t *testing.T) {
 	// The form keeps these values after the marketer makes another choice.
 	entered.PathMatch = "prefix"
 	entered.RedisplayDays = "7"
+	entered.ShownPercent = "20"
 
 	got := mustParse(t, entered)
 
@@ -122,8 +123,9 @@ func TestParsePopupAcceptsValidValues(t *testing.T) {
 		{name: "period_of_a_minute", enter: func(p *enteredPopup) { p.EndsAt = "2026-12-20T00:01" }},
 		{name: "again_after_1_day", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "1" }},
 		{name: "again_after_365_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "365" }},
-		{name: "control_group_of_50_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "50" }},
-		{name: "7_days_with_a_control_group", enter: func(p *enteredPopup) { p.HoldoutPercent, p.EndsAt = "20", "2026-12-27T00:00" }},
+		{name: "shown_group_of_1_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "1" }},
+		{name: "shown_group_of_50_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "50" }},
+		{name: "comparison_for_7_days", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent, p.EndsAt = true, "20", "2026-12-27T00:00" }},
 		{name: "conversion_window_of_30_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "30" }},
 	}
 	for _, tt := range tests {
@@ -179,11 +181,11 @@ func TestParsePopupRejectsInvalidValues(t *testing.T) {
 		{name: "again_after_7.5_days", enter: func(p *enteredPopup) { p.ShowsAgain, p.RedisplayDays = true, "7.5" }, wantField: "redisplay_days"},
 		{name: "no_priority", enter: func(p *enteredPopup) { p.Priority = "" }, wantField: "priority"},
 		{name: "unknown_priority", enter: func(p *enteredPopup) { p.Priority = "Highest" }, wantField: "priority"},
-		{name: "control_group_of_51_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "51" }, wantField: "holdout_percent"},
-		{name: "control_group_of_-1_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "-1" }, wantField: "holdout_percent"},
-		{name: "control_group_of_12.5_percent", enter: func(p *enteredPopup) { p.HoldoutPercent = "12.5" }, wantField: "holdout_percent"},
-		{name: "no_control_group_percentage", enter: func(p *enteredPopup) { p.HoldoutPercent = "" }, wantField: "holdout_percent"},
-		{name: "a_minute_short_of_7_days_with_a_control_group", enter: func(p *enteredPopup) { p.HoldoutPercent, p.EndsAt = "20", "2026-12-26T23:59" }, wantField: "ends_at"},
+		{name: "shown_group_of_51_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "51" }, wantField: "shown_percent"},
+		{name: "shown_group_of_0_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "0" }, wantField: "shown_percent"},
+		{name: "shown_group_of_12.5_percent", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent = true, "12.5" }, wantField: "shown_percent"},
+		{name: "no_shown_group_percentage", enter: func(p *enteredPopup) { p.Compares = true }, wantField: "shown_percent"},
+		{name: "comparison_a_minute_short_of_7_days", enter: func(p *enteredPopup) { p.Compares, p.ShownPercent, p.EndsAt = true, "20", "2026-12-26T23:59" }, wantField: "ends_at"},
 		{name: "conversion_event_without_days", enter: func(p *enteredPopup) { p.ConversionEventName = "purchase" }, wantField: "conversion_window_days"},
 		{name: "conversion_window_of_0_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "0" }, wantField: "conversion_window_days"},
 		{name: "conversion_window_of_31_days", enter: func(p *enteredPopup) { p.ConversionEventName, p.ConversionWindowDays = "purchase", "31" }, wantField: "conversion_window_days"},
@@ -203,22 +205,41 @@ func TestParsePopupRejectsInvalidValues(t *testing.T) {
 	}
 }
 
-func TestHoldoutBucket(t *testing.T) {
-	// The buckets are the first 8 bytes of the SHA-256 of the popup ID and the user key modulo 100, computed separately.
+func TestUserValue(t *testing.T) {
+	// The values are the first 8 bytes of the SHA-256 of the user key modulo 100, computed separately.
 	tests := []struct {
-		popupID string
 		userKey string
 		want    int
 	}{
-		{popupID: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", userKey: "u:u-1001", want: 86},
-		{popupID: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", userKey: "v:QZ7LMB3XKD2W4PRTNVHYJ6CEFG", want: 34},
-		{popupID: "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", userKey: "u:u-1001", want: 75},
+		{userKey: "u:u-1001", want: 58},
+		{userKey: "v:QZ7LMB3XKD2W4PRTNVHYJ6CEFG", want: 17},
 	}
 	for _, tt := range tests {
-		got := holdoutBucket(tt.popupID, tt.userKey)
+		got := userValue(tt.userKey)
 
 		if got != tt.want {
-			t.Errorf("holdoutBucket(%q, %q) = %d, want %d", tt.popupID, tt.userKey, got, tt.want)
+			t.Errorf("userValue(%q) = %d, want %d", tt.userKey, got, tt.want)
+		}
+	}
+}
+
+func TestInControlGroup(t *testing.T) {
+	// The groups are the first 8 bytes of the SHA-256 of the popup ID and the user key modulo 2, computed separately.
+	tests := []struct {
+		popupID string
+		userKey string
+		want    bool
+	}{
+		{popupID: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", userKey: "u:u-1001", want: false},
+		{popupID: "0193b6e2-5f0a-4d1e-9c3b-2a7f8e6d4c21", userKey: "v:QZ7LMB3XKD2W4PRTNVHYJ6CEFG", want: false},
+		{popupID: "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", userKey: "u:u-1001", want: true},
+		{popupID: "5d2c9a7e-3b4f-4e1a-8d6c-2f9b7e5a1c3d", userKey: "v:QZ7LMB3XKD2W4PRTNVHYJ6CEFG", want: false},
+	}
+	for _, tt := range tests {
+		got := inControlGroup(tt.popupID, tt.userKey)
+
+		if got != tt.want {
+			t.Errorf("inControlGroup(%q, %q) = %v, want %v", tt.popupID, tt.userKey, got, tt.want)
 		}
 	}
 }

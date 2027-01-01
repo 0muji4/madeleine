@@ -28,12 +28,12 @@ For a user in the shown group, the impression event of the popup tells when the 
 
 #### R3 The delivery server shows the conversion rates of the shown group and the control group.
 
-The conversion rate of the shown group also includes conversions that would have occurred without the popup. When the delivery server shows the conversion rate of the control group next to it, the marketer can check the difference between the two as the effect of the popup. Table 1 shows an example of the values that the delivery server shows for a popup whose control group ratio is 20%.
+The conversion rate of the shown group also includes conversions that would have occurred without the popup. When the delivery server shows the conversion rate of the control group next to it, the marketer can check the difference between the two as the effect of the popup. Table 1 shows an example of the values that the delivery server shows for a popup whose shown group is 10%.
 
 | Group | Users who matched the delivery conditions | Users who converted | Conversion rate |
 | --- | --- | --- | --- |
 | Shown group | 4,000 | 480 | 12.0% |
-| Control group | 1,000 | 100 | 10.0% |
+| Control group | 4,000 | 400 | 10.0% |
 
 In this example, the delivery server shows the two conversion rates and their difference (2.0 points).
 

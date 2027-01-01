@@ -27,7 +27,8 @@ const empty: Popup = {
   redisplay_days: '',
   priority: 'Medium',
   audience: {shared: [], groups: []},
-  holdout_percent: '0',
+  compares: false,
+  shown_percent: '',
   conversion_event_name: '',
   conversion_window_days: '',
 };
@@ -60,7 +61,7 @@ const condition: Condition = {
 
 const form = (popup: Popup): PopupFormData => ({
   popup,
-  holdout_locked: false,
+  comparison_locked: false,
   conversion_locked: false,
   period_locked: false,
   property_names: ['plan', 'points'],
@@ -236,16 +237,65 @@ describe('the page for changing a popup', () => {
 
   it.each([
     {lock: 'period_locked', labels: ['starts_at', 'ends_at']},
-    {lock: 'holdout_locked', labels: ['holdout_percent']},
+    {lock: 'comparison_locked', labels: ['shown_percent']},
     {
       lock: 'conversion_locked',
       labels: ['conversion_event_name', 'conversion_window_days'],
     },
   ])('makes the inputs of $lock read-only', async ({lock, labels}) => {
-    await openForm({...form(registered), [lock]: true});
+    const popup = {...registered, compares: true, shown_percent: '10'};
+    await openForm({...form(popup), [lock]: true});
 
     const readOnly = document.querySelectorAll('input[readonly]');
     expect([...readOnly].map(input => input.id)).toEqual(labels);
+  });
+});
+
+describe('the comparison', () => {
+  it('asks for the percentage only when the effect is compared', async () => {
+    const request = await openForm();
+    expect(screen.queryByLabelText(/^Shown group/)).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Compare the effect'));
+    enter(screen.getByLabelText(/^Shown group/), '10');
+
+    expect(await save(request)).toMatchObject({
+      compares: true,
+      shown_percent: '10',
+    });
+  });
+
+  it.each([
+    {percent: '10', want: 'The other 80% do not take part in the comparison'},
+    {percent: '50', want: 'Every user takes part in the comparison'},
+    {percent: '51', want: 'a control group of the same size'},
+  ])('explains the groups at $percent%', async ({percent, want}) => {
+    await openForm(
+      form({...registered, compares: true, shown_percent: percent}),
+    );
+
+    screen.getByText(want, {exact: false});
+  });
+
+  it('cannot be chosen or left after the delivery starts', async () => {
+    await openForm({...form(registered), comparison_locked: true});
+
+    const choices = within(
+      screen.getByRole('radiogroup', {name: 'Comparing the effect'}),
+    ).getAllByRole<HTMLInputElement>('radio');
+    expect(choices.map(choice => choice.disabled)).toEqual([true, true]);
+  });
+
+  it('shows above the form an error on the percentage without its input', async () => {
+    await openForm(form(registered), {
+      'PUT /api/popups/1': invalid('shown_percent', 'The delivery started.'),
+    });
+
+    fireEvent.submit(document.querySelector('form')!);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The delivery started.',
+    );
   });
 });
 

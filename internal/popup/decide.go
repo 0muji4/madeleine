@@ -33,14 +33,17 @@ const eventReadLimit = 10000
 // Decider decides the popups to show a visitor, triggered by events.
 type Decider struct {
 	pool *pgxpool.Pool
-	// bucket returns a number from 0 up to 100 for a popup ID and a user key,
-	// which puts the user in the control group of the popup when it is below the popup's percentage.
-	bucket func(popupID, userKey string) int
+	// userValue returns the value of the user whose key is userKey, from 0 up to 100.
+	// The user takes part only in the comparison of the popup that reserved the value.
+	userValue func(userKey string) int
+	// inControlGroup reports whether the user whose key is userKey is in the control group of the popup whose ID is popupID,
+	// if the user takes part in its comparison.
+	inControlGroup func(popupID, userKey string) bool
 }
 
 // NewDecider returns a Decider that uses the database of pool.
 func NewDecider(pool *pgxpool.Pool) *Decider {
-	return &Decider{pool: pool, bucket: holdoutBucket}
+	return &Decider{pool: pool, userValue: userValue, inControlGroup: inControlGroup}
 }
 
 // Decide returns the popups to show in client the user of the visitor visitorID's latest period, each triggered by a page or screen view or by an event whose name is used in a behavior condition among events,
@@ -55,6 +58,11 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 	if err != nil {
 		return nil, nil, err
 	}
+	value := d.userValue(found.Key)
+	// For a user who does not take part in a comparison, the popup is as if it were not registered.
+	popups = slices.DeleteFunc(popups, func(p Popup) bool {
+		return p.ShownPercent > 0 && !slices.Contains(p.ReservedValues, int16(value))
+	})
 	u := user{
 		firstUsedAt: found.FirstUsedAt,
 		language:    strings.ToLower(client.Language),
@@ -85,6 +93,9 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 	}
 	return decisions, names, nil
 }
+
+// userValues is the number of values that userValue divides the users into. One value has about 1% of the users.
+const userValues = 100
 
 // candidate is a popup to evaluate at a triggering event, with the behavior conditions of its audience that remain for the user.
 type candidate struct {
@@ -296,7 +307,7 @@ func (k *counter) readPageViews(ctx context.Context) error {
 // If the user whose key is userKey is in the control group of p, the decision holds p out.
 func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration, userKey string) *madeleinev1.PopupDecision {
 	decision := popupDecision(trigger, p, delay)
-	if d.bucket(p.ID, userKey) < p.HoldoutPercent {
+	if p.ShownPercent > 0 && d.inControlGroup(p.ID, userKey) {
 		// The SDK draws nothing for a held-out popup, so it needs only the ID.
 		decision.Popup = &madeleinev1.Popup{PopupId: p.ID}
 		decision.Holdout = true
@@ -304,11 +315,22 @@ func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration, 
 	return decision
 }
 
-// holdoutBucket returns a number from 0 up to 100 that the SHA-256 of popupID and userKey determines.
-// The percentage of a popup cannot change after its delivery starts, so a user stays in the same group.
-func holdoutBucket(popupID, userKey string) int {
-	sum := sha256.Sum256([]byte(popupID + userKey))
-	return int(binary.BigEndian.Uint64(sum[:8]) % 100)
+// userValue returns a number from 0 up to userValues that the SHA-256 of userKey determines.
+// It is the same for every popup, so a user takes part in at most one of the comparisons that reserve different values.
+func userValue(userKey string) int {
+	return int(hash(userKey) % userValues)
+}
+
+// inControlGroup reports whether the SHA-256 of popupID and userKey puts the user in the control group rather than the shown group.
+// It depends on popupID, so that the users who saw a popup are spread evenly over the two groups of the next comparison with the same values.
+func inControlGroup(popupID, userKey string) bool {
+	return hash(popupID+userKey)%2 == 1
+}
+
+// hash returns the first 8 bytes of the SHA-256 of s as an integer.
+func hash(s string) uint64 {
+	sum := sha256.Sum256([]byte(s))
+	return binary.BigEndian.Uint64(sum[:8])
 }
 
 // popupDecision returns the decision to show p triggered by trigger, with the delay delay.

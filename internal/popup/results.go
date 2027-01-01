@@ -16,15 +16,15 @@ import (
 
 // results are the values on the results page of a popup.
 type results struct {
-	Headline       string `json:"headline"`
-	HoldoutPercent int    `json:"holdout_percent"`
+	Headline string `json:"headline"`
 	// ConversionEventName is empty if the popup has no conversion event.
 	ConversionEventName  string        `json:"conversion_event_name"`
 	ConversionWindowDays int           `json:"conversion_window_days"`
 	Groups               []groupResult `json:"groups"`
 	// Difference is the difference in conversion rates. It is empty if there are none to compare.
 	Difference string `json:"difference"`
-	// ControlShare is the share of the control group among the users. It is empty unless it drifted from HoldoutPercent.
+	// ShownShare and ControlShare are the shares of the two groups among the users. They are empty unless they drifted from half.
+	ShownShare   string `json:"shown_share"`
 	ControlShare string `json:"control_share"`
 	// Verdict is empty until the time VerdictAt, which is empty if the popup has no verdict or has it already.
 	Verdict   string `json:"verdict"`
@@ -68,19 +68,19 @@ func (p *Pages) Results(w http.ResponseWriter, r *http.Request) {
 	}
 	res := results{
 		Headline:             popup.Headline,
-		HoldoutPercent:       popup.HoldoutPercent,
 		ConversionEventName:  popup.ConversionEventName,
 		ConversionWindowDays: popup.ConversionWindowDays,
 		Groups:               []groupResult{newGroupResult("Shown group", shown)},
 	}
-	if popup.HoldoutPercent > 0 || control.users > 0 {
+	if popup.ShownPercent > 0 {
 		res.Groups = append(res.Groups, newGroupResult("Control group", control))
 	}
 	if popup.ConversionEventName != "" && shown.users > 0 && control.users > 0 {
 		res.Difference = fmt.Sprintf("%+.1f points", 100*(shown.rate()-control.rate()))
 	}
-	if popup.HoldoutPercent > 0 {
-		if ratioDrifted(users, popup.HoldoutPercent) {
+	if popup.ShownPercent > 0 {
+		if ratioDrifted(users) {
+			res.ShownShare = fmt.Sprintf("%.1f%%", 100*float64(shown.users)/float64(len(users)))
 			res.ControlShare = fmt.Sprintf("%.1f%%", 100*float64(control.users)/float64(len(users)))
 		}
 		if p.judged(popup) {
@@ -142,23 +142,21 @@ func verdict(shown, control groupCount) string {
 }
 
 // ratioDrifted reports whether the share of the control group among users, in the order in which they matched the delivery conditions,
-// drifted from holdoutPercent: whether the Bayes factor against the registered share reached 100 at any point.
-func ratioDrifted(users []record.ExposedUser, holdoutPercent int) bool {
+// drifted from half: whether the Bayes factor against a share of half reached 100 at any point.
+func ratioDrifted(users []record.ExposedUser) bool {
 	// Without a drift, the factor reaches 100 with a probability of at most 1%, however many users it is checked at.
 	const threshold = 100
-	// The alternative spreads the share around the registered one by about 4 points at 20%.
+	// The alternative spreads the share around half by about 5 points.
 	const concentration = 100
-	registered := float64(holdoutPercent) / 100
 	factor := 1.0
-	var held, all float64
+	var shown, control float64
 	for _, u := range users {
+		count := &shown
 		if u.Holdout {
-			factor *= (concentration*registered + held) / (concentration + all) / registered
-			held++
-		} else {
-			factor *= (concentration*(1-registered) + all - held) / (concentration + all) / (1 - registered)
+			count = &control
 		}
-		all++
+		factor *= (concentration/2 + *count) / (concentration + shown + control) / 0.5
+		*count++
 		if factor >= threshold {
 			return true
 		}

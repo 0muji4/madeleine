@@ -1,6 +1,6 @@
 //go:build integration
 
-package export
+package record
 
 import (
 	"bytes"
@@ -20,8 +20,8 @@ import (
 	"github.com/parquet-go/parquet-go"
 
 	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/export"
 	"github.com/0muji4/madeleine/internal/pgtest"
-	"github.com/0muji4/madeleine/internal/record"
 )
 
 // memoryStorage keeps the stored files in memory, and fails to store the file of failKey.
@@ -70,7 +70,7 @@ func (r *countingReader) ReadAt(p []byte, off int64) (int, error) {
 func newPool(t *testing.T, events []collect.Event) *pgxpool.Pool {
 	t.Helper()
 	pool := pgtest.NewPool(t)
-	recorder := &record.Recorder{Pool: pool}
+	recorder := &Recorder{Pool: pool}
 	if err := recorder.CreateEventPartitions(t.Context(), time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
@@ -91,9 +91,9 @@ func tableExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
 }
 
 // exportedEvents returns the events in the Parquet file content.
-func exportedEvents(t *testing.T, content []byte) []event {
+func exportedEvents(t *testing.T, content []byte) []export.Row {
 	t.Helper()
-	events, err := parquet.Read[event](bytes.NewReader(content), int64(len(content)))
+	events, err := parquet.Read[export.Row](bytes.NewReader(content), int64(len(content)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,15 +115,15 @@ func TestRunExportsEachDayOfAFinishedMonth(t *testing.T) {
 	pool := newPool(t, []collect.Event{lastOfDay5, firstOfDay6})
 	storage := &memoryStorage{files: map[string][]byte{}}
 	exporter := &Exporter{Pool: pool, Storage: storage}
-	wantDay5 := []event{{
-		Event: Event{
+	wantDay5 := []export.Row{{
+		Event: export.Event{
 			VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "add_to_cart", Params: `{"item_id": "A-1001"}`,
 			OccurredAt: time.Date(2027, 1, 5, 23, 59, 59, 123456000, time.UTC),
 		},
 		EventID: uuid.MustParse("1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90"), URL: "/items/123", ReceivedAt: time.Date(2027, 1, 6, 0, 0, 1, 0, time.UTC),
 	}}
-	wantDay6 := []event{{
-		Event: Event{
+	wantDay6 := []export.Row{{
+		Event: export.Event{
 			VisitorID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Name: "screen_view", Params: `{}`,
 			OccurredAt: time.Date(2027, 1, 6, 0, 0, 0, 0, time.UTC),
 		},
@@ -171,7 +171,7 @@ func TestRunExportsAnEventThatArrivesAtTheMaximumAge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := (&record.Recorder{Pool: pool}).Record(t.Context(), []collect.Event{late}); err != nil {
+	if err := (&Recorder{Pool: pool}).Record(t.Context(), []collect.Event{late}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -263,27 +263,27 @@ func TestReadEventsReadsOnlyTheRowGroupsWithTheNames(t *testing.T) {
 	}
 	day := time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
 	emptyDay := day.AddDate(0, 0, 1)
-	size := int64(len(storage.files[fileKey(day)]))
-	var want []Event
+	size := int64(len(storage.files["events/year=2027/month=01/day=05.parquet"]))
+	var want []export.Event
 	for i := 100000; i <= 400000; i += 50000 {
-		want = append(want, Event{
+		want = append(want, export.Event{
 			VisitorID: fmt.Sprintf("v-%d", i), Name: "campaign_banner_click", Params: fmt.Sprintf(`{"n": %d}`, i),
 			OccurredAt: day.Add(time.Duration(i) * 100 * time.Millisecond),
 		})
 	}
-	events := make(chan Event, 100)
+	events := make(chan export.Event, 100)
 
-	err := ReadEvents(t.Context(), storage, []time.Time{day, emptyDay}, []string{"campaign_banner_click"}, func(ev Event) bool { return ev.VisitorID != "v-50000" }, events)
+	err := export.ReadEvents(t.Context(), storage, []time.Time{day, emptyDay}, []string{"campaign_banner_click"}, func(ev export.Event) bool { return ev.VisitorID != "v-50000" }, events)
 
 	if err != nil {
 		t.Fatalf("ReadEvents() failed: %v", err)
 	}
 	close(events)
-	var got []Event
+	var got []export.Event
 	for ev := range events {
 		got = append(got, ev)
 	}
-	slices.SortFunc(got, func(a, b Event) int { return a.OccurredAt.Compare(b.OccurredAt) })
+	slices.SortFunc(got, func(a, b export.Event) int { return a.OccurredAt.Compare(b.OccurredAt) })
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("ReadEvents() mismatch (-want +got):\n%s", diff)
 	}

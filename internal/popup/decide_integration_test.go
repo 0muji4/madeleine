@@ -21,7 +21,6 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 
 	"github.com/0muji4/madeleine/internal/collect"
-	"github.com/0muji4/madeleine/internal/export"
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
 	"github.com/0muji4/madeleine/internal/pgtest"
 	"github.com/0muji4/madeleine/internal/record"
@@ -1676,7 +1675,7 @@ func TestDecideKeepsAPopupShownAfterItsMonthOfEventsIsDropped(t *testing.T) {
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	recordEvents(t, pool, []collect.Event{impression(visitorID, sale, time.Date(2026, 9, 15, 12, 0, 0, 0, jst))})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
-	exporter := &export.Exporter{Pool: pool, Storage: &fileStorage{files: map[string][]byte{}}}
+	exporter := &record.Exporter{Pool: pool, Storage: &fileStorage{files: map[string][]byte{}}}
 	if err := exporter.Run(t.Context(), at); err != nil {
 		t.Fatalf("Run(%v) failed: %v", at, err)
 	}

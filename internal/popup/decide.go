@@ -13,6 +13,7 @@ import (
 
 	"github.com/0muji4/madeleine/internal/collect"
 	madeleinev1 "github.com/0muji4/madeleine/internal/gen/madeleine/v1"
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 // pageView is the event name that the website's SDK gives to page views.
@@ -46,10 +47,19 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 // and the event names of the conditions of the popups not yet shown to that user.
 func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.Client, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
 	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
-	popups, found, err := popupsNotShown(ctx, d.pool, visitorID, at)
+	delivered, err := listDeliveredPopups(ctx, d.pool, at)
+	if err != nil || len(delivered) == 0 {
+		return nil, nil, err
+	}
+	ids := make([]string, len(delivered))
+	for i, p := range delivered {
+		ids[i] = p.ID
+	}
+	found, err := record.FindUser(ctx, d.pool, visitorID, ids)
 	if err != nil {
 		return nil, nil, err
 	}
+	popups := slices.DeleteFunc(delivered, func(p Popup) bool { return p.keptFrom(found.LastShownAt[p.ID], at) })
 	u := user{
 		firstUsedAt: found.FirstUsedAt,
 		language:    strings.ToLower(client.Language),
@@ -60,7 +70,7 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 		u.appVersion = version
 	}
 	if slices.ContainsFunc(popups, Popup.usesProperties) {
-		if u.properties, err = userProperties(ctx, d.pool, found.Key); err != nil {
+		if u.properties, err = record.UserProperties(ctx, d.pool, found.Key); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -136,6 +146,15 @@ func (d *Decider) decide(ctx context.Context, visitorID, userKey string, u user,
 	return nil, nil
 }
 
+// keptFrom reports whether p is not shown again at the time at to a user to whom it was last shown, or from whom it was last held out, at lastShownAt.
+// lastShownAt is the zero time for a user without either.
+func (p Popup) keptFrom(lastShownAt, at time.Time) bool {
+	if lastShownAt.Before(p.StartsAt) {
+		return false
+	}
+	return p.RedisplayDays == 0 || lastShownAt.After(at.Add(-time.Duration(p.RedisplayDays)*24*time.Hour))
+}
+
 // usesProperties reports whether p has a condition on a user property.
 func (p Popup) usesProperties() bool {
 	onProperty := func(c Condition) bool { return c.Item == "user_property" }
@@ -176,7 +195,7 @@ type counter struct {
 	end time.Time
 	// sessionStart is the zero value until it is needed. counter computes it only to count a "this session" condition.
 	sessionStart  time.Time
-	pageViews     []pageViewAt
+	pageViews     []record.PageView
 	pageViewsRead bool
 }
 
@@ -224,9 +243,13 @@ func (k *counter) count(ctx context.Context, c Condition) (int, error) {
 	}
 	if c.Path == "" {
 		if c.ParameterConditions == nil {
-			return countEvents(ctx, k.pool, k.visitorID, c.EventName, from, k.end, c.Times)
+			return record.CountEvents(ctx, k.pool, k.visitorID, c.EventName, from, k.end, c.Times)
 		}
-		return countMatchingEvents(ctx, k.pool, k.visitorID, c, from, k.end, eventReadLimit)
+		conditions := make([]record.ParameterCondition, len(c.ParameterConditions))
+		for i, pc := range c.ParameterConditions {
+			conditions[i] = record.ParameterCondition(pc)
+		}
+		return record.CountMatchingEvents(ctx, k.pool, k.visitorID, c.EventName, conditions, from, k.end, eventReadLimit, c.Times)
 	}
 	if !k.pageViewsRead {
 		if err := k.readPageViews(ctx); err != nil {
@@ -235,7 +258,7 @@ func (k *counter) count(ctx context.Context, c Condition) (int, error) {
 	}
 	count := 0
 	for _, v := range k.pageViews {
-		if !v.occurredAt.Before(from) && pathMatches(v.path, c.Path, c.PathMatch) {
+		if !v.OccurredAt.Before(from) && pathMatches(v.Path, c.Path, c.PathMatch) {
 			count++
 		}
 	}
@@ -249,7 +272,7 @@ func (k *counter) from(ctx context.Context, c Condition) (time.Time, error) {
 		return k.end.Add(-time.Duration(c.PastDays) * 24 * time.Hour), nil
 	}
 	if k.sessionStart.IsZero() {
-		start, err := sessionStart(ctx, k.pool, k.visitorID, k.end)
+		start, err := record.SessionStart(ctx, k.pool, k.visitorID, k.end)
 		if err != nil {
 			return time.Time{}, err
 		}
@@ -275,7 +298,7 @@ func (k *counter) readPageViews(ctx context.Context) error {
 			}
 		}
 	}
-	views, err := pageViewsBetween(ctx, k.pool, k.visitorID, earliest, k.end, eventReadLimit)
+	views, err := record.ListPageViews(ctx, k.pool, k.visitorID, earliest, k.end, eventReadLimit)
 	if err != nil {
 		return err
 	}

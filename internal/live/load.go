@@ -7,27 +7,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/0muji4/madeleine/internal/collect"
+	"github.com/0muji4/madeleine/internal/record"
 )
 
 // Load adds to the aggregation the events recorded in pool that occurred in the 30 minutes before now.
 func (a *Aggregation) Load(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
-	// Decoding the parameters of every event would slow down the startup, and only those of popup events are used.
-	rows, err := pool.Query(ctx, `
-		SELECT visitor_id, name, CASE WHEN name = ANY($2) THEN params END, url, occurred_at
-		FROM events
-		WHERE occurred_at > $1`, now.Add(-window), popupEventNames)
-	if err != nil {
-		return err
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var e collect.Event
-	_, err = pgx.ForEachRow(rows, []any{&e.VisitorID, &e.Name, &e.Params, &e.URL, &e.OccurredAt}, func() error {
-		a.add(e)
-		return nil
-	})
-	return err
+	return record.EachEventAfter(ctx, pool, now.Add(-window), popupEventNames, a.add)
 }
 
 // listHeadlines returns the headlines of the popups with the IDs ids, by popup ID. It leaves out the IDs that no popup has.

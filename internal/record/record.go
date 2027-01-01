@@ -1,4 +1,5 @@
-// Package record records in PostgreSQL the events that the delivery server received.
+// Package record records in PostgreSQL the events that the delivery server received and the users who caused them, and reads what it recorded.
+// The other packages call it instead of reading and writing its tables.
 package record
 
 import (
@@ -245,6 +246,9 @@ func (r *Recorder) DeleteExpiredEventIDs(ctx context.Context, now time.Time) err
 	return err
 }
 
+// monthTableLayout is the time layout of the names of the monthly tables, which are the partitions of events.
+const monthTableLayout = "events_2006_01"
+
 // partitionStorageParameters makes autovacuum run on a partition of events after every million inserted rows,
 // about 17 minutes of recording at 1,000 events per second.
 // Vacuum marks pages visible to all, so that searches that read only an index skip the table for all but the latest rows.
@@ -257,7 +261,7 @@ func (r *Recorder) CreateEventPartitions(ctx context.Context, now time.Time) err
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for _, from := range []time.Time{month, month.AddDate(0, 1, 0)} {
 		sql := fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s PARTITION OF events FOR VALUES FROM ('%s') TO ('%s') WITH (%s)",
-			pgx.Identifier{from.Format("events_2006_01")}.Sanitize(), from.Format(time.RFC3339), from.AddDate(0, 1, 0).Format(time.RFC3339),
+			pgx.Identifier{from.Format(monthTableLayout)}.Sanitize(), from.Format(time.RFC3339), from.AddDate(0, 1, 0).Format(time.RFC3339),
 			partitionStorageParameters)
 		if _, err := r.Pool.Exec(ctx, sql); err != nil {
 			return err

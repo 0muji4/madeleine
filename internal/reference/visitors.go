@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/0muji4/madeleine/internal/api"
+	"github.com/0muji4/madeleine/internal/record"
 	"github.com/0muji4/madeleine/internal/retention"
 )
 
@@ -65,15 +65,7 @@ func (p *Pages) Visitors(w http.ResponseWriter, r *http.Request) {
 // listVisitors returns, in order, up to pageSize visitor IDs after after among the visitors with events at or after start and before end.
 // more is true when there are more visitor IDs after them.
 func listVisitors(ctx context.Context, pool *pgxpool.Pool, start, end time.Time, after string) (ids []string, more bool, err error) {
-	rows, err := pool.Query(ctx, `
-		SELECT DISTINCT visitor_id FROM events
-		WHERE occurred_at >= $1 AND occurred_at < $2 AND visitor_id > $3
-		ORDER BY visitor_id
-		LIMIT $4`, start, end, after, pageSize+1)
-	if err != nil {
-		return nil, false, err
-	}
-	ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	ids, err = record.ListVisitors(ctx, pool, start, end, after, pageSize+1)
 	if err != nil {
 		return nil, false, err
 	}

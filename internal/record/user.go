@@ -34,16 +34,29 @@ type User struct {
 	Key string
 	// FirstUsedAt is nil if the delivery server has no event of the user.
 	FirstUsedAt *time.Time
-	// LastShownAt is, by popup ID, the last time each popup was shown to, or held out from, the user. It has no other popups.
+	// LastShownAt is, by popup ID, the last time each popup was shown to, or held out from, the user.
 	LastShownAt map[string]time.Time
 }
 
-// FindUser returns the user of the latest period of the visitor visitorID, with LastShownAt of the popups with the IDs popupIDs.
-func FindUser(ctx context.Context, pool *pgxpool.Pool, visitorID string, popupIDs []string) (User, error) {
+// FindUser returns the user of the latest period of the visitor visitorID.
+func FindUser(ctx context.Context, pool *pgxpool.Pool, visitorID string) (User, error) {
 	var u User
-	var lastShownAts []*time.Time
+	var popupIDs []string
+	var lastShownAts []time.Time
 	err := pool.QueryRow(ctx, `
-		WITH`+userRanges+`
+		WITH`+userRanges+`,
+		shown AS (
+			SELECT popup_id, max(last_in_range.shown_at) AS last_shown_at
+			FROM ranges, LATERAL (
+				SELECT popup_id, max(shown_at) AS shown_at
+				FROM shown_popups
+				WHERE visitor_id = ranges.visitor_id
+					AND shown_at >= ranges.started_at
+					AND (ranges.ended_at IS NULL OR shown_at < ranges.ended_at)
+				GROUP BY popup_id
+			) AS last_in_range
+			GROUP BY popup_id
+		)
 		SELECT
 			coalesce((SELECT 'u:' || user_id FROM latest), 'v:' || $1),
 			(
@@ -51,30 +64,14 @@ func FindUser(ctx context.Context, pool *pgxpool.Pool, visitorID string, popupID
 				SELECT min(CASE WHEN ranges.started_at = '-infinity' THEN f.first_used_at ELSE ranges.started_at END)
 				FROM ranges LEFT JOIN visitor_first_uses AS f USING (visitor_id)
 			),
-			ARRAY(
-				SELECT (
-					SELECT max(last_in_range.shown_at)
-					FROM ranges, LATERAL (
-						SELECT shown_at
-						FROM shown_popups
-						WHERE visitor_id = ranges.visitor_id AND popup_id = input.popup_id
-							AND shown_at >= ranges.started_at
-							AND (ranges.ended_at IS NULL OR shown_at < ranges.ended_at)
-						ORDER BY shown_at DESC
-						LIMIT 1
-					) AS last_in_range
-				)
-				FROM unnest($2::text[]) WITH ORDINALITY AS input (popup_id, position)
-				ORDER BY position
-			)`, visitorID, popupIDs).Scan(&u.Key, &u.FirstUsedAt, &lastShownAts)
+			ARRAY(SELECT popup_id FROM shown ORDER BY popup_id),
+			ARRAY(SELECT last_shown_at FROM shown ORDER BY popup_id)`, visitorID).Scan(&u.Key, &u.FirstUsedAt, &popupIDs, &lastShownAts)
 	if err != nil {
 		return User{}, err
 	}
-	u.LastShownAt = map[string]time.Time{}
-	for i, at := range lastShownAts {
-		if at != nil {
-			u.LastShownAt[popupIDs[i]] = *at
-		}
+	u.LastShownAt = make(map[string]time.Time, len(popupIDs))
+	for i, id := range popupIDs {
+		u.LastShownAt[id] = lastShownAts[i]
 	}
 	return u, nil
 }

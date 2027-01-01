@@ -166,14 +166,25 @@ func listPopups(ctx context.Context, pool *pgxpool.Pool) ([]Popup, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Popup])
 }
 
-// listDeliveredPopups returns, highest priority first and newest first among the same priority, the popups whose delivery period includes at.
-func listDeliveredPopups(ctx context.Context, pool *pgxpool.Pool, at time.Time) ([]Popup, error) {
+// popupsNotShown returns, highest priority first and newest first among the same priority, the popups whose delivery period includes at
+// and that are not yet shown to, or held out from, a user. lastShownAt is, by popup ID, the last time each popup was.
+// A popup with RedisplayDays counts only the displays and holdouts within RedisplayDays × 24 hours before at.
+func popupsNotShown(ctx context.Context, pool *pgxpool.Pool, lastShownAt map[string]time.Time, at time.Time) ([]Popup, error) {
+	ids, times := make([]string, 0, len(lastShownAt)), make([]time.Time, 0, len(lastShownAt))
+	for id, t := range lastShownAt {
+		ids, times = append(ids, id), append(times, t)
+	}
 	// Marketers enter delivery periods in minutes, so the delivery period lasts until the end of the minute of its end time.
 	rows, err := pool.Query(ctx, `
 		SELECT`+popupColumns+`
 		FROM popups
-		WHERE starts_at <= $1 AND $1 < ends_at + interval '1 minute'
-		ORDER BY priority DESC, registered_at DESC, popup_id`, at)
+		WHERE starts_at <= $1 AND $1 < ends_at + interval '1 minute' AND NOT EXISTS (
+			SELECT
+			FROM unnest($2::text[], $3::timestamptz[]) AS last_shown (id, shown_at)
+			WHERE id = popups.popup_id::text AND shown_at >= popups.starts_at
+				AND (popups.redisplay_days IS NULL OR shown_at > $1::timestamptz - popups.redisplay_days * interval '24 hours')
+		)
+		ORDER BY priority DESC, registered_at DESC, popup_id`, at, ids, times)
 	if err != nil {
 		return nil, err
 	}

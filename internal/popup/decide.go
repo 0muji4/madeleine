@@ -47,19 +47,14 @@ func NewDecider(pool *pgxpool.Pool) *Decider {
 // and the event names of the conditions of the popups not yet shown to that user.
 func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.Client, events []collect.Event, at time.Time) ([]*madeleinev1.PopupDecision, []string, error) {
 	// Read from PostgreSQL every time, so that a marketer's registration or change takes effect from the next request.
-	delivered, err := listDeliveredPopups(ctx, d.pool, at)
-	if err != nil || len(delivered) == 0 {
-		return nil, nil, err
-	}
-	ids := make([]string, len(delivered))
-	for i, p := range delivered {
-		ids[i] = p.ID
-	}
-	found, err := record.FindUser(ctx, d.pool, visitorID, ids)
+	found, err := record.FindUser(ctx, d.pool, visitorID)
 	if err != nil {
 		return nil, nil, err
 	}
-	popups := slices.DeleteFunc(delivered, func(p Popup) bool { return p.keptFrom(found.LastShownAt[p.ID], at) })
+	popups, err := popupsNotShown(ctx, d.pool, found.LastShownAt, at)
+	if err != nil {
+		return nil, nil, err
+	}
 	u := user{
 		firstUsedAt: found.FirstUsedAt,
 		language:    strings.ToLower(client.Language),
@@ -144,15 +139,6 @@ func (d *Decider) decide(ctx context.Context, visitorID, userKey string, u user,
 		return d.decision(trigger, c.popup, delay, userKey), nil
 	}
 	return nil, nil
-}
-
-// keptFrom reports whether p is not shown again at the time at to a user to whom it was last shown, or from whom it was last held out, at lastShownAt.
-// lastShownAt is the zero time for a user without either.
-func (p Popup) keptFrom(lastShownAt, at time.Time) bool {
-	if lastShownAt.Before(p.StartsAt) {
-		return false
-	}
-	return p.RedisplayDays == 0 || lastShownAt.After(at.Add(-time.Duration(p.RedisplayDays)*24*time.Hour))
 }
 
 // usesProperties reports whether p has a condition on a user property.

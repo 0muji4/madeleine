@@ -95,6 +95,8 @@ For R1, the delivery server reads the events that occurred in the specified peri
 
 The delivery server reads the indexes of the monthly tables that contain the period in visitor ID order, skips events outside the period, and stops reading once it has 100 users. Therefore, for one page, the delivery server reads that month's events for about 100 users. In a test with data in which each user appears on 5 days a month and generates 30 events a day, the delivery server built one page of the list for a one-week period on a local environment in 42 milliseconds for the first page and 52 milliseconds for a page in the middle.
 
+While reading these events, the delivery server also counts the events of each visitor ID and finds the occurrence time of the last one. Because the index already contains the occurrence times, the amount read stays the same. In a test with about 1.5 million events of 10,000 users in one month, the delivery server built one page in about 2 milliseconds on a local environment, both with and without the counts and times. The list is not in the order of the counts or the times, because the delivery server would have to aggregate the events of all of the about 7 million visitor IDs to find the first 100.
+
 With this method, the process that records events stays as it is.
 
 ### Rejected alternative: Build a table of visitor IDs per day when recording
@@ -144,6 +146,8 @@ For R2, the delivery server shows the records of the specified visitor ID in ord
 ### Period and time zone
 
 The period in R1 is specified as dates in the time zone configured on the delivery server. The boundaries of the monthly tables are the start of each month in UTC. This keeps the table boundaries the same even if the time zone setting changes.
+
+If the request has no period, the delivery server uses the 7 days up to today in that time zone, and returns the first and last day with the list. The browser does not choose these days, because today on the operator's device can differ from today on the delivery server.
 
 ### DEFAULT partition
 

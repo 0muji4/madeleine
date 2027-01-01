@@ -21,23 +21,20 @@ import {
   InvalidValueError,
   type VisitorList,
 } from './api.js';
-import {DataTable} from './data_table.js';
+import {DataTable, NumberCell} from './data_table.js';
 import {PageHeading} from './page_heading.js';
 
-/** The visitors in the period of the URL, or the error if the delivery server does not accept the period. Both are empty before the operator enters a period. */
+/** The visitors in the period of the URL, or the error if the delivery server does not accept the period. */
 interface VisitorsData {
   list?: VisitorList;
   error?: InvalidValueError;
 }
 
-/** Requests the visitors in the period of the URL. */
+/** Requests the visitors in the period of the URL. Without a period, the delivery server chooses one. */
 export async function loadVisitors({
   request,
 }: LoaderFunctionArgs): Promise<VisitorsData> {
   const {search} = new URL(request.url);
-  if (!search) {
-    return {};
-  }
   try {
     return {list: await getJson<VisitorList>(`/api/visitors${search}`)};
   } catch (error) {
@@ -48,14 +45,13 @@ export async function loadVisitors({
   }
 }
 
-interface DateFieldProps {
-  name: string;
+interface DateFieldProps extends VisitorsData {
+  name: 'from' | 'to';
   label: string;
-  error: InvalidValueError | undefined;
 }
 
-/** An input for a day of the period, with the day in the URL. */
-function DateField({name, label, error}: DateFieldProps) {
+/** An input for a day of the period, with the day of the list, or the rejected one in the URL. */
+function DateField({name, label, list, error}: DateFieldProps) {
   const [query] = useSearchParams();
   const invalid = error?.field === name;
   return (
@@ -63,7 +59,7 @@ function DateField({name, label, error}: DateFieldProps) {
       type="date"
       name={name}
       label={label}
-      defaultValue={query.get(name) ?? ''}
+      defaultValue={list?.[name] ?? query.get(name) ?? ''}
       required
       error={invalid}
       helperText={invalid && error.message}
@@ -91,21 +87,21 @@ function NextPage({query}: {query: string}) {
 /** The page with the visitors who had events in a period. */
 export function Visitors() {
   const {list, error} = useLoaderData<VisitorsData>();
-  // The key gives the inputs the period of the URL when the operator goes back to another one.
-  const {search} = useLocation();
+  // The key gives the inputs the period of the new list when the operator opens another one.
+  const {key} = useLocation();
   return (
     <>
       <PageHeading title="Visitors" />
       <Stack spacing={3}>
         <Stack
-          key={search}
+          key={key}
           component={Form}
           direction={{xs: 'column', sm: 'row'}}
           spacing={2}
           sx={{alignItems: 'start'}}
         >
-          <DateField name="from" label="From" error={error} />
-          <DateField name="to" label="To" error={error} />
+          <DateField name="from" label="From" list={list} error={error} />
+          <DateField name="to" label="To" list={list} error={error} />
           <Button type="submit" variant="contained" size="large">
             Show
           </Button>
@@ -113,10 +109,11 @@ export function Visitors() {
         {list && (
           <>
             <DataTable
-              headers={['Visitor ID']}
+              headers={['Visitor ID', 'Last event at']}
+              numberHeaders={['Events']}
               empty="No visitors had events in this period."
             >
-              {list.visitor_ids.map(id => (
+              {list.visitors.map(({id, events, last_event_at}) => (
                 <TableRow key={id}>
                   <TableCell>
                     <Link
@@ -126,6 +123,10 @@ export function Visitors() {
                       {id}
                     </Link>
                   </TableCell>
+                  <TableCell sx={{whiteSpace: 'nowrap'}}>
+                    {last_event_at}
+                  </TableCell>
+                  <NumberCell value={events} />
                 </TableRow>
               ))}
             </DataTable>

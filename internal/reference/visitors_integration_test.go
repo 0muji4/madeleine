@@ -47,7 +47,42 @@ func TestVisitorsHandlerListsOnlyVisitorsWithEventsInThePeriod(t *testing.T) {
 
 	got := getVisitors(t, handler, "from=2026-12-07&to=2026-12-07")
 
-	want := visitorList{VisitorIDs: []string{"INSIDE"}}
+	want := visitorList{From: "2026-12-07", To: "2026-12-07", Visitors: []shownVisitor{{ID: "INSIDE", Events: 1, LastEventAt: "2026-12-07 00:00:00"}}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("GET /api/visitors mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestVisitorsHandlerListsVisitorsOfTheLast7DaysByDefault(t *testing.T) {
+	t.Parallel()
+	first := collect.Event{
+		ID:         "1f0c4a52-7d3e-4b8a-9c61-2e5f8d7a3b90",
+		VisitorID:  "FIRST",
+		Name:       "page_view",
+		Params:     map[string]any{},
+		URL:        "/items/123",
+		OccurredAt: time.Date(2026, 12, 15, 0, 0, 0, 0, jst),
+		ReceivedAt: time.Date(2026, 12, 15, 0, 0, 1, 0, jst),
+	}
+	before := first
+	before.ID = "8b2e6d14-3a5f-4c7e-b9d0-6f1a2c3e4d5b"
+	before.VisitorID = "BEFORE"
+	before.OccurredAt = time.Date(2026, 12, 14, 23, 59, 59, 0, jst)
+	middle := first
+	middle.ID = "c3d9e2f1-6b4a-4e8d-a7c5-9f0b1e2d3c4a"
+	middle.OccurredAt = time.Date(2026, 12, 18, 12, 30, 0, 0, jst)
+	latest := first
+	latest.ID = "5a7b9c1d-2e4f-4a6b-8c0d-1e3f5a7b9c2d"
+	latest.VisitorID = "LATEST"
+	latest.OccurredAt = now
+	handler := newHandler(t, []collect.Event{before, middle, first, latest})
+
+	got := getVisitors(t, handler, "")
+
+	want := visitorList{From: "2026-12-15", To: "2026-12-21", Visitors: []shownVisitor{
+		{ID: "FIRST", Events: 2, LastEventAt: "2026-12-18 12:30:00"},
+		{ID: "LATEST", Events: 1, LastEventAt: "2026-12-21 10:00:00"},
+	}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("GET /api/visitors mismatch (-want +got):\n%s", diff)
 	}
@@ -70,12 +105,12 @@ func TestVisitorsHandlerShowsVisitorsInPagesOf100(t *testing.T) {
 	handler := newHandler(t, events)
 
 	first := getVisitors(t, handler, "from=2026-12-07&to=2026-12-07")
-	if got := first.VisitorIDs; len(got) != 100 || got[0] != "VISITOR000" || got[99] != "VISITOR099" {
+	if got := first.Visitors; len(got) != 100 || got[0].ID != "VISITOR000" || got[99].ID != "VISITOR099" {
 		t.Errorf("the first page lists %d visitors from %v, want 100 from VISITOR000 to VISITOR099", len(got), got[:min(len(got), 1)])
 	}
 
 	second := getVisitors(t, handler, first.Next)
-	want := visitorList{VisitorIDs: []string{"VISITOR100"}}
+	want := visitorList{From: "2026-12-07", To: "2026-12-07", Visitors: []shownVisitor{{ID: "VISITOR100", Events: 1, LastEventAt: "2026-12-07 00:00:00"}}}
 	if diff := cmp.Diff(want, second); diff != "" {
 		t.Errorf("the second page mismatch (-want +got):\n%s", diff)
 	}
@@ -191,8 +226,9 @@ func TestPagesShowOnlyEventsWithin2Months(t *testing.T) {
 	list := getVisitors(t, handler, "from=2026-10-21&to=2026-10-21")
 	events := getEvents(t, handler, "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", "")
 
-	if got := list.VisitorIDs; !slices.Equal(got, []string{"N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ"}) {
-		t.Errorf("listed %v, want [N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ]", got)
+	want := []shownVisitor{{ID: "N7Q3Z5KXJ2M4R6TBWYCDEFGHIJ", Events: 1, LastEventAt: "2026-10-21 10:00:00"}}
+	if diff := cmp.Diff(want, list.Visitors); diff != "" {
+		t.Errorf("visitors mismatch (-want +got):\n%s", diff)
 	}
 	if got := eventNames(events); !slices.Equal(got, []string{"add_to_cart"}) {
 		t.Errorf("shown events %v, want [add_to_cart]", got)

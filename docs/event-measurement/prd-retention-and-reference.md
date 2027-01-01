@@ -14,7 +14,9 @@ However, the marketer has no way yet to view the events recorded on the delivery
 
 #### R1 The delivery server shows a list of the visitor IDs of the users who generated events in a specified period.
 
-To show the events of one user in R2, the delivery server needs that user's visitor ID to be specified. This list provides the candidates from which the marketer chooses the visitor ID to specify.
+To show the events of one user in R2, the delivery server needs that user's visitor ID to be specified. This list provides the candidates from which the marketer chooses the visitor ID to specify. To help the marketer choose one of them, the delivery server shows, for each visitor ID, the number of events in the period and the occurrence time of the last one.
+
+If no period is specified, the delivery server shows the list for the 7 days up to today, because we expect the period specified when choosing a user to be about one week (N3).
 
 #### R2 The delivery server shows the events of the user with a specified visitor ID in order of occurrence.
 

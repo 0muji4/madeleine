@@ -140,9 +140,19 @@ export interface PopupCounts {
   closes: number;
 }
 
+/** A visitor, with the number of events and the time of the last one in the period of the list. */
+export interface ListedVisitor {
+  id: string;
+  events: number;
+  last_event_at: string;
+}
+
 /** A page of the list of visitors. */
 export interface VisitorList {
-  visitor_ids: string[];
+  /** The first and the last day of the period. */
+  from: string;
+  to: string;
+  visitors: ListedVisitor[];
   /** The query of the next page. Empty on the last page. */
   next: string;
 }

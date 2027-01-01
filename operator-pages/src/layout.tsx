@@ -21,6 +21,7 @@ import {
   useNavigation,
 } from 'react-router';
 import {type Operator, post} from './api.js';
+import {Logo} from './logo.js';
 
 /** The button with the operator's name, and the menu that it opens. */
 function OperatorMenu({name}: Operator) {
@@ -118,11 +119,15 @@ export function Layout() {
             component={Link}
             to="/"
             sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
               mr: {xs: 'auto', md: 4},
               color: 'inherit',
               textDecoration: 'none',
             }}
           >
+            <Logo sx={{fontSize: 28}} />
             Madeleine
           </Typography>
           <Navigation />

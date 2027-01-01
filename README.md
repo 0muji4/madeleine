@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo.svg" alt="The logo of Madeleine: a madeleine with a bite taken out of it" width="96">
+</picture>
+
 # Madeleine
 
 [![CI](https://github.com/0muji4/madeleine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/0muji4/madeleine/actions/workflows/ci.yml)

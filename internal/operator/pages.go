@@ -15,7 +15,7 @@ import (
 	"github.com/0muji4/madeleine/internal/api"
 )
 
-// staticFiles has the script that draws the operator pages, and the licenses of the packages in the script.
+// staticFiles has the script that draws the operator pages, the licenses of the packages in the script, and the icon.
 //
 //go:embed static
 var staticFiles embed.FS
@@ -27,6 +27,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark">
 <title>Madeleine</title>
+<link rel="icon" type="image/svg+xml" href="/static/operator/icon.svg">
 <div id="root"></div>
 <script src="/static/operator/operator.js" nonce="{{.}}"></script>
 `))

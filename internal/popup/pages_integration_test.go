@@ -133,8 +133,7 @@ func TestPagesReturnTheFormOfANewPopup(t *testing.T) {
 			PathMatch: "exact",
 			Priority:  "Medium",
 			// The script repeats over the empty arrays, and fails on null.
-			Audience:       enteredAudience{Shared: []enteredCondition{}, Groups: [][]enteredCondition{}},
-			HoldoutPercent: "0",
+			Audience: enteredAudience{Shared: []enteredCondition{}, Groups: [][]enteredCondition{}},
 		},
 		PropertyNames:        []string{},
 		CountriesUnavailable: true,
@@ -168,7 +167,7 @@ func TestPagesReturnTheRegisteredPopup(t *testing.T) {
 	withResults.ImageURL = "https://cdn.example.com/sale.png"
 	withResults.ShowsAgain, withResults.RedisplayDays = true, "7"
 	withResults.Priority = "High"
-	withResults.HoldoutPercent = "20"
+	withResults.Compares, withResults.TreatmentPercent = true, "20"
 	withResults.ConversionEventName, withResults.ConversionWindowDays = "purchase", "1"
 	withAudience := validPopup()
 	withAudience.Audience = enteredAudience{
@@ -238,7 +237,7 @@ func TestPagesChangeAPopup(t *testing.T) {
 	want.StartsAt, want.EndsAt = "2026-12-21T00:00", "2026-12-30T23:59"
 	want.Priority = "Low"
 	want.Audience.Shared = []enteredCondition{{Item: "country", Comparison: "in", PathMatch: "exact", Parameters: []enteredParameter{}, Value: "JP"}}
-	want.HoldoutPercent = "20"
+	want.Compares, want.TreatmentPercent = true, "20"
 	want.ConversionEventName, want.ConversionWindowDays = "purchase", "1"
 
 	mustSend(t, pages.Update, before.ID, want)
@@ -377,19 +376,19 @@ func TestPagesRejectInvalidJSON(t *testing.T) {
 func TestPagesLockValuesAfterTheDeliveryStarts(t *testing.T) {
 	t.Parallel()
 	registered := validPopup()
-	registered.HoldoutPercent = "20"
+	registered.Compares, registered.TreatmentPercent = true, "20"
 	registered.ConversionEventName, registered.ConversionWindowDays = "purchase", "1"
-	withoutControlGroup := registered
-	withoutControlGroup.HoldoutPercent = "0"
+	toEveryone := registered
+	toEveryone.Compares, toEveryone.TreatmentPercent = false, ""
 	// The delivery period starts at 2026-12-20 00:00, and the verdict appears at 2027-01-05 00:00.
 	beforeStart := time.Date(2026, 12, 19, 23, 59, 0, 0, jst)
 	start := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
 	beforeVerdict := time.Date(2027, 1, 4, 23, 59, 0, 0, jst)
 	verdict := time.Date(2027, 1, 5, 0, 0, 0, 0, jst)
-	changePercentage := func(p *enteredPopup) { p.HoldoutPercent = "10" }
+	changePercentage := func(p *enteredPopup) { p.TreatmentPercent = "10" }
 	changeEvent := func(p *enteredPopup) { p.ConversionEventName = "add_to_cart" }
 	extend := func(p *enteredPopup) { p.EndsAt = "2027-01-20T00:00" }
-	type locks struct{ Holdout, Conversion, Period bool }
+	type locks struct{ Comparison, Conversion, Period bool }
 
 	t.Run("allowed", func(t *testing.T) {
 		tests := []struct {
@@ -401,9 +400,9 @@ func TestPagesLockValuesAfterTheDeliveryStarts(t *testing.T) {
 		}{
 			{name: "percentage_before_the_start", popup: registered, now: beforeStart, change: changePercentage},
 			{name: "event_before_the_start", popup: registered, now: beforeStart, change: changeEvent},
-			{name: "event_without_a_control_group", popup: withoutControlGroup, now: start, change: changeEvent, want: locks{Holdout: true}},
-			{name: "period_before_the_verdict", popup: registered, now: beforeVerdict, change: extend, want: locks{Holdout: true, Conversion: true}},
-			{name: "headline_after_the_verdict", popup: registered, now: verdict, change: func(p *enteredPopup) { p.Headline = "The sale is over" }, want: locks{Holdout: true, Conversion: true, Period: true}},
+			{name: "event_without_a_comparison", popup: toEveryone, now: start, change: changeEvent, want: locks{Comparison: true}},
+			{name: "period_before_the_verdict", popup: registered, now: beforeVerdict, change: extend, want: locks{Comparison: true, Conversion: true}},
+			{name: "headline_after_the_verdict", popup: registered, now: verdict, change: func(p *enteredPopup) { p.Headline = "The sale is over" }, want: locks{Comparison: true, Conversion: true, Period: true}},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
@@ -417,7 +416,7 @@ func TestPagesLockValuesAfterTheDeliveryStarts(t *testing.T) {
 
 				mustSend(t, pages.Update, id, want)
 
-				if got := (locks{form.HoldoutLocked, form.ConversionLocked, form.PeriodLocked}); got != tt.want {
+				if got := (locks{form.ComparisonLocked, form.ConversionLocked, form.PeriodLocked}); got != tt.want {
 					t.Errorf("GET /api/popups/{id} at %v: locks = %+v, want %+v", tt.now, got, tt.want)
 				}
 				if diff := cmp.Diff(want, formOf(t, pages, id).Popup); diff != "" {
@@ -436,11 +435,15 @@ func TestPagesLockValuesAfterTheDeliveryStarts(t *testing.T) {
 		}{
 			{
 				name: "percentage_at_the_start", now: start, change: changePercentage,
-				want: rejection{Field: "holdout_percent", Message: "The control group percentage cannot change after the delivery starts."},
+				want: rejection{Field: "treatment_percent", Message: "The choice to compare the effect and the percentage of the treatment group cannot change after the delivery starts."},
+			},
+			{
+				name: "no_comparison_at_the_start", now: start, change: func(p *enteredPopup) { p.Compares = false },
+				want: rejection{Field: "treatment_percent", Message: "The choice to compare the effect and the percentage of the treatment group cannot change after the delivery starts."},
 			},
 			{
 				name: "event_at_the_start", now: start, change: changeEvent,
-				want: rejection{Field: "conversion_event_name", Message: "The conversion event and the conversion window cannot change after the delivery of a popup with a control group starts."},
+				want: rejection{Field: "conversion_event_name", Message: "The conversion event and the conversion window cannot change after the delivery of a popup whose effect is compared starts."},
 			},
 			{
 				name: "period_at_the_verdict", now: verdict, change: extend,

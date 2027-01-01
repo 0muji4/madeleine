@@ -11,7 +11,7 @@ const headers = [
   'Delivery period',
   'Priority',
   'Audience',
-  'Control group',
+  'Comparison',
   'Results',
 ];
 
@@ -66,7 +66,9 @@ function PopupRow({popup}: {popup: ListedPopup}) {
       <TableCell>{popup.priority}</TableCell>
       <TableCell sx={{minWidth: 240}}>{popup.audience}</TableCell>
       <TableCell>
-        {popup.holdout_percent ? `${popup.holdout_percent}%` : 'None'}
+        {popup.treatment_percent
+          ? `Treatment group: ${popup.treatment_percent}%`
+          : 'None'}
       </TableCell>
       <TableCell>
         <Link component={RouterLink} to={`/popups/${popup.id}/results`}>

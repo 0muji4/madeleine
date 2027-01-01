@@ -41,8 +41,8 @@ func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
 // popupForm is what the script needs to draw the form for registering or changing a popup.
 type popupForm struct {
 	Popup enteredPopup `json:"popup"`
-	// HoldoutLocked is whether the control group percentage can no longer change.
-	HoldoutLocked bool `json:"holdout_locked"`
+	// ComparisonLocked is whether Popup.Compares and Popup.TreatmentPercent can no longer change.
+	ComparisonLocked bool `json:"comparison_locked"`
 	// ConversionLocked is whether the conversion event and the conversion window can no longer change.
 	ConversionLocked bool `json:"conversion_locked"`
 	// PeriodLocked is whether the delivery period can no longer change.
@@ -63,7 +63,7 @@ func (p *Pages) writeForm(w http.ResponseWriter, r *http.Request, popup Popup) {
 	}
 	api.WriteJSON(w, http.StatusOK, popupForm{
 		Popup:                newEnteredPopup(popup, p.location),
-		HoldoutLocked:        p.started(popup),
+		ComparisonLocked:     p.started(popup),
 		ConversionLocked:     p.conversionLocked(popup),
 		PeriodLocked:         p.judged(popup),
 		PropertyNames:        names,
@@ -91,7 +91,12 @@ func (p *Pages) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := insertPopup(r.Context(), p.pool, popup); err != nil {
+	_, err := insertPopup(r.Context(), p.pool, popup)
+	if _, ok := errors.AsType[*formError](err); ok {
+		writeInvalid(w, err)
+		return
+	}
+	if err != nil {
 		log.Printf("popup: registering a popup: %v", err)
 		http.Error(w, "registering the popup failed", http.StatusInternalServerError)
 		return
@@ -114,7 +119,11 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	popup.ID = current.ID
-	err := updatePopup(r.Context(), p.pool, popup)
+	err := updatePopup(r.Context(), p.pool, popup, p.started(current))
+	if _, ok := errors.AsType[*formError](err); ok {
+		writeInvalid(w, err)
+		return
+	}
 	if errors.Is(err, errNotFound) {
 		http.Error(w, "the popup is not registered", http.StatusNotFound)
 		return
@@ -129,14 +138,17 @@ func (p *Pages) Update(w http.ResponseWriter, r *http.Request) {
 
 // checkLocks returns a formError if popup changes a value of the registered popup current that can no longer change.
 func (p *Pages) checkLocks(current, popup Popup) error {
-	if p.started(current) && popup.HoldoutPercent != current.HoldoutPercent {
-		return &formError{field: "holdout_percent", message: "The control group percentage cannot change after the delivery starts."}
+	if p.started(current) && popup.TreatmentPercent != current.TreatmentPercent {
+		return &formError{
+			field:   "treatment_percent",
+			message: "The choice to compare the effect and the percentage of the treatment group cannot change after the delivery starts.",
+		}
 	}
 	if p.conversionLocked(current) &&
 		(popup.ConversionEventName != current.ConversionEventName || popup.ConversionWindowDays != current.ConversionWindowDays) {
 		return &formError{
 			field:   "conversion_event_name",
-			message: "The conversion event and the conversion window cannot change after the delivery of a popup with a control group starts.",
+			message: "The conversion event and the conversion window cannot change after the delivery of a popup whose effect is compared starts.",
 		}
 	}
 	if p.judged(current) && (!popup.StartsAt.Equal(current.StartsAt) || !popup.EndsAt.Equal(current.EndsAt)) {
@@ -146,20 +158,19 @@ func (p *Pages) checkLocks(current, popup Popup) error {
 }
 
 // started reports whether the delivery of the registered popup current has started.
-// From then on, the users of its groups are being compared, so its control group percentage can no longer change.
 func (p *Pages) started(current Popup) bool {
 	return current.ID != "" && !p.now().Before(current.StartsAt)
 }
 
 // conversionLocked reports whether the conversion event and the conversion window of current can no longer change.
-// After the delivery of a popup with a control group starts, a marketer who sees the results could choose them to find a difference.
+// Once a comparison starts, a marketer who sees the results could choose them to find a difference.
 func (p *Pages) conversionLocked(current Popup) bool {
-	return p.started(current) && current.HoldoutPercent > 0
+	return p.started(current) && current.TreatmentPercent > 0
 }
 
 // judged reports whether the results page of current shows a verdict.
 func (p *Pages) judged(current Popup) bool {
-	return current.HoldoutPercent > 0 && current.ConversionEventName != "" && !p.now().Before(judgedAt(current))
+	return current.TreatmentPercent > 0 && current.ConversionEventName != "" && !p.now().Before(judgedAt(current))
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

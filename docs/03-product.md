@@ -67,7 +67,7 @@ We build for the website first, instead of for the website and apps at the same 
 
 ### Feature 8: Measuring effectiveness
 
-With the features up to Feature 7, marketers can deliver engagements on the website and in apps to users chosen by behavior. However, they cannot yet check whether an engagement had an effect, so Problem 4 in Document 1 remains. Therefore, Feature 8 lets marketers set a control group that does not see the engagement when they register it. After the delivery ends, the delivery server compares the behavior of the users who received the engagement with the behavior of the users in the control group, and judges only once whether the difference is unlikely to arise by chance. When Feature 8 is complete, marketers can check the effectiveness of an engagement from this verdict.
+With the features up to Feature 7, marketers can deliver engagements on the website and in apps to users chosen by behavior. However, they cannot yet check whether an engagement had an effect, so Problem 4 in Document 1 remains. Therefore, Feature 8 lets marketers set a control group that does not see the engagement when they register it. After the delivery ends, the delivery server compares the behavior of the users in the treatment group, who see the engagement, with the behavior of the users in the control group, and judges only once whether the difference is unlikely to arise by chance. When Feature 8 is complete, marketers can check the effectiveness of an engagement from this verdict.
 
 ### Feature 9: Showing popups again, priority, and suppression
 

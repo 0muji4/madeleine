@@ -63,7 +63,7 @@ The SDK discards a popup that is waiting for the wait time or for its image to l
 
 ### Recording holdouts
 
-The SDK treats popups for the control group in the same way as popups it shows, up to right before showing them. At the moment of showing, the SDK sends popup_holdout instead of showing the popup. During suppression, the SDK does not send popup_holdout at this moment either. Therefore, in situations where display is suppressed, neither users in the shown group nor users in the control group are recorded.
+The SDK treats popups for the control group in the same way as popups it shows, up to right before showing them. At the moment of showing, the SDK sends popup_holdout instead of showing the popup. During suppression, the SDK does not send popup_holdout at this moment either. Therefore, in situations where display is suppressed, neither users in the treatment group nor users in the control group are recorded.
 
 ### How long suppression lasts
 

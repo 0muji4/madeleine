@@ -21,12 +21,11 @@ export function Results() {
     <>
       <PageHeading title={`Results: ${results.headline}`} />
       <Stack spacing={2}>
-        {results.control_share && (
+        {results.ratio_drifted && (
           <Alert severity="warning">
-            The control group is {results.control_share} of the users, while{' '}
-            {results.holdout_percent}% is registered. Find the cause, such as an
-            SDK that fails to count one of the groups, before you use the
-            verdict.
+            The sizes of the two groups differ by more than chance is likely to
+            explain. Find the cause, such as an SDK that fails to count one of
+            the groups, before you use the verdict.
           </Alert>
         )}
         {results.verdict && (

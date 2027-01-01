@@ -5,15 +5,14 @@ import {open, serve} from './fake_server.js';
 
 const results: PopupResults = {
   headline: 'Year-end sale now on',
-  holdout_percent: 20,
   conversion_event_name: 'purchase',
   conversion_window_days: 7,
   groups: [
-    {name: 'Shown group', users: 4000, converted: 480, rate: '12.0%'},
-    {name: 'Control group', users: 1000, converted: 100, rate: '10.0%'},
+    {name: 'Treatment group', users: 4000, converted: 480, rate: '12.0%'},
+    {name: 'Control group', users: 4000, converted: 400, rate: '10.0%'},
   ],
   difference: '+2.0 points',
-  control_share: '',
+  ratio_drifted: false,
   verdict: '',
   verdict_at: '2027-01-05 00:00',
 };
@@ -47,8 +46,8 @@ describe('the results page', () => {
         'Users who converted',
         'Conversion rate',
       ],
-      ['Shown group', '4,000', '480', '12.0%'],
-      ['Control group', '1,000', '100', '10.0%'],
+      ['Treatment group', '4,000', '480', '12.0%'],
+      ['Control group', '4,000', '400', '10.0%'],
     ]);
     expect(page.textContent).toContain(
       'Conversion event: purchase within 7 days after matching',
@@ -72,11 +71,11 @@ describe('the results page', () => {
     expect(page.textContent).not.toContain('The verdict appears at');
   });
 
-  it('warns when the control group drifted from the registered share', async () => {
-    await openResults(Response.json({...results, control_share: '30.0%'}));
+  it('warns when the sizes of the groups drifted apart', async () => {
+    await openResults(Response.json({...results, ratio_drifted: true}));
 
     expect(screen.getByRole('alert').textContent).toContain(
-      'The control group is 30.0% of the users, while 20% is registered.',
+      'The sizes of the two groups differ',
     );
   });
 
@@ -92,7 +91,12 @@ describe('the results page', () => {
     );
 
     const cells = screen.getAllByRole('cell').map(cell => cell.textContent);
-    expect(cells).toEqual(['Shown group', '4,000', 'Control group', '1,000']);
+    expect(cells).toEqual([
+      'Treatment group',
+      '4,000',
+      'Control group',
+      '4,000',
+    ]);
     const link = screen.getByRole('link', {name: 'edit page'});
     expect(link.getAttribute('href')).toBe('/popups/1');
   });

@@ -32,15 +32,13 @@ const eventReadLimit = 10000
 
 // Decider decides the popups to show a visitor, triggered by events.
 type Decider struct {
-	pool *pgxpool.Pool
-	// bucket returns a number from 0 up to 100 for a popup ID and a user key,
-	// which puts the user in the control group of the popup when it is below the popup's percentage.
-	bucket func(popupID, userKey string) int
+	pool           *pgxpool.Pool
+	inControlGroup func(popupID, userKey string) bool
 }
 
 // NewDecider returns a Decider that uses the database of pool.
 func NewDecider(pool *pgxpool.Pool) *Decider {
-	return &Decider{pool: pool, bucket: holdoutBucket}
+	return &Decider{pool: pool, inControlGroup: inControlGroup}
 }
 
 // Decide returns the popups to show in client the user of the visitor visitorID's latest period, each triggered by a page or screen view or by an event whose name is used in a behavior condition among events,
@@ -51,7 +49,7 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 	if err != nil {
 		return nil, nil, err
 	}
-	popups, err := popupsNotShown(ctx, d.pool, found.LastShownAt, at)
+	popups, err := popupsNotShown(ctx, d.pool, found.LastShownAt, userValue(found.Key), at)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -296,7 +294,7 @@ func (k *counter) readPageViews(ctx context.Context) error {
 // If the user whose key is userKey is in the control group of p, the decision holds p out.
 func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration, userKey string) *madeleinev1.PopupDecision {
 	decision := popupDecision(trigger, p, delay)
-	if d.bucket(p.ID, userKey) < p.HoldoutPercent {
+	if p.TreatmentPercent > 0 && d.inControlGroup(p.ID, userKey) {
 		// The SDK draws nothing for a held-out popup, so it needs only the ID.
 		decision.Popup = &madeleinev1.Popup{PopupId: p.ID}
 		decision.Holdout = true
@@ -304,11 +302,23 @@ func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration, 
 	return decision
 }
 
-// holdoutBucket returns a number from 0 up to 100 that the SHA-256 of popupID and userKey determines.
-// The percentage of a popup cannot change after its delivery starts, so a user stays in the same group.
-func holdoutBucket(popupID, userKey string) int {
-	sum := sha256.Sum256([]byte(popupID + userKey))
-	return int(binary.BigEndian.Uint64(sum[:8]) % 100)
+// userValues is the number of values into which userValue divides the users.
+const userValues = 100
+
+// userValue returns the value, from 0 to 99, by which comparisons reserve the user whose key is userKey.
+func userValue(userKey string) int {
+	return int(hash(userKey) % userValues)
+}
+
+// inControlGroup reports whether a user who takes part in the comparison of a popup is in its control group.
+func inControlGroup(popupID, userKey string) bool {
+	// With popupID in the hash, the users who saw a popup spread evenly over the groups of the next one.
+	return hash(popupID+userKey)%2 == 1
+}
+
+func hash(s string) uint64 {
+	sum := sha256.Sum256([]byte(s))
+	return binary.BigEndian.Uint64(sum[:8])
 }
 
 // popupDecision returns the decision to show p triggered by trigger, with the delay delay.

@@ -21,8 +21,8 @@ export interface ListedPopup {
   redisplay_days: number;
   priority: string;
   audience: string;
-  /** 0 when the popup has no control group. */
-  holdout_percent: number;
+  /** 0 when the popup is delivered to every user. */
+  treatment_percent: number;
 }
 
 /** A popup as the form holds it. The numbers and the times are the strings in the inputs. */
@@ -46,7 +46,8 @@ export interface Popup {
   redisplay_days: string;
   priority: string;
   audience: Audience;
-  holdout_percent: string;
+  compares: boolean;
+  treatment_percent: string;
   conversion_event_name: string;
   conversion_window_days: string;
 }
@@ -82,7 +83,7 @@ export interface Parameter {
 /** What the form for registering or changing a popup needs. */
 export interface PopupFormData {
   popup: Popup;
-  holdout_locked: boolean;
+  comparison_locked: boolean;
   conversion_locked: boolean;
   period_locked: boolean;
   property_names: string[];
@@ -92,14 +93,13 @@ export interface PopupFormData {
 /** The results of a popup. The texts are empty when there is nothing to say. */
 export interface PopupResults {
   headline: string;
-  holdout_percent: number;
   conversion_event_name: string;
   conversion_window_days: number;
   groups: GroupResult[];
   /** The difference in conversion rates, such as "+2.0 points". */
   difference: string;
-  /** The share of the control group among the users if it drifted from holdout_percent, such as "30.0%". */
-  control_share: string;
+  /** Whether the sizes of the two groups differ by more than chance is likely to explain. */
+  ratio_drifted: boolean;
   verdict: string;
   /** The time at which the verdict appears. */
   verdict_at: string;

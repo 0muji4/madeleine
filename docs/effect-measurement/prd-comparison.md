@@ -2,7 +2,7 @@
 
 ## Background
 
-With a control group, the effect of a popup can be measured as the difference in behavior between the shown group and the control group. Therefore, the marketer wants to compare, between the two groups, the ratio of users who took the action that the popup encourages, such as a purchase. For example, if the purchase rate of the group shown a coupon is 12% and that of the control group is 10%, the coupon can be considered to have raised the purchase rate by 2 points. However, this product currently does not aggregate and show the behavior of the two groups. The live view shows the recent numbers of active users and events, not ratios per group. To compare them in GA4, the website and the app need to send each user's group to GA4 too and build the aggregation. That is, even with a control group, the marketer needs an engineer's work to obtain the difference. To solve this problem, the delivery server shows, for the two groups, the ratio of users who took the action the popup encourages.
+With a control group, the effect of a popup can be measured as the difference in behavior between the treatment group and the control group. Therefore, the marketer wants to compare, between the two groups, the ratio of users who took the action that the popup encourages, such as a purchase. For example, if the purchase rate of the group shown a coupon is 12% and that of the control group is 10%, the coupon can be considered to have raised the purchase rate by 2 points. However, this product currently does not aggregate and show the behavior of the two groups. The live view shows the recent numbers of active users and events, not ratios per group. To compare them in GA4, the website and the app need to send each user's group to GA4 too and build the aggregation. That is, even with a control group, the marketer needs an engineer's work to obtain the difference. To solve this problem, the delivery server shows, for the two groups, the ratio of users who took the action the popup encourages.
 
 ## Approach
 
@@ -24,16 +24,16 @@ The conversion window is the number of days after matching the delivery conditio
 
 #### R2 The website and the app send, as an event that identifies the popup, the fact that a user in the control group matched the delivery conditions.
 
-For a user in the shown group, the impression event of the popup tells when the user matched the delivery conditions. Users in the control group are not shown the popup, so without this event, neither the time to start counting conversions nor the number of users in the control group is known.
+For a user in the treatment group, the impression event of the popup tells when the user matched the delivery conditions. Users in the control group are not shown the popup, so without this event, neither the time to start counting conversions nor the number of users in the control group is known.
 
-#### R3 The delivery server shows the conversion rates of the shown group and the control group.
+#### R3 The delivery server shows the conversion rates of the treatment group and the control group.
 
-The conversion rate of the shown group also includes conversions that would have occurred without the popup. When the delivery server shows the conversion rate of the control group next to it, the marketer can check the difference between the two as the effect of the popup. Table 1 shows an example of the values that the delivery server shows for a popup whose control group ratio is 20%.
+The conversion rate of the treatment group also includes conversions that would have occurred without the popup. When the delivery server shows the conversion rate of the control group next to it, the marketer can check the difference between the two as the effect of the popup. Table 1 shows an example of the values that the delivery server shows for a popup whose treatment group is 10%.
 
 | Group | Users who matched the delivery conditions | Users who converted | Conversion rate |
 | --- | --- | --- | --- |
-| Shown group | 4,000 | 480 | 12.0% |
-| Control group | 1,000 | 100 | 10.0% |
+| Treatment group | 4,000 | 480 | 12.0% |
+| Control group | 4,000 | 400 | 10.0% |
 
 In this example, the delivery server shows the two conversion rates and their difference (2.0 points).
 

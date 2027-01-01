@@ -18,7 +18,7 @@ const webPopup: ListedPopup = {
   redisplay_days: 0,
   priority: 'Medium',
   audience: 'Every user',
-  holdout_percent: 0,
+  treatment_percent: 0,
 };
 
 /** Opens the list of popups and returns the text of each cell in the row below the headers. */
@@ -142,10 +142,10 @@ describe('the list of popups', () => {
     );
   });
 
-  it('shows the size of the control group', async () => {
-    const cells = await openList([{...webPopup, holdout_percent: 20}]);
+  it('shows the percentage of the treatment group', async () => {
+    const cells = await openList([{...webPopup, treatment_percent: 10}]);
 
-    expect(cells[5]).toBe('20%');
+    expect(cells[5]).toBe('Treatment group: 10%');
   });
 
   it.each([

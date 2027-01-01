@@ -37,7 +37,7 @@ Table 1 shows an example registration of the two popups in the example in the ba
 
 #### R2 When several popups that have not been shown match the delivery conditions, the delivery server chooses the one with the highest priority.
 
-Among popups with the same priority, the delivery server chooses the one with the newest registration time, as before. A popup that was not chosen does not become shown, so it becomes a candidate again on the next page. The rule that at most one popup is shown per page and the days before showing again apply as they are. When the user is in the control group of the popup that the delivery server chose, the website and the app show nothing on that page, as before. As a result, the control group and the shown group differ only in whether they saw that popup.
+Among popups with the same priority, the delivery server chooses the one with the newest registration time, as before. A popup that was not chosen does not become shown, so it becomes a candidate again on the next page. The rule that at most one popup is shown per page and the days before showing again apply as they are. When the user is in the control group of the popup that the delivery server chose, the website and the app show nothing on that page, as before. As a result, the control group and the treatment group differ only in whether they saw that popup.
 
 Table 2 shows an example after a free shipping popup with "medium" priority for the same pages is added on December 10 to the two popups in Table 1.
 

@@ -130,6 +130,26 @@ function previewImageUrl(popup: Popup, chosen: ChosenImage | undefined) {
   return /^https:\/\//i.test(url) ? url : '';
 }
 
+/** Returns the text below the choice between comparing the effect and delivering to every user. */
+function comparisonNote(popup: Popup, locked: boolean) {
+  if (locked) {
+    return 'This choice and the percentage cannot change after the delivery starts, because changing them after seeing the results makes wrong conclusions more frequent. To deliver the popup to every user, or to compare it at another percentage, register a new popup with the same content.';
+  }
+  if (!popup.compares) {
+    return 'Every user who matches the delivery conditions is shown the popup, so there is no group to compare them with.';
+  }
+  const percent = Number(popup.treatment_percent);
+  if (!Number.isInteger(percent) || percent < 1 || percent > 50) {
+    return 'This percentage of the users who match the delivery conditions is in the treatment group, which is shown the popup. Their behavior is compared with a control group of the same size, which is not shown it.';
+  }
+  const rest = 100 - 2 * percent;
+  return `Of the users who match the delivery conditions, ${percent}% are in the treatment group, which is shown the popup, and ${percent}% are in the control group, which is not shown it. ${
+    rest
+      ? `The other ${rest}% do not take part in the comparison, and can be shown other popups.`
+      : 'Every user takes part in the comparison.'
+  }`;
+}
+
 /** The page for registering a popup, and for changing the popup whose ID is in the URL. */
 export function PopupForm() {
   const {id} = useParams();
@@ -140,6 +160,9 @@ export function PopupForm() {
   const [error, setError] = useState<Error>();
   const navigate = useNavigate();
   const invalid = error instanceof InvalidValueError ? error : undefined;
+  // The form has the input for the percentage only when the effect is compared.
+  const shownAtInput =
+    invalid && (invalid.field !== 'treatment_percent' || popup.compares);
 
   useEffect(() => {
     if (invalid) {
@@ -231,7 +254,7 @@ export function PopupForm() {
             {id ? 'Save' : 'Register'}
           </Button>
         </Stack>
-        {error && !invalid && (
+        {error && !shownAtInput && (
           <Alert severity="error" sx={{mt: 1.5}}>
             {error.message}
           </Alert>
@@ -373,25 +396,42 @@ export function PopupForm() {
             />
           </Section>
           <Section title="Measurement">
-            {text('holdout_percent', 'Control group', {
-              type: 'number',
-              required: true,
-              sx: {maxWidth: 320},
-              slotProps: {
-                input: {
-                  readOnly: loaded.holdout_locked,
-                  endAdornment: (
-                    <InputAdornment position="end">%</InputAdornment>
-                  ),
+            <RadioGroup
+              aria-label="Comparing the effect"
+              value={popup.compares ? 'compare' : 'everyone'}
+              onChange={event =>
+                set({compares: event.target.value === 'compare'})
+              }
+            >
+              <FormControlLabel
+                value="compare"
+                control={<Radio />}
+                label="Compare the effect"
+                disabled={loaded.comparison_locked}
+              />
+              <FormControlLabel
+                value="everyone"
+                control={<Radio />}
+                label="Deliver to every user"
+                disabled={loaded.comparison_locked}
+              />
+            </RadioGroup>
+            {popup.compares &&
+              text('treatment_percent', 'Treatment group', {
+                type: 'number',
+                required: true,
+                sx: {maxWidth: 320},
+                slotProps: {
+                  input: {
+                    readOnly: loaded.comparison_locked,
+                    endAdornment: (
+                      <InputAdornment position="end">%</InputAdornment>
+                    ),
+                  },
+                  htmlInput: {min: 1, max: 50},
                 },
-                htmlInput: {min: 0, max: 50},
-              },
-            })}
-            <Note>
-              {loaded.holdout_locked
-                ? 'The control group percentage cannot change after the delivery starts, because the two groups would then contain users from different periods. To show the popup to every user, register a new popup without a control group.'
-                : 'The percentage of the users who match the delivery conditions that are not shown the popup, to compare their behavior with the users who see it. 0 shows the popup to every user.'}
-            </Note>
+              })}
+            <Note>{comparisonNote(popup, loaded.comparison_locked)}</Note>
             <Pair>
               {text('conversion_event_name', 'Conversion event', {
                 placeholder: 'purchase',
@@ -413,7 +453,7 @@ export function PopupForm() {
             </Pair>
             <Note>
               {loaded.conversion_locked
-                ? 'The conversion event and the conversion window cannot change after the delivery of a popup with a control group starts, because choosing them after seeing the results makes the verdict wrong more often.'
+                ? 'The conversion event and the conversion window cannot change after the delivery of a popup whose effect is compared starts, because choosing them after seeing the results makes the verdict wrong more often.'
                 : 'The event that the popup encourages. The results page shows the ratio of the users who cause it within these days after they match the delivery conditions.'}
             </Note>
           </Section>

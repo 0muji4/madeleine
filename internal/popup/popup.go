@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -53,8 +52,10 @@ type Popup struct {
 	EndsAt        time.Time `db:"ends_at"`
 	RegisteredAt  time.Time `db:"registered_at"`
 	Audience      Audience  `db:"audience"`
-	// HoldoutPercent is the percentage, from 0 to 50, of the users who match the delivery conditions that are assigned to the control group.
-	HoldoutPercent int `db:"holdout_percent"`
+	// TreatmentPercent is the percentage of the users in the treatment group.
+	// The control group has the same percentage.
+	// It is 0 if the popup is delivered to every user.
+	TreatmentPercent int `db:"treatment_percent"`
 	// ConversionEventName is the event that the popup encourages. It is empty if the popup has no conversion event.
 	ConversionEventName string `db:"conversion_event_name"`
 	// ConversionWindowDays is the number of days after matching the delivery conditions in which a conversion counts.
@@ -86,11 +87,13 @@ type enteredPopup struct {
 	ShowsAgain    bool   `json:"shows_again"`
 	RedisplayDays string `json:"redisplay_days"`
 	// Priority is the Name of one of priorities.
-	Priority             string          `json:"priority"`
-	Audience             enteredAudience `json:"audience"`
-	HoldoutPercent       string          `json:"holdout_percent"`
-	ConversionEventName  string          `json:"conversion_event_name"`
-	ConversionWindowDays string          `json:"conversion_window_days"`
+	Priority string          `json:"priority"`
+	Audience enteredAudience `json:"audience"`
+	// Compares is whether to compare the effect, instead of delivering the popup to every user.
+	Compares             bool   `json:"compares"`
+	TreatmentPercent     string `json:"treatment_percent"`
+	ConversionEventName  string `json:"conversion_event_name"`
+	ConversionWindowDays string `json:"conversion_window_days"`
 }
 
 // newEnteredPopup returns p as the form holds it, with times in location.
@@ -113,7 +116,8 @@ func newEnteredPopup(p Popup, location *time.Location) enteredPopup {
 		RedisplayDays:        formatCount(p.RedisplayDays),
 		Priority:             priorityName(p.Priority),
 		Audience:             newEnteredAudience(p.Audience, location),
-		HoldoutPercent:       strconv.Itoa(p.HoldoutPercent),
+		Compares:             p.TreatmentPercent > 0,
+		TreatmentPercent:     formatCount(p.TreatmentPercent),
 		ConversionEventName:  p.ConversionEventName,
 		ConversionWindowDays: formatCount(p.ConversionWindowDays),
 	}
@@ -222,13 +226,13 @@ func (e enteredPopup) parse(location *time.Location) (Popup, error) {
 	if p.Audience, err = e.Audience.parse(location); err != nil {
 		return Popup{}, err
 	}
-	p.HoldoutPercent, err = strconv.Atoi(strings.TrimSpace(e.HoldoutPercent))
-	if err != nil || p.HoldoutPercent < 0 || p.HoldoutPercent > 50 {
-		return Popup{}, &formError{field: "holdout_percent", message: "Enter an integer from 0 to 50 as the control group percentage."}
-	}
-	// A shorter period can judge the popup by the users of some days of the week only.
-	if p.HoldoutPercent > 0 && p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {
-		return Popup{}, &formError{field: "ends_at", message: "A popup with a control group needs a delivery period of 7 days or longer, so that it covers every day of the week."}
+	if e.Compares {
+		if p.TreatmentPercent, ok = parseCount(e.TreatmentPercent); !ok || p.TreatmentPercent > 50 {
+			return Popup{}, &formError{field: "treatment_percent", message: "Enter an integer from 1 to 50 as the percentage of the treatment group."}
+		}
+		if p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {
+			return Popup{}, &formError{field: "ends_at", message: "Comparing the effect needs a delivery period of 7 days or longer, so that it covers every day of the week."}
+		}
 	}
 	p.ConversionEventName = strings.TrimSpace(e.ConversionEventName)
 	if p.ConversionEventName == "" {

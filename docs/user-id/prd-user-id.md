@@ -29,7 +29,7 @@ Visitor IDs differ for each browser, so when the same member logs in on a PC and
 
 These events include the events that occurred under that visitor ID before the link. A user sometimes browses products without logging in and logs in for the first time at the checkout step. If the delivery server excluded the behavior before the link, most of such a user's consideration would not be counted.
 
-Because the delivery server records the events as one user, the delivery server counts the occurrences in behavior conditions per user ID. The rule that the delivery server shows the same popup to the same user only once also applies per user ID. In the example in Table 2, the delivery period of the popup starts at 2026-12-21 00:00. The condition for showing the popup is that add\_to\_cart occurred 1 or more times and purchase occurred fewer than 1 time in the past 1 day.
+Because the delivery server records the events as one user, the delivery server counts the occurrences in behavior conditions per user ID. The rule that the delivery server shows the same popup to the same user only once also applies per user ID. In the example in Table 2, the delivery period of the popup starts at 2026-12-21 00:00. The condition for showing the popup is that add\_to\_cart occurred 1 or more times and purchase occurred at most 0 times in the past 1 day.
 
 | Time | Visitor ID | What happened | Popup |
 | --- | --- | --- | --- |

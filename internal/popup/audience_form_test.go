@@ -16,7 +16,7 @@ func TestParseAudience(t *testing.T) {
 		},
 		Groups: [][]enteredCondition{
 			{
-				{Item: "behavior", Comparison: "less_than", EventName: " add_to_cart ", PathMatch: "exact", Times: "1", PastDays: " 7 ", Parameters: []enteredParameter{
+				{Item: "behavior", Comparison: "at_most", EventName: " add_to_cart ", PathMatch: "exact", Times: "0", PastDays: " 7 ", Parameters: []enteredParameter{
 					{Name: " category ", Comparison: "not_in", Value: " sneakers, sandals "},
 					{Name: "gift", Comparison: "is", Value: "false"},
 					{Name: "price", Comparison: "at_most", Value: "10000"},
@@ -42,7 +42,7 @@ func TestParseAudience(t *testing.T) {
 		},
 		Groups: [][]Condition{
 			{
-				{Item: "behavior", Comparison: "less_than", EventName: "add_to_cart", Times: 1, PastDays: 7, ParameterConditions: []ParameterCondition{
+				{Item: "behavior", Comparison: "at_most", EventName: "add_to_cart", Times: 0, PastDays: 7, ParameterConditions: []ParameterCondition{
 					{Name: "category", Comparison: "not_in", StringValues: []string{"sneakers", "sandals"}},
 					{Name: "gift", Comparison: "is", Bool: new(false)},
 					{Name: "price", Comparison: "at_most", Number: new(10000.0)},
@@ -101,7 +101,7 @@ func TestParseConditionAcceptsValidValues(t *testing.T) {
 		name      string
 		condition enteredCondition
 	}{
-		{name: "custom_event", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "1", Comparison: "less_than"}},
+		{name: "custom_event", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "0", Comparison: "at_most"}},
 		{name: "page_view", condition: enteredCondition{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: "3", Comparison: "at_least"}},
 		{name: "largest_times", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "2147483647", Comparison: "at_least"}},
 		{name: "past_30_days", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "1", Comparison: "at_least", PastDays: "30"}},
@@ -136,7 +136,8 @@ func TestParseConditionRejectsInvalidValues(t *testing.T) {
 		{name: "empty_times", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Comparison: "at_least"}},
 		{name: "fractional_times", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "1.5", Comparison: "at_least"}},
 		{name: "times_over_32_bits", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "2147483648", Comparison: "at_least"}},
-		{name: "unknown_comparison_of_times", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "1", Comparison: "at_most"}},
+		{name: "negative_times", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "-1", Comparison: "at_most"}},
+		{name: "unknown_comparison_of_times", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "1", Comparison: "less_than"}},
 		{name: "past_31_days", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "1", Comparison: "at_least", PastDays: "31"}},
 		{name: "past_0_days", condition: enteredCondition{Item: "behavior", EventName: "add_to_cart", Times: "1", Comparison: "at_least", PastDays: "0"}},
 		{name: "past_days_only", condition: enteredCondition{Item: "behavior", Comparison: "at_least", PastDays: "1"}},

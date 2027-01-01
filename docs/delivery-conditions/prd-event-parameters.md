@@ -35,14 +35,14 @@ When the type of the event's value differs from the condition, the value matches
 
 #### R2 The delivery server counts, as the count of a behavior condition, only the events that meet all of its event parameter conditions.
 
-When the marketer registers multiple event parameter conditions for one behavior condition, the delivery server counts only the events that meet all of them. To count events in which one parameter matches any of several values, the marketer registers a list of values. Therefore, one combination, "all", is enough. The count, "at least" or "fewer than", and the period over which it counts are the same as for the existing behavior conditions.
+When the marketer registers multiple event parameter conditions for one behavior condition, the delivery server counts only the events that meet all of them. To count events in which one parameter matches any of several values, the marketer registers a list of values. Therefore, one combination, "all", is enough. The count, "at least" or "at most", and the period over which it counts are the same as for the existing behavior conditions.
 
 Table 2 shows an example registration of the condition in the example in the background. The table omits the template fields, the target page, and the delivery period.
 
 | Setting | Value |
 | --- | --- |
 | Shared conditions (row 1) | add\_to\_cart (category is sneakers, price is at least 10000) at least 1 time in the past 7 days |
-| Shared conditions (row 2) | purchase fewer than 1 time in the past 7 days |
+| Shared conditions (row 2) | purchase at most 0 times in the past 7 days |
 
 Table 3 shows an example in which three users open a page at 2026-12-21 10:00 during the delivery period of the popup in Table 2. None of the three made a purchase in the past 7 days.
 

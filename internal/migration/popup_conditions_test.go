@@ -36,7 +36,7 @@ func TestPopupConditionConstraints(t *testing.T) {
 		values  string
 		wantErr bool
 	}{
-		{name: "custom_event", columns: "item, comparison, event_name, times", values: "'behavior', 'less_than', 'add_to_cart', 1"},
+		{name: "custom_event", columns: "item, comparison, event_name, times", values: "'behavior', 'at_most', 'add_to_cart', 0"},
 		{name: "page_view", columns: "item, comparison, path, path_match, times, past_days", values: "'behavior', 'at_least', '/items/', 'prefix', 3, 30"},
 		{name: "event_name_and_path", columns: "item, comparison, event_name, path, path_match, times", values: "'behavior', 'at_least', 'add_to_cart', '/items/', 'prefix', 1", wantErr: true},
 		{name: "neither_event_name_nor_path", columns: "item, comparison, times", values: "'behavior', 'at_least', 1", wantErr: true},
@@ -44,7 +44,8 @@ func TestPopupConditionConstraints(t *testing.T) {
 		{name: "path_without_path_match", columns: "item, comparison, path, times", values: "'behavior', 'at_least', '/items/', 3", wantErr: true},
 		{name: "relative_path", columns: "item, comparison, path, path_match, times", values: "'behavior', 'at_least', 'items/', 'prefix', 3", wantErr: true},
 		{name: "no_times", columns: "item, comparison, event_name", values: "'behavior', 'at_least', 'add_to_cart'", wantErr: true},
-		{name: "zero_times", columns: "item, comparison, event_name, times", values: "'behavior', 'at_least', 'add_to_cart', 0", wantErr: true},
+		{name: "at_least_zero_times", columns: "item, comparison, event_name, times", values: "'behavior', 'at_least', 'add_to_cart', 0", wantErr: true},
+		{name: "negative_times", columns: "item, comparison, event_name, times", values: "'behavior', 'at_most', 'add_to_cart', -1", wantErr: true},
 		{name: "past_31_days", columns: "item, comparison, event_name, times, past_days", values: "'behavior', 'at_least', 'add_to_cart', 1, 31", wantErr: true},
 		{name: "behavior_with_a_list", columns: "item, comparison, event_name, times, string_values", values: "'behavior', 'in', 'add_to_cart', 1, '{ja}'", wantErr: true},
 		{name: "first_use_time", columns: "item, comparison, time", values: "'first_use', 'from', '2027-01-01 00:00+09'"},

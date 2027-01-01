@@ -178,7 +178,7 @@ func TestPagesReturnTheRegisteredPopup(t *testing.T) {
 		Groups: [][]enteredCondition{
 			{
 				{Item: "behavior", Comparison: "at_least", Path: "/items/", PathMatch: "prefix", Times: "3", Parameters: []enteredParameter{}},
-				{Item: "behavior", Comparison: "less_than", EventName: "add_to_cart", PathMatch: "exact", Times: "1", PastDays: "7", Parameters: []enteredParameter{
+				{Item: "behavior", Comparison: "at_most", EventName: "add_to_cart", PathMatch: "exact", Times: "0", PastDays: "7", Parameters: []enteredParameter{
 					{Name: "category", Comparison: "in", Value: "sneakers, sandals", IncludesNoValue: true},
 					{Name: "price", Comparison: "at_least", Value: "10000"},
 					{Name: "gift", Comparison: "is", Value: "false"},
@@ -326,11 +326,11 @@ func TestPagesListAudiences(t *testing.T) {
 	pages := NewPages(pool, jst)
 	popup := mustParse(t, validPopup())
 	registerPopup(t, pool, popup)
-	popup.Audience = Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}}
+	popup.Audience = Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"}}}
 	registerPopup(t, pool, popup)
 	// The newest popup comes first.
 	want := []string{
-		"Users who had add_to_cart fewer than 1 time in this session",
+		"Users who had add_to_cart at most 0 times in this session",
 		"Every user",
 	}
 

@@ -26,7 +26,7 @@ The marketer selects one or more platforms from the website, the iOS app, and th
 | Pages to show it on the website | Pages whose path starts with / (prefix match) |
 | Screens to show it on in the app | Screens whose screen name is Home |
 | Delivery period | 2026-12-21 00:00 to 2026-12-31 23:59 |
-| Behavior conditions | add\_to\_cart 1 or more times and purchase fewer than 1 time in the past 1 day |
+| Behavior conditions | add\_to\_cart 1 or more times and purchase at most 0 times in the past 1 day |
 
 #### R2 The app shows a popup to users who match its delivery conditions.
 

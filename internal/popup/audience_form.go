@@ -20,7 +20,7 @@ var (
 
 // comparisons has the comparisons of the conditions on each item.
 var comparisons = map[string][]string{
-	"behavior":      {"at_least", "less_than"},
+	"behavior":      {"at_least", "at_most"},
 	"first_use":     slices.Concat([]string{"from", "before"}, dayComparisons),
 	"language":      listComparisons,
 	"country":       listComparisons,
@@ -90,7 +90,6 @@ func newEnteredCondition(c Condition, location *time.Location) enteredCondition 
 		EventName:       c.EventName,
 		Path:            c.Path,
 		PathMatch:       cmp.Or(c.PathMatch, "exact"),
-		Times:           formatCount(c.Times),
 		PastDays:        formatCount(c.PastDays),
 		Parameters:      make([]enteredParameter, len(c.ParameterConditions)),
 		PropertyName:    c.PropertyName,
@@ -98,6 +97,9 @@ func newEnteredCondition(c Condition, location *time.Location) enteredCondition 
 	}
 	for i, pc := range c.ParameterConditions {
 		e.Parameters[i] = newEnteredParameter(pc)
+	}
+	if c.Item == "behavior" {
+		e.Times = strconv.Itoa(c.Times)
 	}
 	switch c.Comparison {
 	case "in", "not_in":
@@ -268,8 +270,13 @@ func (e enteredCondition) parseBehavior() (Condition, error) {
 		c.PathMatch = e.PathMatch
 	}
 	var ok bool
-	if c.Times, ok = parseCount(e.Times); !ok {
-		return Condition{}, errors.New("Enter an integer of 1 or more as the count.")
+	// Every user meets "at least 0 times".
+	leastTimes := 1
+	if c.Comparison == "at_most" {
+		leastTimes = 0
+	}
+	if c.Times, ok = parseInteger(e.Times, leastTimes); !ok {
+		return Condition{}, fmt.Errorf("Enter an integer of %d or more as the count.", leastTimes)
 	}
 	if strings.TrimSpace(e.PastDays) != "" {
 		if c.PastDays, ok = parseCount(e.PastDays); !ok || c.PastDays > 30 {
@@ -348,8 +355,13 @@ func splitList(s string) []string {
 
 // parseCount returns the integer s. ok is false if s is not an integer of 1 or more that fits in an integer column.
 func parseCount(s string) (n int, ok bool) {
+	return parseInteger(s, 1)
+}
+
+// parseInteger returns the integer s. ok is false if s is not an integer of least or more that fits in an integer column.
+func parseInteger(s string, least int) (n int, ok bool) {
 	n64, err := strconv.ParseInt(strings.TrimSpace(s), 10, 32)
-	return int(n64), err == nil && n64 >= 1
+	return int(n64), err == nil && int(n64) >= least
 }
 
 // parseNumber returns the number s. ok is false if s is not a finite number.

@@ -211,7 +211,11 @@ func (k *counter) meetsAll(ctx context.Context, conditions []Condition) (bool, e
 		if err != nil {
 			return false, err
 		}
-		if (count >= c.Times) != (c.Comparison == "at_least") {
+		met := count >= c.Times
+		if c.Comparison == "at_most" {
+			met = count <= c.Times
+		}
+		if !met {
 			return false, nil
 		}
 	}
@@ -219,21 +223,25 @@ func (k *counter) meetsAll(ctx context.Context, conditions []Condition) (bool, e
 }
 
 // count returns the number of events that match c in the range of c.
-// For an event name condition, the evaluation only needs to know whether the count reaches the count of c, so count counts only up to it.
+// For an event name condition, count stops at the number of events that decides c: c.Times for "at least", and one more for "at most".
 func (k *counter) count(ctx context.Context, c Condition) (int, error) {
 	from, err := k.from(ctx, c)
 	if err != nil {
 		return 0, err
 	}
 	if c.Path == "" {
+		limit := c.Times
+		if c.Comparison == "at_most" {
+			limit++
+		}
 		if c.ParameterConditions == nil {
-			return record.CountEvents(ctx, k.pool, k.visitorID, c.EventName, from, k.end, c.Times)
+			return record.CountEvents(ctx, k.pool, k.visitorID, c.EventName, from, k.end, limit)
 		}
 		conditions := make([]record.ParameterCondition, len(c.ParameterConditions))
 		for i, pc := range c.ParameterConditions {
 			conditions[i] = record.ParameterCondition(pc)
 		}
-		return record.CountMatchingEvents(ctx, k.pool, k.visitorID, c.EventName, conditions, from, k.end, eventReadLimit, c.Times)
+		return record.CountMatchingEvents(ctx, k.pool, k.visitorID, c.EventName, conditions, from, k.end, eventReadLimit, limit)
 	}
 	if !k.pageViewsRead {
 		if err := k.readPageViews(ctx); err != nil {

@@ -45,7 +45,7 @@ interface Item {
 const items: Record<string, Item> = {
   behavior: {
     name: 'Number of events',
-    comparisons: {at_least: 'At least', less_than: 'Fewer than'},
+    comparisons: {at_least: 'At least', at_most: 'At most'},
   },
   first_use: {
     name: 'First-use time',
@@ -364,7 +364,9 @@ function BehaviorInputs({condition, onChange}: ConditionInputProps) {
           size="small"
           type="number"
           label="Times"
-          slotProps={{htmlInput: {min: 1}}}
+          slotProps={{
+            htmlInput: {min: condition.comparison === 'at_most' ? 0 : 1},
+          }}
           value={condition.times}
           onChange={event => onChange({times: event.target.value})}
           sx={wide(110)}

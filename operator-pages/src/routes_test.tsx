@@ -82,6 +82,18 @@ describe('the page for registering a passkey', () => {
 });
 
 describe('the menu', () => {
+  it('has a link to the list of popups in the name of the product', async () => {
+    serve({
+      '/api/operator': Response.json(operator),
+      '/api/popups': Response.json([]),
+    });
+    open('/visitors');
+
+    fireEvent.click(await screen.findByRole('link', {name: 'Madeleine'}));
+
+    await screen.findByRole('heading', {name: 'Popups'});
+  });
+
   it('lets the operator add a passkey and log out', async () => {
     await openList([]);
 

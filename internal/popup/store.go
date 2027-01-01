@@ -164,7 +164,7 @@ func insertCondition(ctx context.Context, tx pgx.Tx, popupID string, groupNumber
 			property_name, string_values, includes_no_value, number, time, days, version
 		)
 		VALUES (
-			$1, $2, $3, $4, $5, nullif($6, ''), nullif($7, ''), nullif($8, ''), nullif($9, 0), nullif($10, 0),
+			$1, $2, $3, $4, $5, nullif($6, ''), nullif($7, ''), nullif($8, ''), CASE WHEN $4 = 'behavior' THEN $9::integer END, nullif($10, 0),
 			nullif($11, ''), $12, $13, $14, $15, nullif($16, 0), nullif($17, '')
 		)`,
 		popupID, groupNumber, ordinal, c.Item, c.Comparison, c.EventName, c.Path, c.PathMatch, c.Times, c.PastDays,

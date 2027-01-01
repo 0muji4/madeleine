@@ -326,7 +326,7 @@ func TestDecideFollowsTheInSessionExampleInThePRD(t *testing.T) {
 		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		Audience: Audience{Shared: []Condition{
 			{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"},
-			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
+			{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"},
 		}},
 	})
 	decider := NewDecider(pool)
@@ -481,7 +481,7 @@ func TestDecideCountsEventsInThePastNDays(t *testing.T) {
 		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		Audience: Audience{Shared: []Condition{
 			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
-			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 0, Comparison: "at_most", PastDays: 1},
 		}},
 	})
 	// Each visitor opened a page at at, after the events of earlier.
@@ -577,7 +577,7 @@ func TestDecideFollowsTheEventParameterExampleInThePRD(t *testing.T) {
 				{Name: "category", Comparison: "in", StringValues: []string{"sneakers"}},
 				{Name: "price", Comparison: "at_least", Number: new(10000.0)},
 			}},
-			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 7},
+			{Item: "behavior", EventName: "purchase", Times: 0, Comparison: "at_most", PastDays: 7},
 		}},
 	})
 	// Each visitor added an item to the cart at addedAt and opened a page at at.
@@ -919,20 +919,40 @@ func TestDecideJudgesBehaviorConditions(t *testing.T) {
 			wantShown: false,
 		},
 		{
-			name:      "less_than_only_at_the_first_page_view",
-			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}},
+			name:      "at_most_only_at_the_first_page_view",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"}}},
 			wantShown: true,
 		},
 		{
-			name:      "less_than_only_after_the_event",
-			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}},
+			name:      "at_most_only_after_the_event",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"}}},
 			earlier:   []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
 			wantShown: false,
 		},
 		{
-			name:      "less_than_only_before_a_later_event",
-			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}}},
+			name:      "at_most_only_before_a_later_event",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"}}},
 			later:     []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/102", OccurredAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}},
+			wantShown: true,
+		},
+		{
+			name:      "at_most_the_number_of_events",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_most"}}},
+			earlier:   []collect.Event{{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)}},
+			wantShown: true,
+		},
+		{
+			name:     "at_most_fewer_than_the_number_of_events",
+			audience: Audience{Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_most"}}},
+			earlier: []collect.Event{
+				{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-2 * time.Minute), ReceivedAt: at.Add(-2 * time.Minute)},
+				{VisitorID: "v-7f3a", Name: "add_to_cart", Params: map[string]any{}, URL: "/items/101", OccurredAt: at.Add(-time.Minute), ReceivedAt: at.Add(-time.Minute)},
+			},
+			wantShown: false,
+		},
+		{
+			name:      "at_most_the_number_of_page_views",
+			audience:  Audience{Shared: []Condition{{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 1, Comparison: "at_most"}}},
 			wantShown: true,
 		},
 		{
@@ -1046,7 +1066,7 @@ func TestDecideFollowsTheOrGroupExampleInThePRD(t *testing.T) {
 		StartsAt:    time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		Audience: Audience{
-			Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"}},
+			Shared: []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"}},
 			Groups: [][]Condition{
 				{{Item: "behavior", Path: "/items/", PathMatch: "prefix", Times: 3, Comparison: "at_least"}},
 				{{Item: "behavior", EventName: "search", Times: 2, Comparison: "at_least"}},
@@ -1307,8 +1327,8 @@ func TestDecideReturnsConditionEventNamesOfPopupsNotShown(t *testing.T) {
 	inPeriod := time.Date(2026, 12, 20, 0, 0, 0, 0, jst)
 	register(inPeriod, []Condition{
 		{Item: "behavior", EventName: "view_item", Times: 2, Comparison: "at_least"},
-		{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "less_than"},
-		{Item: "behavior", Path: "/cart", PathMatch: "exact", Times: 1, Comparison: "less_than"},
+		{Item: "behavior", EventName: "add_to_cart", Times: 0, Comparison: "at_most"},
+		{Item: "behavior", Path: "/cart", PathMatch: "exact", Times: 0, Comparison: "at_most"},
 	})
 	register(inPeriod, []Condition{{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least"}})
 	register(time.Date(2026, 12, 25, 0, 0, 0, 0, jst), []Condition{{Item: "behavior", EventName: "search", Times: 1, Comparison: "at_least"}})
@@ -1614,7 +1634,7 @@ func TestDecideFollowsThePriorityExampleInThePRD(t *testing.T) {
 		Priority:    3,
 		Audience: Audience{Shared: []Condition{
 			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
-			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 0, Comparison: "at_most", PastDays: 1},
 		}},
 	})
 	sale := registerPopup(t, pool, Popup{
@@ -2265,7 +2285,7 @@ func TestDecideFollowsTheUserIDExampleInThePRD(t *testing.T) {
 		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		Audience: Audience{Shared: []Condition{
 			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
-			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 0, Comparison: "at_most", PastDays: 1},
 		}},
 	})
 	decider := NewDecider(pool)
@@ -2317,7 +2337,7 @@ func TestDecideCountsEventsAfterLogoutAsAnotherUser(t *testing.T) {
 		EndsAt:      time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		Audience: Audience{Shared: []Condition{
 			{Item: "behavior", EventName: "add_to_cart", Times: 1, Comparison: "at_least", PastDays: 1},
-			{Item: "behavior", EventName: "purchase", Times: 1, Comparison: "less_than", PastDays: 1},
+			{Item: "behavior", EventName: "purchase", Times: 0, Comparison: "at_most", PastDays: 1},
 		}},
 	})
 	decider := NewDecider(pool)

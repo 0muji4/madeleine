@@ -4,6 +4,12 @@ import {open, serve} from './fake_server.js';
 
 const operator = {name: 'Hanako Tanaka'};
 const period = 'from=2026-12-07&to=2026-12-08';
+const visitor = (id: string) => ({
+  id,
+  events: 1250,
+  last_event_at: '2026-12-08 10:01:15',
+});
+const days = {from: '2026-12-07', to: '2026-12-08'};
 
 const input = (label: RegExp) => screen.getByLabelText<HTMLInputElement>(label);
 
@@ -13,23 +19,38 @@ afterEach(() => {
 });
 
 describe('the list of visitors', () => {
-  it('appears after the operator enters a period', async () => {
+  it('shows the period that the delivery server chose, and then the one that the operator enters', async () => {
     serve({
       '/api/operator': Response.json(operator),
+      '/api/visitors': Response.json({
+        from: '2026-12-15',
+        to: '2026-12-21',
+        visitors: [visitor('v-9e11')],
+        next: '',
+      }),
       [`/api/visitors?${period}`]: Response.json({
-        visitor_ids: ['v-7f3a', 'v/2c 9d'],
+        ...days,
+        visitors: [visitor('v-7f3a'), visitor('v/2c 9d')],
         next: '',
       }),
     });
     open('/visitors');
-    await screen.findByRole('heading', {name: 'Visitors'});
-    expect(screen.queryByRole('table')).toBeNull();
+    const cells = await screen.findAllByRole('cell');
+    expect(cells.map(cell => cell.textContent)).toEqual([
+      'v-9e11',
+      '2026-12-08 10:01:15',
+      '1,250',
+    ]);
+    expect([input(/From/).value, input(/To/).value]).toEqual([
+      '2026-12-15',
+      '2026-12-21',
+    ]);
     fireEvent.change(input(/From/), {target: {value: '2026-12-07'}});
     fireEvent.change(input(/To/), {target: {value: '2026-12-08'}});
 
     fireEvent.submit(input(/From/).form!);
 
-    await screen.findByRole('table');
+    await screen.findByRole('link', {name: 'v-7f3a'});
     const links = ['v-7f3a', 'v/2c 9d'].map(name =>
       screen.getByRole('link', {name}).getAttribute('href'),
     );
@@ -46,11 +67,13 @@ describe('the list of visitors', () => {
     serve({
       '/api/operator': Response.json(operator),
       [`/api/visitors?${period}`]: Response.json({
-        visitor_ids: ['v-7f3a'],
+        ...days,
+        visitors: [visitor('v-7f3a')],
         next,
       }),
       [`/api/visitors?${next}`]: Response.json({
-        visitor_ids: ['v-9e11'],
+        ...days,
+        visitors: [visitor('v-9e11')],
         next: '',
       }),
     });
@@ -65,7 +88,11 @@ describe('the list of visitors', () => {
   it('says that no visitors had events', async () => {
     serve({
       '/api/operator': Response.json(operator),
-      [`/api/visitors?${period}`]: Response.json({visitor_ids: [], next: ''}),
+      [`/api/visitors?${period}`]: Response.json({
+        ...days,
+        visitors: [],
+        next: '',
+      }),
     });
 
     open(`/visitors?${period}`);

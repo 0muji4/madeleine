@@ -87,7 +87,7 @@ describe('the menu', () => {
       '/api/operator': Response.json(operator),
       '/api/popups': Response.json([]),
     });
-    open('/visitors');
+    open('/user-properties');
 
     fireEvent.click(await screen.findByRole('link', {name: 'Madeleine'}));
 

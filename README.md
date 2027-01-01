@@ -90,7 +90,7 @@ Then show a popup:
 1. Open http://localhost:8081/popups/new and enter a headline, a button label, and a button URL such as `/coupon`. Set the target page path to `/items/` with prefix match, and set a delivery period that includes the current time. In the shared conditions of the audience, press "Add a condition" and choose "Number of events". Enter `add_to_cart` as the event name, choose "At least", and enter `1` as the times. Then press "Register".
 2. Open http://localhost:5173/items/123 and click "Add to cart". The popup appears.
 
-To see the recorded events, open http://localhost:8081/visitors, enter today's date as the period, press "Show", and choose a visitor ID. The live view is at http://localhost:8081/live.
+To see the recorded events, open http://localhost:8081/visitors, and choose a visitor ID. The live view is at http://localhost:8081/live.
 
 ## Documentation
 

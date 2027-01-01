@@ -10,17 +10,27 @@ import (
 	"github.com/0muji4/madeleine/internal/collect"
 )
 
-// ListVisitors returns, in order, up to limit visitor IDs after after among the visitors with events at or after start and before end.
-func ListVisitors(ctx context.Context, pool *pgxpool.Pool, start, end time.Time, after string, limit int) ([]string, error) {
+// Visitor is a visitor with events in a period.
+type Visitor struct {
+	ID string
+	// Events is the number of events in the period.
+	Events int
+	// LastOccurredAt is the time of the last event in the period.
+	LastOccurredAt time.Time
+}
+
+// ListVisitors returns, in order of their IDs, up to limit visitors whose IDs come after after and who have events at or after start and before end.
+func ListVisitors(ctx context.Context, pool *pgxpool.Pool, start, end time.Time, after string, limit int) ([]Visitor, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT DISTINCT visitor_id FROM events
+		SELECT visitor_id, count(*), max(occurred_at) FROM events
 		WHERE occurred_at >= $1 AND occurred_at < $2 AND visitor_id > $3
+		GROUP BY visitor_id
 		ORDER BY visitor_id
 		LIMIT $4`, start, end, after, limit)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Visitor])
 }
 
 // VisitorEvent is a recorded event of a visitor.

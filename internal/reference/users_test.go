@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestVisitorsHandlerRejectsInvalidPeriods(t *testing.T) {
+func TestUsersHandlerRejectsInvalidPeriods(t *testing.T) {
 	tests := []struct {
 		name      string
 		query     string
@@ -24,14 +24,14 @@ func TestVisitorsHandlerRejectsInvalidPeriods(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 
-			pages.Visitors(rec, httptest.NewRequest(http.MethodGet, "/api/visitors?"+tt.query, nil))
+			pages.Users(rec, httptest.NewRequest(http.MethodGet, "/api/users?"+tt.query, nil))
 
 			var got struct{ Field string }
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 				t.Fatalf("decoding the response %q: %v", rec.Body, err)
 			}
 			if rec.Code != http.StatusBadRequest || got.Field != tt.wantField {
-				t.Errorf("GET /api/visitors?%s: status = %d, field = %q, want %d and %q", tt.query, rec.Code, got.Field, http.StatusBadRequest, tt.wantField)
+				t.Errorf("GET /api/users?%s: status = %d, field = %q, want %d and %q", tt.query, rec.Code, got.Field, http.StatusBadRequest, tt.wantField)
 			}
 		})
 	}

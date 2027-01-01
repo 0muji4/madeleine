@@ -62,7 +62,7 @@ const asLink = {role: undefined, 'aria-selected': undefined, tabIndex: 0};
 const links = [
   {label: 'Popups', to: '/popups'},
   {label: 'Live view', to: '/live'},
-  {label: 'Visitors', to: '/visitors'},
+  {label: 'Users', to: '/users'},
   {label: 'User properties', to: '/user-properties'},
 ];
 

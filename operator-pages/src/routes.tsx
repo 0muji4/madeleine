@@ -8,7 +8,14 @@ import {PopupForm} from './popup_form.js';
 import {PopupList} from './popup_list.js';
 import {Results} from './results.js';
 import {UserProperties} from './user_properties.js';
-import {loadEvents, loadVisitors, VisitorEvents, Visitors} from './visitors.js';
+import {
+  loadVisitorEvents,
+  loadUserEvents,
+  loadUsers,
+  UserEvents,
+  Users,
+  VisitorEvents,
+} from './users.js';
 
 /** Shows the login screen when a request had no valid session, and the error otherwise. */
 function LoadingError() {
@@ -74,8 +81,13 @@ export const routes: RouteObject[] = [
             loader: () => getJson('/api/live'),
             Component: LiveView,
           },
-          {path: '/visitors', loader: loadVisitors, Component: Visitors},
-          {path: '/visitors/:id', loader: loadEvents, Component: VisitorEvents},
+          {path: '/users', loader: loadUsers, Component: Users},
+          {path: '/users/:id', loader: loadUserEvents, Component: UserEvents},
+          {
+            path: '/users/visitors/:id',
+            loader: loadVisitorEvents,
+            Component: VisitorEvents,
+          },
           {path: '/user-properties', Component: UserProperties},
         ],
       },

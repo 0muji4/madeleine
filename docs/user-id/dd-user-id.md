@@ -2,19 +2,20 @@
 
 ## Background
 
-PRD: Linking user IDs requires the delivery server to accept links between visitor IDs and user IDs (R1), and to record the events of all visitor IDs linked to the same user ID, including the events before the link, as the events of one user (R2). In addition, the delivery server records events that arrive after a logout, or after a login with a different user ID, as the events of a different user from before (R3).
+PRD: Linking user IDs requires the delivery server to accept links between visitor IDs and user IDs (R1), and to record the events of all visitor IDs linked to the same user ID, including the events before the link, as the events of one user (R2). In addition, the delivery server records events that arrive after a logout, or after a login with a different user ID, as the events of a different user from before (R3). It also shows the events of the user with a specified user ID, in all browsers combined (R4).
 
 The current delivery server computes the occurrences in behavior conditions and the session start from the events of a single visitor ID, and whether a popup has already been shown from the rows of a single visitor ID in the table of shown popups. To meet R2, the delivery server needs to count the records of multiple visitor IDs together. On the other hand, to meet R3, the delivery server needs to split the records of a single visitor ID at the time of a logout or of a login with a different user ID and count them separately. That is, the unit that the delivery server counts changes from a visitor ID to a set of periods that divide the records of visitor IDs by time.
 
-The question that this DD answers is how the delivery server learns when the login state of each visitor ID changed, and how it stores that information so that it can count events from each user's set of periods.
+The question that this DD answers is how the delivery server learns when the login state of each visitor ID changed, and how it stores that information so that it can count and show events from each user's set of periods.
 
 ## Overview
 
-The delivery server counts the events of each user in the following order.
+The delivery server counts the events of each user, and shows them to the marketer, as follows.
 
 1. Each time a page loads, the website passes the user ID of the logged-in member to the SDK. The SDK sends each event with the user ID at the time the event occurred (Q1).
 2. When the delivery server records events, it divides the events of a visitor ID into periods at the time of a logout and at the time of a login with a different user ID. The delivery server stores each period and its user ID as a link (Q2). A logged-in period also includes the events in that period that occurred before the login.
 3. When the delivery server decides on a popup, it finds the user ID of the latest period of the visitor ID. The delivery server computes the occurrences in behavior conditions and the session start from the events of all periods of that user ID, and whether the popup has already been shown from the rows of all periods in the table of shown popups. If the latest period is a period without a login, the delivery server computes them only from the records of that period.
+4. When the marketer specifies a user ID, the delivery server shows the events of all periods of that user ID, merged from the newest.
 
 Table 1 shows the links when, after the example in Table 2 of the PRD, the member logs out on the PC at 12-22 09:00.
 
@@ -110,16 +111,36 @@ The delivery server finds whether the popup has already been shown by checking, 
 
 The delivery server also computes the session start from the timeline that combines the events of all periods in the counting scope. The problem that the PRD solves is users who switch devices while they continue to consider a purchase. If the delivery server divided sessions per browser, a user who adds a product to the cart on a PC and continues browsing on a smartphone 10 minutes later would be in separate sessions. This user continues considering the purchase without a 30-minute gap, so the delivery server counts the operations on the two devices as one session.
 
+### List of users
+
+In the list on the operator pages, the delivery server shows one visitor ID per row, with the user ID of the user who used it. A visitor ID that multiple users used has one row per user (R4).
+
+The delivery server finds the number of events and the occurrence time of the last event from the events that occurred, in the periods in which the user used the visitor ID, within the dates that the marketer specified. The delivery server builds one page of the list in the following order.
+
+1. It reads 100 visitor IDs that have events within the specified dates, in visitor ID order, from the existing index of the events table, as decided in DD: Retaining and viewing events.
+2. It reads the periods of these visitor IDs from the link table and makes one row per user. The rows of these 100 visitor IDs are one page.
+
+In a local environment with 1.5 million events from 10,000 visitor IDs in one month and 1 million periods, building one page of the list for one week takes about 4 ms.
+
+### Events of a user
+
+When the marketer enters a user ID in the search box or chooses a user ID from the list, the delivery server shows the page with the events of that user.
+
+For each period of this user, the delivery server looks up the existing index of the events table by visitor ID and time range, and reads the events within 2 months of their occurrence from the newest. The delivery server merges the events of all periods and shows them 100 at a time from the newest, each with its visitor ID. In a local environment with 1 million periods and 1.5 million events, this query takes about 1 ms for a user with one period and about 6 ms for a user whose events are split into 30 periods.
+
+If the user ID entered in the search box has no period, the delivery server shows that it found no user. If the user exists but has no events within 2 months, it shows that there are no events. This distinction lets the marketer tell a mistyped user ID from a member who has not used the website recently.
+
+When the marketer chooses a visitor ID from the list, the delivery server shows the events of that visitor ID, as decided in DD: Retaining and viewing events. To each event, it adds the user ID of the period that contains the occurrence time.
+
 ### Handling user IDs
 
-The delivery server uses the user ID that the website passes without verifying it. What a person who passes a fake user ID can see is the popups that match another member's behavior, and the person can see the same popups by performing that behavior themselves. The response of the delivery server contains only the popups to show and does not contain the events of other members. If a person increases another member's counts with a fake user ID, the popups that the delivery server shows to that member change. However, to do so, the person needs to know that member's user ID.
+The delivery server uses the user ID that the website passes without verifying it. What a person who passes a fake user ID can see is the popups that match another member's behavior, and the person can see the same popups by performing that behavior themselves. The response of the delivery server to the SDK contains only the popups to show and does not contain the events of other members. If a person increases another member's counts with a fake user ID, the popups that the delivery server shows to that member change. Events with the fake user ID also mix into that member's events on the operator pages. However, to do so, the person needs to know that member's user ID.
 
 If the delivery server accepted only user IDs that the website's server signed with a key, the delivery server could prevent fake user IDs. To do so, every website that embeds the SDK would need to create signatures on its own server and manage the key. This burden is not worth the damage that it prevents, so the delivery server does not require signatures. Instead, [the README of the SDKs](../../sdk/README.md) asks websites to use a hard-to-guess per-member ID as the user ID.
 
 ## Out of scope
 
 - Counting the active users in live view per user ID
-- Searching for events by user ID on the page for viewing recorded events
 
 ## References
 

@@ -140,24 +140,26 @@ export interface PopupCounts {
   closes: number;
 }
 
-/** A visitor, with the number of events and the time of the last one in the period of the list. */
-export interface ListedVisitor {
-  id: string;
+/** A user of a visitor ID, with the number of events and the time of the last one with this visitor ID in the period of the list. */
+export interface ListedUser {
+  visitor_id: string;
+  /** Empty while no user is logged in. */
+  user_id: string;
   events: number;
   last_event_at: string;
 }
 
-/** A page of the list of visitors. */
-export interface VisitorList {
+/** A page of the list of users. */
+export interface UserList {
   /** The first and the last day of the period. */
   from: string;
   to: string;
-  visitors: ListedVisitor[];
+  users: ListedUser[];
   /** The query of the next page. Empty on the last page. */
   next: string;
 }
 
-/** A page of the list of the events of a visitor. */
+/** A page of the list of the events of a user or a visitor. */
 export interface EventList {
   events: RecordedEvent[];
   /** The query of the next page. Empty on the last page. */
@@ -167,6 +169,9 @@ export interface EventList {
 /** The times are in the time zone of the delivery server, such as 2026-12-20 00:00:00. */
 export interface RecordedEvent {
   id: string;
+  visitor_id: string;
+  /** Empty while no user was logged in. */
+  user_id: string;
   name: string;
   url: string;
   /** The event parameters as JSON. */

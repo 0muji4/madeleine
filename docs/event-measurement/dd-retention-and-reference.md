@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Retaining and viewing events requires the delivery server to show a list of the visitor IDs of the users who generated events in a specified period (R1), and to show the events of the user with a specified visitor ID in order of occurrence (R2). It also requires the delivery server to retain recorded events with no time limit (N1), to show events within 2 months of their occurrence in R1 and R2 (N2), and to show the list for a one-week period within 10 seconds (N3).
+PRD: Retaining and viewing events requires the delivery server to show a list of the visitor IDs of the users who generated events in a specified period (R1), and to show the events of the user with a specified visitor ID from the newest (R2). It also requires the delivery server to retain recorded events with no time limit (N1), to show events within 2 months of their occurrence in R1 and R2 (N2), and to show the list for a one-week period within 10 seconds (N3).
 
 The records grow by about 10.7 GB a day and about 3.9 TB a year, and remain with no time limit. In contrast, R1 and R2 read only the records within 2 months of their occurrence. The question this DD answers is where and how to split and store the records, so that the delivery server keeps the records shown in R1 and R2 fast to read while it holds down the cost of storing the records that keep growing.
 
@@ -15,7 +15,7 @@ The delivery server stores and searches records as follows (Figure 1).
 3. When 4 days have passed since a month ended, the delivery server exports the records of that month's table as Parquet files to object storage (Q2, Q3).
 4. The delivery server drops, as a whole, each monthly table that it has exported and whose records are all more than 2 months old.
 5. For R1, the delivery server reads the indexes of the monthly tables that contain the period in visitor ID order, and shows the list of visitor IDs in pages of 100 entries (Q4).
-6. For R2, the delivery server searches the same indexes for the records of the specified visitor ID within 2 months of their occurrence, and shows them in order of occurrence time.
+6. For R2, the delivery server searches the same indexes for the records of the specified visitor ID within 2 months of their occurrence, and shows them in descending order of occurrence time.
 7. For now, an engineer uses port forwarding to forward a page that is exposed only on the loopback address to their own machine, and opens it there.
 
 ![Figure 1: Storing and searching records](images/dd-retention-and-reference-1.svg)
@@ -134,14 +134,14 @@ For R1, the delivery server accepts only periods whose dates are within 2 months
 
 ### Order in which events are shown
 
-For R2, the delivery server shows the records of the specified visitor ID in order of occurrence time, and shows records with the same occurrence time in order of reception time. Because of resends, the order in which records are recorded can differ from the order in which they occurred. The following table shows an example in which the user's third event, add\_to\_cart, failed to send once and was resent. This event is recorded after the fourth event, page\_view, but R2 shows it in order of occurrence time.
+For R2, the delivery server shows the records of the specified visitor ID in descending order of occurrence time, and shows records with the same occurrence time in descending order of reception time. Because of resends, the order in which records are recorded can differ from the order in which they occurred. The following table shows an example in which the user's third event, add\_to\_cart, failed to send once and was resent. This event is recorded after the fourth event, page\_view, but R2 places it by its occurrence time.
 
 | Recorded order | Occurrence time | Event name | Reception time | Shown order |
 | --- | --- | --- | --- | --- |
-| 1 | 10:00:00 | page\_view | 10:00:01 | 1 |
-| 2 | 10:00:42 | page\_view | 10:00:43 | 2 |
-| 3 | 10:03:50 | page\_view | 10:03:51 | 4 |
-| 4 | 10:01:15 | add\_to\_cart | 10:04:30 | 3 |
+| 1 | 10:00:00 | page\_view | 10:00:01 | 4 |
+| 2 | 10:00:42 | page\_view | 10:00:43 | 3 |
+| 3 | 10:03:50 | page\_view | 10:03:51 | 1 |
+| 4 | 10:01:15 | add\_to\_cart | 10:04:30 | 2 |
 
 ### Period and time zone
 

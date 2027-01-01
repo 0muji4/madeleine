@@ -1401,9 +1401,6 @@ func TestHandlerDecidesAfterRecording(t *testing.T) {
 	}
 }
 
-// takesPart is a Decider.userValue that gives every user the value 0, which the first registered comparison reserves.
-func takesPart(string) int { return 0 }
-
 func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	t.Parallel()
 	pool := pgtest.NewPool(t)
@@ -1415,7 +1412,7 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 		PathMatch:        "prefix",
 		StartsAt:         time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		TreatmentPercent: 20,
+		TreatmentPercent: 50,
 	})
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
 	tests := []struct {
@@ -1443,7 +1440,7 @@ func TestDecideHoldsOutThePopupForTheControlGroup(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			decider := &Decider{pool: pool, userValue: takesPart, inControlGroup: func(string, string) bool { return tt.control }}
+			decider := &Decider{pool: pool, inControlGroup: func(string, string) bool { return tt.control }}
 			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
 			got, _, err := decider.Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
@@ -1469,19 +1466,13 @@ func TestDecideComputesTheGroupFromTheUser(t *testing.T) {
 		PathMatch:        "prefix",
 		StartsAt:         time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		TreatmentPercent: 20,
+		TreatmentPercent: 50,
 	}
 	sale.ID = registerPopup(t, pool, sale)
 	// A user is u: and the user ID of the latest period while logged in, and v: and the visitor ID otherwise.
 	control := map[string]bool{"u:u-1001": true, "v:v-7f3a": false, "v:v-8b41": false}
 	decider := &Decider{
 		pool: pool,
-		userValue: func(userKey string) int {
-			if _, ok := control[userKey]; !ok {
-				t.Errorf("userValue(%q) is called, want a user in %v", userKey, control)
-			}
-			return 0
-		},
 		inControlGroup: func(popupID, userKey string) bool {
 			held, ok := control[userKey]
 			if popupID != sale.ID || !ok {
@@ -1545,28 +1536,27 @@ func TestDecideSkipsAPopupWhoseComparisonTheUserDoesNotTakePartIn(t *testing.T) 
 	first := registerPopup(t, pool, sale)
 	second := registerPopup(t, pool, sale)
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, jst)
-	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
-	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
+	// The visitors have the values 19, 20 and 40.
 	tests := []struct {
-		name  string
-		value int
-		want  []string
+		name      string
+		visitorID string
+		want      []string
 	}{
-		{name: "last_value_of_the_first", value: 19, want: []string{first}},
-		{name: "first_value_of_the_second", value: 20, want: []string{second}},
-		{name: "value_of_no_comparison", value: 40, want: []string{everyone}},
+		{name: "last_value_of_the_first", visitorID: "v-1061", want: []string{first}},
+		{name: "first_value_of_the_second", visitorID: "v-1021", want: []string{second}},
+		{name: "value_of_no_comparison", visitorID: "v-1002", want: []string{everyone}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			decider := &Decider{pool: pool, userValue: func(string) int { return tt.value }, inControlGroup: inControlGroup}
+			events := []collect.Event{{ID: pageViewID, VisitorID: tt.visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/123", OccurredAt: at, ReceivedAt: at}}
 
-			decisions, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
+			decisions, _, err := NewDecider(pool).Decide(t.Context(), tt.visitorID, collect.Client{}, events, at)
 
 			if err != nil {
-				t.Fatalf("Decide(%q) failed: %v", visitorID, err)
+				t.Fatalf("Decide(%q) failed: %v", tt.visitorID, err)
 			}
 			if diff := cmp.Diff(tt.want, popupIDs(decisions)); diff != "" {
-				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", visitorID, diff)
+				t.Errorf("Decide(%q) popup IDs mismatch (-want +got):\n%s", tt.visitorID, diff)
 			}
 		})
 	}
@@ -1583,7 +1573,7 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 		PathMatch:        "prefix",
 		StartsAt:         time.Date(2026, 12, 20, 0, 0, 0, 0, jst),
 		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
-		TreatmentPercent: 20,
+		TreatmentPercent: 50,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	heldOutAt := time.Date(2026, 12, 21, 10, 0, 5, 0, jst)
@@ -1597,7 +1587,7 @@ func TestDecideRemovesAHeldOutPopupFromTheCandidates(t *testing.T) {
 	}})
 	at := time.Date(2026, 12, 22, 10, 0, 0, 0, jst)
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
-	decider := &Decider{pool: pool, userValue: takesPart, inControlGroup: func(string, string) bool { return true }}
+	decider := &Decider{pool: pool, inControlGroup: func(string, string) bool { return true }}
 
 	decisions, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
 
@@ -1692,7 +1682,7 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 		StartsAt:         time.Date(2026, 12, 1, 0, 0, 0, 0, jst),
 		EndsAt:           time.Date(2026, 12, 31, 23, 59, 0, 0, jst),
 		RedisplayDays:    7,
-		TreatmentPercent: 20,
+		TreatmentPercent: 50,
 	})
 	const visitorID = "QZ7LMB3XKD2W4PRTNVHYJ6CEFG"
 	heldOutAt := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
@@ -1707,7 +1697,7 @@ func TestDecideHoldsOutAPopupAgainAfterTheDays(t *testing.T) {
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, jst)
 	events := []collect.Event{{ID: pageViewID, VisitorID: visitorID, Name: "page_view", Params: map[string]any{}, URL: "/items/456", OccurredAt: at, ReceivedAt: at}}
 	want := []*madeleinev1.PopupDecision{{EventId: pageViewID, Popup: &madeleinev1.Popup{PopupId: sale}, DelayMs: 5000, Holdout: true}}
-	decider := &Decider{pool: pool, userValue: takesPart, inControlGroup: func(string, string) bool { return true }}
+	decider := &Decider{pool: pool, inControlGroup: func(string, string) bool { return true }}
 
 	got, _, err := decider.Decide(t.Context(), visitorID, collect.Client{}, events, at)
 

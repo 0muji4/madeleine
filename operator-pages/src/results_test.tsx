@@ -12,8 +12,7 @@ const results: PopupResults = {
     {name: 'Control group', users: 4000, converted: 400, rate: '10.0%'},
   ],
   difference: '+2.0 points',
-  treatment_share: '',
-  control_share: '',
+  ratio_drifted: false,
   verdict: '',
   verdict_at: '2027-01-05 00:00',
 };
@@ -73,16 +72,10 @@ describe('the results page', () => {
   });
 
   it('warns when the sizes of the groups drifted apart', async () => {
-    await openResults(
-      Response.json({
-        ...results,
-        treatment_share: '60.0%',
-        control_share: '40.0%',
-      }),
-    );
+    await openResults(Response.json({...results, ratio_drifted: true}));
 
     expect(screen.getByRole('alert').textContent).toContain(
-      'The treatment group has 60.0% of the users and the control group 40.0%,',
+      'The sizes of the two groups differ',
     );
   });
 

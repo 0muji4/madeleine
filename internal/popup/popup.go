@@ -52,11 +52,10 @@ type Popup struct {
 	EndsAt        time.Time `db:"ends_at"`
 	RegisteredAt  time.Time `db:"registered_at"`
 	Audience      Audience  `db:"audience"`
-	// TreatmentPercent is the percentage, from 1 to 50, of the users who match the delivery conditions that are assigned to the treatment group.
-	// The control group has the same percentage. It is 0 if the popup is delivered to every user, without a comparison.
+	// TreatmentPercent is the percentage of the users in the treatment group.
+	// The control group has the same percentage.
+	// It is 0 if the popup is delivered to every user.
 	TreatmentPercent int `db:"treatment_percent"`
-	// ReservedValues are the values of userValue whose users take part in the comparison. insertPopup and updatePopup set them.
-	ReservedValues []int16 `db:"reserved_values"`
 	// ConversionEventName is the event that the popup encourages. It is empty if the popup has no conversion event.
 	ConversionEventName string `db:"conversion_event_name"`
 	// ConversionWindowDays is the number of days after matching the delivery conditions in which a conversion counts.
@@ -90,7 +89,7 @@ type enteredPopup struct {
 	// Priority is the Name of one of priorities.
 	Priority string          `json:"priority"`
 	Audience enteredAudience `json:"audience"`
-	// Compares is whether to compare the effect of the popup, with TreatmentPercent of the users in the treatment group.
+	// Compares is whether to compare the effect, instead of delivering the popup to every user.
 	Compares             bool   `json:"compares"`
 	TreatmentPercent     string `json:"treatment_percent"`
 	ConversionEventName  string `json:"conversion_event_name"`
@@ -231,7 +230,6 @@ func (e enteredPopup) parse(location *time.Location) (Popup, error) {
 		if p.TreatmentPercent, ok = parseCount(e.TreatmentPercent); !ok || p.TreatmentPercent > 50 {
 			return Popup{}, &formError{field: "treatment_percent", message: "Enter an integer from 1 to 50 as the percentage of the treatment group."}
 		}
-		// A shorter period can judge the popup by the users of some days of the week only.
 		if p.EndsAt.Sub(p.StartsAt) < 7*24*time.Hour {
 			return Popup{}, &formError{field: "ends_at", message: "Comparing the effect needs a delivery period of 7 days or longer, so that it covers every day of the week."}
 		}

@@ -138,10 +138,9 @@ func TestResultsShowADrift(t *testing.T) {
 	}
 	recordEvents(t, pool, events)
 	want := results{
-		Headline:       "A coupon for the items in your cart",
-		Groups:         []groupResult{{Name: "Treatment group", Rate: "–"}, {Name: "Control group", Users: 50, Rate: "0.0%"}},
-		TreatmentShare: "0.0%",
-		ControlShare:   "100.0%",
+		Headline:     "A coupon for the items in your cart",
+		Groups:       []groupResult{{Name: "Treatment group", Rate: "–"}, {Name: "Control group", Users: 50, Rate: "0.0%"}},
+		RatioDrifted: true,
 	}
 
 	got := getResults(t, NewPages(pool, jst), coupon.ID)

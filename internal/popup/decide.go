@@ -32,18 +32,13 @@ const eventReadLimit = 10000
 
 // Decider decides the popups to show a visitor, triggered by events.
 type Decider struct {
-	pool *pgxpool.Pool
-	// userValue returns the value of the user whose key is userKey, from 0 up to 100.
-	// The user takes part only in the comparison of the popup that reserved the value.
-	userValue func(userKey string) int
-	// inControlGroup reports whether the user whose key is userKey is in the control group of the popup whose ID is popupID,
-	// if the user takes part in its comparison.
+	pool           *pgxpool.Pool
 	inControlGroup func(popupID, userKey string) bool
 }
 
 // NewDecider returns a Decider that uses the database of pool.
 func NewDecider(pool *pgxpool.Pool) *Decider {
-	return &Decider{pool: pool, userValue: userValue, inControlGroup: inControlGroup}
+	return &Decider{pool: pool, inControlGroup: inControlGroup}
 }
 
 // Decide returns the popups to show in client the user of the visitor visitorID's latest period, each triggered by a page or screen view or by an event whose name is used in a behavior condition among events,
@@ -54,15 +49,10 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 	if err != nil {
 		return nil, nil, err
 	}
-	popups, err := popupsNotShown(ctx, d.pool, found.LastShownAt, at)
+	popups, err := popupsNotShown(ctx, d.pool, found.LastShownAt, userValue(found.Key), at)
 	if err != nil {
 		return nil, nil, err
 	}
-	value := d.userValue(found.Key)
-	// For a user who does not take part in a comparison, the popup is as if it were not registered.
-	popups = slices.DeleteFunc(popups, func(p Popup) bool {
-		return p.TreatmentPercent > 0 && !slices.Contains(p.ReservedValues, int16(value))
-	})
 	u := user{
 		firstUsedAt: found.FirstUsedAt,
 		language:    strings.ToLower(client.Language),
@@ -93,9 +83,6 @@ func (d *Decider) Decide(ctx context.Context, visitorID string, client collect.C
 	}
 	return decisions, names, nil
 }
-
-// userValues is the number of values that userValue divides the users into. One value has about 1% of the users.
-const userValues = 100
 
 // candidate is a popup to evaluate at a triggering event, with the behavior conditions of its audience that remain for the user.
 type candidate struct {
@@ -315,19 +302,20 @@ func (d *Decider) decision(trigger collect.Event, p Popup, delay time.Duration, 
 	return decision
 }
 
-// userValue returns a number from 0 up to userValues that the SHA-256 of userKey determines.
-// It is the same for every popup, so a user takes part in at most one of the comparisons that reserve different values.
+// userValues is the number of values into which userValue divides the users.
+const userValues = 100
+
+// userValue returns the value, from 0 to 99, by which comparisons reserve the user whose key is userKey.
 func userValue(userKey string) int {
 	return int(hash(userKey) % userValues)
 }
 
-// inControlGroup reports whether the SHA-256 of popupID and userKey puts the user in the control group rather than the treatment group.
-// It depends on popupID, so that the users who saw a popup are spread evenly over the two groups of the next comparison with the same values.
+// inControlGroup reports whether a user who takes part in the comparison of a popup is in its control group.
 func inControlGroup(popupID, userKey string) bool {
+	// With popupID in the hash, the users who saw a popup spread evenly over the groups of the next one.
 	return hash(popupID+userKey)%2 == 1
 }
 
-// hash returns the first 8 bytes of the SHA-256 of s as an integer.
 func hash(s string) uint64 {
 	sum := sha256.Sum256([]byte(s))
 	return binary.BigEndian.Uint64(sum[:8])

@@ -105,7 +105,7 @@ For a popup whose effect is compared, after the start of the delivery period, th
 
 ### Results page
 
-Until the time of the verdict, the delivery server shows the time of the verdict in addition to the table and the difference in conversion rates decided in DD: Comparing effectiveness. After that time, the delivery server shows the verdict next to the difference in conversion rates. When it reports a drift of the ratio, the delivery server shows, above the table, that the numbers of users of the two groups differ by more than chance is likely to explain, and the share of each group.
+Until the time of the verdict, the delivery server shows the time of the verdict in addition to the table and the difference in conversion rates decided in DD: Comparing effectiveness. After that time, the delivery server shows the verdict next to the difference in conversion rates. When it reports a drift of the ratio, the delivery server shows, above the table, that the numbers of users of the two groups differ by more than chance is likely to explain.
 
 ## References
 

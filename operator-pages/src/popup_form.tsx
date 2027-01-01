@@ -130,7 +130,7 @@ function previewImageUrl(popup: Popup, chosen: ChosenImage | undefined) {
   return /^https:\/\//i.test(url) ? url : '';
 }
 
-/** Returns what the choice between comparing the effect and delivering to every user means for the users. */
+/** Returns the text below the choice between comparing the effect and delivering to every user. */
 function comparisonNote(popup: Popup, locked: boolean) {
   if (locked) {
     return 'This choice and the percentage cannot change after the delivery starts, because changing them after seeing the results makes wrong conclusions more frequent. To deliver the popup to every user, or to compare it at another percentage, register a new popup with the same content.';
@@ -160,7 +160,7 @@ export function PopupForm() {
   const [error, setError] = useState<Error>();
   const navigate = useNavigate();
   const invalid = error instanceof InvalidValueError ? error : undefined;
-  // The input for the percentage is absent from the form for a popup that is delivered to every user.
+  // The form has the input for the percentage only when the effect is compared.
   const shownAtInput =
     invalid && (invalid.field !== 'treatment_percent' || popup.compares);
 

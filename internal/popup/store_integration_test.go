@@ -14,7 +14,7 @@ import (
 	"github.com/0muji4/madeleine/internal/pgtest"
 )
 
-// comparison returns a popup that is shown to percent of the users from the day from to the day to of January 2027.
+// comparison returns a popup with a treatment group of percent, delivered from the day from to the day to of January 2027.
 func comparison(percent, from, to int) Popup {
 	return Popup{
 		Headline:         "Year-end sale now on",
@@ -32,11 +32,12 @@ func comparison(percent, from, to int) Popup {
 // reserved returns the values that the popup whose ID is id has reserved, in ascending order.
 func reserved(t *testing.T, pool *pgxpool.Pool, id string) []int16 {
 	t.Helper()
-	p, err := getPopup(t.Context(), pool, id)
-	if err != nil {
-		t.Fatalf("getPopup(%q) failed: %v", id, err)
+	var values []int16
+	if err := pool.QueryRow(t.Context(), `SELECT reserved_values FROM popups WHERE popup_id = $1`, id).Scan(&values); err != nil {
+		t.Fatalf("reading the reserved values of the popup %q: %v", id, err)
 	}
-	return slices.Sorted(slices.Values(p.ReservedValues))
+	slices.Sort(values)
+	return values
 }
 
 // valuesBetween returns the values from first to last.
@@ -144,7 +145,7 @@ func TestInsertPopupReservesDifferentValuesAtTheSameTime(t *testing.T) {
 	}
 	var got []int16
 	for _, p := range popups {
-		got = append(got, p.ReservedValues...)
+		got = append(got, reserved(t, pool, p.ID)...)
 	}
 	slices.Sort(got)
 	if want := valuesBetween(0, 99); len(popups) != wantRegistered || !slices.Equal(got, want) {
@@ -158,7 +159,7 @@ func TestUpdatePopupReservesValuesAgainBeforeTheStart(t *testing.T) {
 	registerPopup(t, pool, comparison(10, 1, 7))
 	p := comparison(20, 8, 14)
 	p.ID = registerPopup(t, pool, p)
-	// The comparison reserved the values 20 to 59. Values of another comparison in the new period are not available to it.
+	// This comparison reserves the values 60 to 79 in the new period.
 	registerPopup(t, pool, comparison(10, 15, 21))
 	p.StartsAt, p.EndsAt, p.TreatmentPercent = comparison(0, 15, 0).StartsAt, comparison(0, 0, 21).EndsAt, 40
 

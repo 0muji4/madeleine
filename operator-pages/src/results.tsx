@@ -21,12 +21,11 @@ export function Results() {
     <>
       <PageHeading title={`Results: ${results.headline}`} />
       <Stack spacing={2}>
-        {results.control_share && (
+        {results.ratio_drifted && (
           <Alert severity="warning">
-            The treatment group has {results.treatment_share} of the users and
-            the control group {results.control_share}, although both are chosen
-            at the same percentage. Find the cause, such as an SDK that fails to
-            count one of the groups, before you use the verdict.
+            The sizes of the two groups differ by more than chance is likely to
+            explain. Find the cause, such as an SDK that fails to count one of
+            the groups, before you use the verdict.
           </Alert>
         )}
         {results.verdict && (

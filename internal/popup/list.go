@@ -22,7 +22,7 @@ type listedPopup struct {
 	RedisplayDays int    `json:"redisplay_days"`
 	Priority      string `json:"priority"`
 	Audience      string `json:"audience"`
-	// TreatmentPercent is 0 if the popup is delivered to every user, without a comparison.
+	// TreatmentPercent is 0 if the popup is delivered to every user.
 	TreatmentPercent int `json:"treatment_percent"`
 }
 

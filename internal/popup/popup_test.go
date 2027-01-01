@@ -206,7 +206,7 @@ func TestParsePopupRejectsInvalidValues(t *testing.T) {
 }
 
 func TestUserValue(t *testing.T) {
-	// The values are the first 8 bytes of the SHA-256 of the user key modulo 100, computed separately.
+	// The expected values are computed separately.
 	tests := []struct {
 		userKey string
 		want    int
@@ -224,7 +224,7 @@ func TestUserValue(t *testing.T) {
 }
 
 func TestInControlGroup(t *testing.T) {
-	// The groups are the first 8 bytes of the SHA-256 of the popup ID and the user key modulo 2, computed separately.
+	// The expected values are computed separately.
 	tests := []struct {
 		popupID string
 		userKey string

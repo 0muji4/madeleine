@@ -92,7 +92,7 @@ Therefore, this DD adopts the chosen design, which treats the two groups the sam
 
 The popup registration and edit pages have the choices "Compare the effect" and "Deliver to every user". When the marketer chooses "Compare the effect", an input field for the percentage of the treatment group appears. The marketer enters an integer from 1 to 50. From the entered percentage, the page computes and shows the percentage of the control group and that of the users who do not take part in the comparison.
 
-The delivery server stores the percentage of the treatment group and the list of reserved values in columns of the popup, and leaves the two columns empty for a popup delivered to every user. The percentage of the control group is the same as that of the treatment group, so it is not stored.
+The delivery server stores the list of reserved values in a column of the popup, and leaves the column empty for a popup delivered to every user. The two groups each have half of the values, so the percentage of each group is half of the number of values, and is not stored.
 
 For popups whose delivery period has started, the delivery server makes the choices and the percentage field of the edit page read-only and shows the reason. The delivery server also rejects requests that change either of them under the same condition.
 

@@ -41,7 +41,7 @@ func NewPages(pool *pgxpool.Pool, location *time.Location) *Pages {
 // popupForm is what the script needs to draw the form for registering or changing a popup.
 type popupForm struct {
 	Popup enteredPopup `json:"popup"`
-	// ComparisonLocked is whether the choice to compare the effect and the percentage of the treatment group can no longer change.
+	// ComparisonLocked is whether Popup.Compares and Popup.TreatmentPercent can no longer change.
 	ComparisonLocked bool `json:"comparison_locked"`
 	// ConversionLocked is whether the conversion event and the conversion window can no longer change.
 	ConversionLocked bool `json:"conversion_locked"`
@@ -158,13 +158,12 @@ func (p *Pages) checkLocks(current, popup Popup) error {
 }
 
 // started reports whether the delivery of the registered popup current has started.
-// From then on, the users of its groups are being compared, so the percentage of its treatment group can no longer change.
 func (p *Pages) started(current Popup) bool {
 	return current.ID != "" && !p.now().Before(current.StartsAt)
 }
 
 // conversionLocked reports whether the conversion event and the conversion window of current can no longer change.
-// After the delivery of a popup whose effect is compared starts, a marketer who sees the results could choose them to find a difference.
+// Once a comparison starts, a marketer who sees the results could choose them to find a difference.
 func (p *Pages) conversionLocked(current Popup) bool {
 	return p.started(current) && current.TreatmentPercent > 0
 }

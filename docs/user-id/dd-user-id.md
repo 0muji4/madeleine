@@ -2,7 +2,7 @@
 
 ## Background
 
-PRD: Linking user IDs requires the delivery server to accept links between visitor IDs and user IDs (R1), and to record the events of all visitor IDs linked to the same user ID, including the events before the link, as the events of one user (R2). In addition, the delivery server records events that arrive after a logout, or after a login with a different user ID, as the events of a different user from before (R3). It also shows the events of the user with a specified user ID, in all browsers combined (R4).
+PRD: Linking user IDs requires the delivery server to accept links between visitor IDs and user IDs (R1), and to record the events of all visitor IDs linked to the same user ID, including the events before the link, as the events of one user (R2). In addition, the delivery server records events that arrive after a logout, or after a login with a different user ID, as the events of a different user from before (R3). It also shows the events of the user with a specified user ID, in all browsers combined (R4), and narrows the list to the users with a specified visitor ID or user ID (R5).
 
 The current delivery server computes the occurrences in behavior conditions and the session start from the events of a single visitor ID, and whether a popup has already been shown from the rows of a single visitor ID in the table of shown popups. To meet R2, the delivery server needs to count the records of multiple visitor IDs together. On the other hand, to meet R3, the delivery server needs to split the records of a single visitor ID at the time of a logout or of a login with a different user ID and count them separately. That is, the unit that the delivery server counts changes from a visitor ID to a set of periods that divide the records of visitor IDs by time.
 
@@ -122,13 +122,15 @@ The delivery server finds the number of events and the occurrence time of the la
 
 In a local environment with 1.5 million events from 10,000 visitor IDs in one month and 1 million periods, building one page of the list for one week takes about 4 ms.
 
+When the marketer specifies an ID, the delivery server reads only the visitor IDs that match it in step 1 (R5). For a visitor ID, that is the visitor ID itself. For a user ID, the delivery server finds the visitor IDs in the link table, and keeps those that have events in the periods of that user. When the marketer specifies both IDs, the delivery server shows the user that matches both. In the same environment, building the narrowed list for one week takes less than 1 ms, even for a user ID with 30 visitor IDs.
+
+If no event within 2 months has the specified visitor ID, or if the specified user ID has no period, the delivery server shows so below the input of that ID. If the user exists but has no events within the specified dates, it shows in the list that there are no events. This distinction lets the marketer tell a mistyped ID from a user who did not use the website within those dates.
+
 ### Events of a user
 
-When the marketer enters a user ID in the search box or chooses a user ID from the list, the delivery server shows the page with the events of that user.
+When the marketer chooses a user ID from the list, the delivery server shows the page with the events of that user.
 
 For each period of this user, the delivery server looks up the existing index of the events table by visitor ID and time range, and reads the events within 2 months of their occurrence from the newest. The delivery server merges the events of all periods and shows them 100 at a time from the newest, each with its visitor ID. In a local environment with 1 million periods and 1.5 million events, this query takes about 1 ms for a user with one period and about 6 ms for a user whose events are split into 30 periods.
-
-If the user ID entered in the search box has no period, the delivery server shows that it found no user. If the user exists but has no events within 2 months, it shows that there are no events. This distinction lets the marketer tell a mistyped user ID from a member who has not used the website recently.
 
 When the marketer chooses a visitor ID from the list, the delivery server shows the events of that visitor ID, as decided in DD: Retaining and viewing events. To each event, it adds the user ID of the period that contains the occurrence time.
 

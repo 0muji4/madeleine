@@ -407,19 +407,90 @@ func TestEventsHandlerShowsEventsOfSeveralPeriodsInPages(t *testing.T) {
 	}
 }
 
-func TestEventsHandlerRejectsUnknownIDs(t *testing.T) {
+func TestUsersHandlerListsOnlyUsersWithTheID(t *testing.T) {
 	t.Parallel()
 	handler := newHandler(t, familyEvents())
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/users/u-1002", nil))
-
-	var got struct{ Field string }
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decoding the response %q: %v", rec.Body, err)
+	phone := shownUser{VisitorID: "v-5e21", UserID: "u-1001", Events: 2, LastEventAt: "2026-12-20 10:02:00"}
+	pc := shownUser{VisitorID: "v-7f3a", UserID: "u-1001", Events: 2, LastEventAt: "2026-12-20 20:00:00"}
+	family := shownUser{VisitorID: "v-7f3a", Events: 1, LastEventAt: "2026-12-21 09:00:00"}
+	tests := []struct {
+		name, query string
+		want        []shownUser
+	}{
+		{name: "empty IDs", query: "from=2026-12-19&to=2026-12-21&visitor_id=&user_id=", want: []shownUser{phone, pc, family}},
+		{name: "visitor ID", query: "from=2026-12-19&to=2026-12-21&visitor_id=v-7f3a", want: []shownUser{pc, family}},
+		{name: "user ID", query: "from=2026-12-19&to=2026-12-21&user_id=u-1001", want: []shownUser{phone, pc}},
+		{name: "both IDs", query: "from=2026-12-19&to=2026-12-21&visitor_id=v-7f3a&user_id=u-1001", want: []shownUser{pc}},
+		{name: "IDs with spaces around them", query: "from=2026-12-19&to=2026-12-21&visitor_id=+v-7f3a+&user_id=+u-1001+", want: []shownUser{pc}},
+		{name: "user ID in the default period", query: "user_id=u-1001", want: []shownUser{phone, pc}},
+		// Only the family member used v-7f3a on this day.
+		{name: "no events of the user in the period", query: "from=2026-12-21&to=2026-12-21&user_id=u-1001", want: []shownUser{}},
+		{name: "no events of the visitor in the period", query: "from=2026-12-21&to=2026-12-21&visitor_id=v-5e21", want: []shownUser{}},
 	}
-	if rec.Code != http.StatusBadRequest || got.Field != "id" {
-		t.Errorf("GET /api/users/u-1002: status = %d, field = %q, want %d and %q", rec.Code, got.Field, http.StatusBadRequest, "id")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := getUsers(t, handler, tt.query).Users
+
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("GET /api/users?%s mismatch (-want +got):\n%s", tt.query, diff)
+			}
+		})
+	}
+}
+
+func TestUsersHandlerKeepsTheUserIDBetweenPages(t *testing.T) {
+	t.Parallel()
+	var events []collect.Event
+	for i := range 103 {
+		events = append(events, collect.Event{
+			ID:         fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+			VisitorID:  fmt.Sprintf("VISITOR%03d", i%102),
+			UserID:     "MEMBER",
+			Name:       "page_view",
+			Params:     map[string]any{},
+			URL:        "/items/123",
+			OccurredAt: time.Date(2026, 12, 7, 10, 0, i, 0, jst),
+			ReceivedAt: time.Date(2026, 12, 7, 10, 0, i, 0, jst),
+		})
+	}
+	// In the period, only another user used VISITOR000.
+	events[102].UserID = "OTHER"
+	events[0].OccurredAt = time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
+	events[0].ReceivedAt = events[0].OccurredAt
+	handler := newHandler(t, events)
+
+	first := getUsers(t, handler, "from=2026-12-07&to=2026-12-07&user_id=MEMBER")
+	second := getUsers(t, handler, first.Next)
+
+	if len(first.Users) != 100 || first.Users[0].VisitorID != "VISITOR001" {
+		t.Errorf("the first page lists %d users from %v, want 100 from VISITOR001", len(first.Users), first.Users[:min(len(first.Users), 1)])
+	}
+	if got := second.Users; len(got) != 1 || got[0].VisitorID != "VISITOR101" || second.Next != "" {
+		t.Errorf("the second page lists %v and has the next page %q, want only VISITOR101 and none", got, second.Next)
+	}
+}
+
+func TestUsersHandlerRejectsUnknownIDs(t *testing.T) {
+	t.Parallel()
+	handler := newHandler(t, familyEvents())
+	for query, wantField := range map[string]string{
+		"visitor_id=v-0000":                "visitor_id",
+		"user_id=u-1002":                   "user_id",
+		"visitor_id=v-7f3a&user_id=u-1002": "user_id",
+	} {
+		t.Run(query, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/users?"+query, nil))
+
+			var got struct{ Field string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decoding the response %q: %v", rec.Body, err)
+			}
+			if rec.Code != http.StatusBadRequest || got.Field != wantField {
+				t.Errorf("GET /api/users?%s: status = %d, field = %q, want %d and %q", query, rec.Code, got.Field, http.StatusBadRequest, wantField)
+			}
+		})
 	}
 }
 

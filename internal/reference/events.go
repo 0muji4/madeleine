@@ -39,16 +39,6 @@ type shownEvent struct {
 
 // UserEvents returns the events of the user whose user ID is id in the path.
 func (p *Pages) UserEvents(w http.ResponseWriter, r *http.Request) {
-	has, err := record.HasUser(r.Context(), p.pool, r.PathValue("id"))
-	if err != nil {
-		log.Printf("reference: finding a user: %v", err)
-		http.Error(w, "finding the user failed", http.StatusInternalServerError)
-		return
-	}
-	if !has {
-		api.WriteInvalid(w, "id", "No user has this user ID.")
-		return
-	}
 	p.writeEvents(w, r, record.ListUserEvents)
 }
 

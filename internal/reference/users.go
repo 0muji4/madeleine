@@ -1,10 +1,11 @@
 package reference
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
+	"strings"
 	"time"
 
 	"github.com/0muji4/madeleine/internal/api"
@@ -39,6 +40,7 @@ type shownUser struct {
 }
 
 // Users returns the users with events in the specified period, or in the last defaultDays days if the request specifies none.
+// If the request specifies a visitor ID or a user ID, it returns only the users with that ID.
 func (p *Pages) Users(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	from, to := q.Get("from"), q.Get("to")
@@ -66,8 +68,21 @@ func (p *Pages) Users(w http.ResponseWriter, r *http.Request) {
 		api.WriteInvalid(w, "from", fmt.Sprintf("This page shows the events of the past %d months. Enter %s or later.", retention.Months, firstDay.Format(time.DateOnly)))
 		return
 	}
-	// The first day can start before oldest. Read from oldest, so that the list does not change when old monthly tables are dropped.
-	users, err := record.ListUsers(r.Context(), p.pool, laterOf(start, oldest), last.AddDate(0, 0, 1), q.Get("after"), pageSize+1)
+	filter := record.UserFilter{
+		// The first day can start before oldest. Read from oldest, so that the list does not change when old monthly tables are dropped.
+		Start:     laterOf(start, oldest),
+		End:       last.AddDate(0, 0, 1),
+		VisitorID: strings.TrimSpace(q.Get("visitor_id")),
+		UserID:    strings.TrimSpace(q.Get("user_id")),
+	}
+	users, err := record.ListUsers(r.Context(), p.pool, filter, q.Get("after"), pageSize+1)
+	if err == nil && len(users) == 0 {
+		var field, message string
+		if field, message, err = p.unknownID(r.Context(), filter, oldest); field != "" {
+			api.WriteInvalid(w, field, message)
+			return
+		}
+	}
 	if err != nil {
 		log.Printf("reference: listing users: %v", err)
 		http.Error(w, "listing users failed", http.StatusInternalServerError)
@@ -81,7 +96,10 @@ func (p *Pages) Users(w http.ResponseWriter, r *http.Request) {
 			visitorIDs++
 		}
 		if visitorIDs > pageSize {
-			list.Next = url.Values{"from": {from}, "to": {to}, "after": {users[i-1].VisitorID}}.Encode()
+			q.Set("from", from)
+			q.Set("to", to)
+			q.Set("after", users[i-1].VisitorID)
+			list.Next = q.Encode()
 			break
 		}
 		list.Users = append(list.Users, shownUser{
@@ -92,6 +110,29 @@ func (p *Pages) Users(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	api.WriteJSON(w, http.StatusOK, list)
+}
+
+// unknownID returns the field with an ID that no user has, and a message that says so. The field is empty if there is none.
+func (p *Pages) unknownID(ctx context.Context, filter record.UserFilter, oldest time.Time) (field, message string, err error) {
+	if filter.VisitorID != "" {
+		has, err := record.HasVisitor(ctx, p.pool, filter.VisitorID, oldest)
+		if err != nil {
+			return "", "", err
+		}
+		if !has {
+			return "visitor_id", fmt.Sprintf("No events in the past %d months have this visitor ID.", retention.Months), nil
+		}
+	}
+	if filter.UserID != "" {
+		has, err := record.HasUser(ctx, p.pool, filter.UserID)
+		if err != nil {
+			return "", "", err
+		}
+		if !has {
+			return "user_id", "No user has this user ID.", nil
+		}
+	}
+	return "", "", nil
 }
 
 func laterOf(a, b time.Time) time.Time {

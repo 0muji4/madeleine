@@ -6,14 +6,13 @@ import {
   TableRow,
   TextField,
 } from '@mui/material';
-import type {ReactNode, SubmitEvent} from 'react';
+import type {ReactNode} from 'react';
 import {
   Form,
   Link as RouterLink,
   type LoaderFunctionArgs,
   useLoaderData,
   useLocation,
-  useNavigate,
   useParams,
   useSearchParams,
 } from 'react-router';
@@ -27,15 +26,19 @@ import {
 import {DataTable, NumberCell} from './data_table.js';
 import {PageHeading} from './page_heading.js';
 
-/** What the delivery server returned, or the error if it rejected a value in the URL. */
-interface Loaded<T> {
-  list?: T;
+/** The users that the delivery server returned, or the error if it rejected a value in the URL. */
+interface LoadedUsers {
+  list?: UserList;
   error?: InvalidValueError;
 }
 
-async function load<T>(path: string): Promise<Loaded<T>> {
+/** Requests the users that the URL selects. Without a period, the delivery server chooses one. */
+export async function loadUsers({
+  request,
+}: LoaderFunctionArgs): Promise<LoadedUsers> {
+  const {search} = new URL(request.url);
   try {
-    return {list: await getJson<T>(path)};
+    return {list: await getJson<UserList>(`/api/users${search}`)};
   } catch (error) {
     if (error instanceof InvalidValueError) {
       return {error};
@@ -44,72 +47,27 @@ async function load<T>(path: string): Promise<Loaded<T>> {
   }
 }
 
-/** Requests the users in the period of the URL. Without a period, the delivery server chooses one. */
-export function loadUsers({
-  request,
-}: LoaderFunctionArgs): Promise<Loaded<UserList>> {
-  const {search} = new URL(request.url);
-  return load(`/api/users${search}`);
-}
-
-interface UserSearchProps {
-  /** The ID that the delivery server rejected. */
-  id?: string;
-  error?: InvalidValueError;
-}
-
-/** The form that opens the events of the user with the entered user ID. */
-function UserSearch({id, error}: UserSearchProps) {
-  const navigate = useNavigate();
-  const open = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const entered = new FormData(event.currentTarget).get('id') as string;
-    void navigate(`/users/${encodeURIComponent(entered.trim())}`);
-  };
-  return (
-    <Stack
-      component="form"
-      role="search"
-      onSubmit={open}
-      direction={{xs: 'column', sm: 'row'}}
-      spacing={2}
-      sx={{alignItems: 'start'}}
-    >
-      <TextField
-        name="id"
-        label="User ID"
-        defaultValue={id}
-        required
-        error={error !== undefined}
-        helperText={error?.message}
-        sx={{width: {xs: '100%', sm: 360}}}
-      />
-      <Button type="submit" variant="contained" size="large">
-        Find the user
-      </Button>
-    </Stack>
-  );
-}
-
-interface DateFieldProps extends Loaded<UserList> {
-  name: 'from' | 'to';
+interface FilterFieldProps extends LoadedUsers {
+  name: 'visitor_id' | 'user_id' | 'from' | 'to';
   label: string;
 }
 
-/** An input for a day of the period, with the day of the list, or the rejected one in the URL. */
-function DateField({name, label, list, error}: DateFieldProps) {
+/** An input for an ID or a day, with the value in the URL. Without a day in the URL, it has the one that the delivery server chose. */
+function FilterField({name, label, list, error}: FilterFieldProps) {
   const [query] = useSearchParams();
   const invalid = error?.field === name;
+  const isDay = name === 'from' || name === 'to';
   return (
     <TextField
-      type="date"
+      type={isDay ? 'date' : 'text'}
       name={name}
       label={label}
-      defaultValue={list?.[name] ?? query.get(name) ?? ''}
-      required
+      defaultValue={(isDay && list?.[name]) || query.get(name) || ''}
+      required={isDay}
       error={invalid}
       helperText={invalid && error.message}
-      slotProps={{inputLabel: {shrink: true}}}
+      slotProps={{inputLabel: {shrink: isDay || undefined}}}
+      sx={{width: {sm: isDay ? 170 : 300}}}
     />
   );
 }
@@ -155,24 +113,41 @@ function UserId({id}: {id: string}) {
 
 /** The page with the users who had events in a period. */
 export function Users() {
-  const {list, error} = useLoaderData<Loaded<UserList>>();
+  const {list, error} = useLoaderData<LoadedUsers>();
   // The key gives the inputs the period of the new list when the operator opens another one.
   const {key} = useLocation();
   return (
     <>
       <PageHeading title="Users" />
       <Stack spacing={3}>
-        <UserSearch />
         <Stack
           key={key}
           component={Form}
           direction={{xs: 'column', sm: 'row'}}
           spacing={2}
-          sx={{alignItems: 'start'}}
+          useFlexGap
+          sx={{alignItems: {xs: 'stretch', sm: 'start'}, flexWrap: 'wrap'}}
         >
-          <DateField name="from" label="From" list={list} error={error} />
-          <DateField name="to" label="To" list={list} error={error} />
-          <Button type="submit" variant="contained" size="large">
+          <FilterField
+            name="visitor_id"
+            label="Visitor ID"
+            list={list}
+            error={error}
+          />
+          <FilterField
+            name="user_id"
+            label="User ID"
+            list={list}
+            error={error}
+          />
+          <FilterField name="from" label="From" list={list} error={error} />
+          <FilterField name="to" label="To" list={list} error={error} />
+          <Button
+            type="submit"
+            variant="contained"
+            size="large"
+            sx={{height: 56}}
+          >
             Show
           </Button>
         </Stack>
@@ -181,7 +156,7 @@ export function Users() {
             <DataTable
               headers={['Visitor ID', 'User ID', 'Last event at']}
               numberHeaders={['Events']}
-              empty="No users had events in this period."
+              empty="No events in this period. Choose a longer period."
             >
               {list.users.map(
                 ({visitor_id, user_id, events, last_event_at}) => (
@@ -212,9 +187,9 @@ export function Users() {
 export function loadUserEvents({
   params,
   request,
-}: LoaderFunctionArgs): Promise<Loaded<EventList>> {
+}: LoaderFunctionArgs): Promise<EventList> {
   const {search} = new URL(request.url);
-  return load(`/api/users/${encodeURIComponent(params.id!)}${search}`);
+  return getJson(`/api/users/${encodeURIComponent(params.id!)}${search}`);
 }
 
 /** Requests the events of the visitor with the visitor ID in the URL. */
@@ -276,20 +251,16 @@ function EventTable({list, idHeader, idOf}: EventTableProps) {
 /** The page with the events of a user in all browsers. */
 export function UserEvents() {
   const {id} = useParams();
-  const {list, error} = useLoaderData<Loaded<EventList>>();
-  const {key} = useLocation();
+  const list = useLoaderData<EventList>();
   return (
     <>
-      <PageHeading title={list ? `User ID: ${id}` : 'Users'} />
+      <PageHeading title={`User ID: ${id}`} />
       <Stack spacing={3}>
-        {error && <UserSearch key={key} id={id} error={error} />}
-        {list && (
-          <EventTable
-            list={list}
-            idHeader="Visitor ID"
-            idOf={event => <VisitorId id={event.visitor_id} />}
-          />
-        )}
+        <EventTable
+          list={list}
+          idHeader="Visitor ID"
+          idOf={event => <VisitorId id={event.visitor_id} />}
+        />
       </Stack>
     </>
   );

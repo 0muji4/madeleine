@@ -2,6 +2,7 @@ package record
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,13 +22,34 @@ type VisitorUser struct {
 	LastOccurredAt time.Time
 }
 
-// ListUsers returns, in order of visitor ID, the users of up to limit visitor IDs that come after after and have events at or after start and before end.
-func ListUsers(ctx context.Context, pool *pgxpool.Pool, start, end time.Time, after string, limit int) ([]VisitorUser, error) {
+// UserFilter selects users by their events and IDs.
+type UserFilter struct {
+	// Start and End select the users with events at or after Start and before End.
+	Start, End time.Time
+	// VisitorID and UserID select the users with these IDs. An empty ID selects all users.
+	VisitorID, UserID string
+}
+
+// ListUsers returns, in order of visitor ID, the users that filter selects, of up to limit visitor IDs that come after after.
+func ListUsers(ctx context.Context, pool *pgxpool.Pool, filter UserFilter, after string, limit int) ([]VisitorUser, error) {
+	args := []any{filter.Start, filter.End, after, limit}
+	// Add only the conditions in use, because PostgreSQL may not use an index for a condition such as "$5 = '' OR visitor_id = $5".
+	var join, ofEvents, ofPeriods string
+	if filter.VisitorID != "" {
+		args = append(args, filter.VisitorID)
+		ofEvents += fmt.Sprintf(" AND visitor_id = $%d", len(args))
+	}
+	if filter.UserID != "" {
+		args = append(args, filter.UserID)
+		join = "JOIN user_periods AS p USING (visitor_id)"
+		ofPeriods = fmt.Sprintf(" AND p.user_id = $%d", len(args))
+		ofEvents += ofPeriods + " AND occurred_at >= p.started_at AND (p.ended_at IS NULL OR occurred_at < p.ended_at)"
+	}
 	rows, err := pool.Query(ctx, `
 		SELECT visitors.visitor_id, coalesce(p.user_id, ''), sum(in_period.events)::bigint, max(in_period.last_occurred_at)
 		FROM (
-			SELECT visitor_id FROM events
-			WHERE occurred_at >= $1 AND occurred_at < $2 AND visitor_id > $3
+			SELECT visitor_id FROM events `+join+`
+			WHERE occurred_at >= $1 AND occurred_at < $2 AND visitor_id > $3`+ofEvents+`
 			GROUP BY visitor_id
 			ORDER BY visitor_id
 			LIMIT $4
@@ -41,13 +63,20 @@ func ListUsers(ctx context.Context, pool *pgxpool.Pool, start, end time.Time, af
 				AND occurred_at >= greatest($1, p.started_at)
 				AND occurred_at < least($2, p.ended_at)
 		) AS in_period
-		WHERE in_period.events > 0
+		WHERE in_period.events > 0`+ofPeriods+`
 		GROUP BY visitors.visitor_id, p.user_id
-		ORDER BY visitors.visitor_id, p.user_id`, start, end, after, limit)
+		ORDER BY visitors.visitor_id, p.user_id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[VisitorUser])
+}
+
+// HasVisitor reports whether an event of the visitor visitorID occurred at or after oldest.
+func HasVisitor(ctx context.Context, pool *pgxpool.Pool, visitorID string, oldest time.Time) (bool, error) {
+	var has bool
+	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM events WHERE visitor_id = $1 AND occurred_at >= $2)", visitorID, oldest).Scan(&has)
+	return has, err
 }
 
 // HasUser reports whether an event of the user ID userID was recorded.

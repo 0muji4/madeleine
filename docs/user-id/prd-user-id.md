@@ -48,7 +48,7 @@ After a logout, another person may use the browser. If the link remained, the de
 
 #### R4 The delivery server shows the events of the user with a specified user ID, in all browsers combined, from the newest.
 
-These are the events that R2 and R3 determine to be the events of that user. The marketer specifies the user by entering the user ID or by choosing the user ID from the list. Therefore, the list shows, next to each visitor ID, the user ID of the user who used it. If multiple users used the same visitor ID, each user has a row. When the marketer chooses a visitor ID from the list, the delivery server shows the events of that visitor ID, as it does now. Table 3 shows an example in which the member in Table 2 logs out on the PC at 12-22 09:00, and a family member then views the website on the same PC.
+These are the events that R2 and R3 determine to be the events of that user. The marketer specifies the user by choosing the user ID from the list. Therefore, the list shows, next to each visitor ID, the user ID of the user who used it. If multiple users used the same visitor ID, each user has a row. When the marketer chooses a visitor ID from the list, the delivery server shows the events of that visitor ID, as it does now. Table 3 shows an example in which the member in Table 2 logs out on the PC at 12-22 09:00, and a family member then views the website on the same PC.
 
 | Specified ID | Events that the delivery server shows |
 | --- | --- |
@@ -56,6 +56,15 @@ These are the events that R2 and R3 determine to be the events of that user. The
 | v-7f3a | All events on the PC (v-7f3a), both those of the member and those of the family member after the member logged out |
 
 With each event, the delivery server also shows the visitor ID when the marketer specifies a user ID, and the user ID when the marketer specifies a visitor ID, so that the marketer can tell in which browser each event occurred and whose it is.
+
+#### R5 The delivery server narrows the list to the users with a specified visitor ID or user ID.
+
+The list holds about 1 million users even for one day, so the marketer cannot find one of them by eye. A marketer who received an inquiry from a member knows the user ID of that member. A user who is not logged in has only a visitor ID. Therefore, the marketer can specify either ID. Table 4 shows an example for the users in Table 3.
+
+| Specified ID | Rows of the list |
+| --- | --- |
+| u-1001 | The member on the PC (v-7f3a) and the member on the smartphone (v-5e21) |
+| v-7f3a | The member and the family member, who both used the PC (v-7f3a) |
 
 ## Out of scope
 

@@ -4,8 +4,9 @@ import {open, serve} from './fake_server.js';
 
 const operator = {name: 'Hanako Tanaka'};
 const period = 'from=2026-12-07&to=2026-12-08';
-const visitor = (id: string) => ({
-  id,
+const user = (visitor_id: string, user_id = '') => ({
+  visitor_id,
+  user_id,
   events: 1250,
   last_event_at: '2026-12-08 10:01:15',
 });
@@ -18,26 +19,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the list of visitors', () => {
+describe('the list of users', () => {
   it('shows the period that the delivery server chose, and then the one that the operator enters', async () => {
     serve({
       '/api/operator': Response.json(operator),
-      '/api/visitors': Response.json({
+      '/api/users': Response.json({
         from: '2026-12-15',
         to: '2026-12-21',
-        visitors: [visitor('v-9e11')],
+        users: [user('v-9e11')],
         next: '',
       }),
-      [`/api/visitors?${period}`]: Response.json({
+      [`/api/users?${period}`]: Response.json({
         ...days,
-        visitors: [visitor('v-7f3a'), visitor('v/2c 9d')],
+        users: [user('v-7f3a', 'u/1 2'), user('v/2c 9d')],
         next: '',
       }),
     });
-    open('/visitors');
+    open('/users');
     const cells = await screen.findAllByRole('cell');
     expect(cells.map(cell => cell.textContent)).toEqual([
       'v-9e11',
+      'Not logged in',
       '2026-12-08 10:01:15',
       '1,250',
     ]);
@@ -51,10 +53,14 @@ describe('the list of visitors', () => {
     fireEvent.submit(input(/From/).form!);
 
     await screen.findByRole('link', {name: 'v-7f3a'});
-    const links = ['v-7f3a', 'v/2c 9d'].map(name =>
+    const links = ['v-7f3a', 'u/1 2', 'v/2c 9d'].map(name =>
       screen.getByRole('link', {name}).getAttribute('href'),
     );
-    expect(links).toEqual(['/visitors/v-7f3a', '/visitors/v%2F2c%209d']);
+    expect(links).toEqual([
+      '/users/visitors/v-7f3a',
+      '/users/u%2F1%202',
+      '/users/visitors/v%2F2c%209d',
+    ]);
     expect([input(/From/).value, input(/To/).value]).toEqual([
       '2026-12-07',
       '2026-12-08',
@@ -66,18 +72,18 @@ describe('the list of visitors', () => {
     const next = `after=v-7f3a&${period}`;
     serve({
       '/api/operator': Response.json(operator),
-      [`/api/visitors?${period}`]: Response.json({
+      [`/api/users?${period}`]: Response.json({
         ...days,
-        visitors: [visitor('v-7f3a')],
+        users: [user('v-7f3a')],
         next,
       }),
-      [`/api/visitors?${next}`]: Response.json({
+      [`/api/users?${next}`]: Response.json({
         ...days,
-        visitors: [visitor('v-9e11')],
+        users: [user('v-9e11')],
         next: '',
       }),
     });
-    open(`/visitors?${period}`);
+    open(`/users?${period}`);
 
     fireEvent.click(await screen.findByRole('link', {name: 'Next page'}));
 
@@ -85,33 +91,33 @@ describe('the list of visitors', () => {
     expect(input(/From/).value).toBe('2026-12-07');
   });
 
-  it('says that no visitors had events', async () => {
+  it('says that no users had events', async () => {
     serve({
       '/api/operator': Response.json(operator),
-      [`/api/visitors?${period}`]: Response.json({
+      [`/api/users?${period}`]: Response.json({
         ...days,
-        visitors: [],
+        users: [],
         next: '',
       }),
     });
 
-    open(`/visitors?${period}`);
+    open(`/users?${period}`);
 
     const cell = await screen.findByRole('cell');
-    expect(cell.textContent).toBe('No visitors had events in this period.');
+    expect(cell.textContent).toBe('No users had events in this period.');
   });
 
   it('shows below the input why the delivery server rejects a day', async () => {
     const message = 'The last day is before the first day.';
     serve({
       '/api/operator': Response.json(operator),
-      [`/api/visitors?${period}`]: Response.json(
+      [`/api/users?${period}`]: Response.json(
         {field: 'to', message},
         {status: 400},
       ),
     });
 
-    open(`/visitors?${period}`);
+    open(`/users?${period}`);
 
     await screen.findByText(message);
     expect(input(/To/).getAttribute('aria-invalid')).toBe('true');
@@ -119,10 +125,12 @@ describe('the list of visitors', () => {
   });
 });
 
-describe('the events of a visitor', () => {
+describe('the events of a user', () => {
   it('shows the events in pages', async () => {
     const event = {
       id: '1',
+      visitor_id: 'v-7f3a',
+      user_id: 'u/1 2',
       name: 'add_to_cart',
       url: '/items/123',
       params: '{"item_id": "123"}',
@@ -131,30 +139,91 @@ describe('the events of a visitor', () => {
     };
     serve({
       '/api/operator': Response.json(operator),
-      '/api/visitors/v%2F2c%209d': Response.json({
+      '/api/users/u%2F1%202': Response.json({
         events: [event],
-        next: 'after_id=1',
+        next: 'before_id=1',
       }),
-      '/api/visitors/v%2F2c%209d?after_id=1': Response.json({
+      '/api/users/u%2F1%202?before_id=1': Response.json({
         events: [{...event, id: '2', name: 'purchase'}],
         next: '',
       }),
     });
 
-    open('/visitors/v%2F2c%209d');
+    open('/users/u%2F1%202');
 
-    await screen.findByRole('heading', {name: 'v/2c 9d'});
+    await screen.findByRole('heading', {name: 'User ID: u/1 2'});
     const cells = screen.getAllByRole('cell').map(cell => cell.textContent);
     expect(cells).toEqual([
       '2026-12-07 10:01:15',
       'add_to_cart',
       '/items/123',
       '{"item_id": "123"}',
+      'v-7f3a',
       '2026-12-07 10:04:30',
     ]);
 
     fireEvent.click(screen.getByRole('link', {name: 'Next page'}));
     await screen.findByRole('cell', {name: 'purchase'});
     expect(screen.queryByRole('link', {name: 'Next page'})).toBeNull();
+  });
+
+  it('finds a user by user ID, and shows below the input that no user has it', async () => {
+    const message = 'No user has this user ID.';
+    serve({
+      '/api/operator': Response.json(operator),
+      '/api/users': Response.json({...days, users: [], next: ''}),
+      '/api/users/u-1002': Response.json({field: 'id', message}, {status: 400}),
+      '/api/users/u-1001': Response.json({
+        events: [],
+        next: '',
+      }),
+    });
+    open('/users');
+    const find = async (id: string) => {
+      const field = await screen.findByLabelText<HTMLInputElement>(/User ID/);
+      fireEvent.change(field, {target: {value: id}});
+      fireEvent.submit(field.form!);
+    };
+
+    await find(' u-1002 ');
+
+    await screen.findByText(message);
+    expect(input(/User ID/).value).toBe('u-1002');
+
+    await find('u-1001');
+
+    await screen.findByRole('heading', {name: 'User ID: u-1001'});
+    expect(screen.getByRole('cell').textContent).toBe(
+      'No events in the past 2 months.',
+    );
+  });
+
+  it('shows who used the browser at each event of a visitor', async () => {
+    const event = {
+      visitor_id: 'v-7f3a',
+      name: 'page_view',
+      url: '/',
+      params: '{}',
+      occurred_at: '2026-12-07 10:01:15',
+      received_at: '2026-12-07 10:01:16',
+    };
+    serve({
+      '/api/operator': Response.json(operator),
+      '/api/users/visitors/v-7f3a': Response.json({
+        events: [
+          {...event, id: '1', user_id: 'u-1001'},
+          {...event, id: '2', user_id: ''},
+        ],
+        next: '',
+      }),
+    });
+
+    open('/users/visitors/v-7f3a');
+
+    await screen.findByRole('heading', {name: 'Visitor ID: v-7f3a'});
+    expect(
+      screen.getByRole('link', {name: 'u-1001'}).getAttribute('href'),
+    ).toBe('/users/u-1001');
+    screen.getByRole('cell', {name: 'Not logged in'});
   });
 });

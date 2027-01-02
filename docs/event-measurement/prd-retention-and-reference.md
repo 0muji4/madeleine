@@ -4,9 +4,9 @@
 
 To design engagements that match user behavior, the marketer checks which pages real users viewed, in what order, and what they did.
 
-For that, the marketer needs to select the user to view from a list of the events recorded on the delivery server, and needs that user's events to appear in order of occurrence.
+For that, the marketer needs to select the user to view from a list of the events recorded on the delivery server, and needs that user's events to appear from the newest.
 
-However, the marketer has no way yet to view the events recorded on the delivery server. Therefore, the marketer designs engagements without checking the behavior of real users. To solve this problem, the delivery server retains the events it records and shows the events of a specified user in order of occurrence.
+However, the marketer has no way yet to view the events recorded on the delivery server. Therefore, the marketer designs engagements without checking the behavior of real users. To solve this problem, the delivery server retains the events it records and shows the events of a specified user from the newest.
 
 ## Requirements
 
@@ -18,9 +18,9 @@ To show the events of one user in R2, the delivery server needs that user's visi
 
 If no period is specified, the delivery server shows the list for the 7 days up to today, because we expect the period specified when choosing a user to be about one week (N3).
 
-#### R2 The delivery server shows the events of the user with a specified visitor ID in order of occurrence.
+#### R2 The delivery server shows the events of the user with a specified visitor ID from the newest.
 
-Each event shown includes the occurrence time, the event name, the event parameters, and the URL of the page where the event occurred. The occurrence times show the intervals between actions. For example, they show that the user opened the cart page about two and a half minutes after adding an item to the cart. The URL shows the page where a custom event occurred. Note that the website resends events that occurred while the delivery server was stopped after the delivery server restarts, so the order in which events are recorded can differ from the order in which they occurred. The delivery server shows events in the order in which they occurred, not the order in which they were recorded.
+Each event shown includes the occurrence time, the event name, the event parameters, and the URL of the page where the event occurred. The occurrence times show the intervals between actions. For example, they show that the user opened the cart page about two and a half minutes after adding an item to the cart. The URL shows the page where a custom event occurred. Note that the website resends events that occurred while the delivery server was stopped after the delivery server restarts, so the order in which events are recorded can differ from the order in which they occurred. The delivery server orders events by when they occurred, not by when they were recorded. It shows the newest first, so that the marketer sees the latest behavior of the user on opening the page and goes back from there.
 
 ### Non-functional requirements
 

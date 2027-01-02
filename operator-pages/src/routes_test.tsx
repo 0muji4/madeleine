@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe('the login screen', () => {
-  it.each(['/', '/popups', '/visitors'])(
+  it.each(['/', '/popups', '/users'])(
     'appears at %s without a session',
     async path => {
       serve({});

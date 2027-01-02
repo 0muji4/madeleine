@@ -2,11 +2,15 @@
 
 ## Background
 
-It is common for the same user to use a site on multiple devices. About 30% of the users who shopped online on a PC had viewed the product on a different mobile device before purchasing ([Criteo, 2017](https://netshop.impress.co.jp/node/4964)). Therefore, the marketer wants to decide which popup to show based also on the user's behavior on other devices. For example, the marketer shows a coupon when a user who added a product to the cart on a PC without purchasing it visits again on a smartphone the next day. However, this product identifies users by visitor ID. Visitor IDs differ for each browser, so behavior conditions over the past N days can count only the behaviors that occurred in the same browser. The cookies that Google Tag Manager (GTM) uses to keep behaviors are also separate for each browser. That is, both this product and GTM treat one browser as one user. For these reasons, the marketer cannot show users who switch devices while they continue to consider a purchase a message that matches their behavior on the previous device. To solve this problem, this product links the user ID of a logged-in user to the visitor ID.
+It is common for the same user to use a site on multiple devices. About 30% of the users who shopped online on a PC had viewed the product on a different mobile device before purchasing ([Criteo, 2017](https://netshop.impress.co.jp/node/4964)). Therefore, the marketer wants to decide which popup to show based also on the user's behavior on other devices. For example, the marketer shows a coupon when a user who added a product to the cart on a PC without purchasing it visits again on a smartphone the next day. However, this product identifies users by visitor ID. Visitor IDs differ for each browser, so behavior conditions over the past N days can count only the behaviors that occurred in the same browser. The cookies that Google Tag Manager (GTM) uses to keep behaviors are also separate for each browser. That is, both this product and GTM treat one browser as one user. For these reasons, the marketer cannot show users who switch devices while they continue to consider a purchase a message that matches their behavior on the previous device.
+
+In addition, a marketer who receives an inquiry from a member, such as "the coupon does not appear", wants to check on the operator pages what the member did on the website. What the marketer can find in their organization's member information is the user ID of the member. However, the operator pages list visitor IDs, and the marketer does not know which visitor IDs belong to the member. Even if the marketer knew a visitor ID, the operator pages would show only the events that occurred in one browser. For these reasons, the marketer cannot check the behavior of the member who made the inquiry.
+
+To solve these problems, this product links the user ID of a logged-in user to the visitor ID.
 
 ## Approach
 
-A logged-in user has a user ID that the website assigned to each member. The user ID does not change even when the browser differs. Therefore, if the delivery server groups the visitor IDs with the same user ID as one user, the delivery server can also show the coupon to the user in the example above (Figure 1).
+A logged-in user has a user ID that the website assigned to each member. The user ID does not change even when the browser differs. Therefore, if the delivery server groups the visitor IDs with the same user ID as one user, the delivery server can also show the coupon to the user in the example above (Figure 1). The marketer can also check on one timeline what the member who made an inquiry did on a PC and on a smartphone.
 
 ![Figure 1 Current state compared with the state after linking user IDs](images/prd-user-id-1.png)
 
@@ -42,9 +46,21 @@ Because the delivery server records the events as one user, the delivery server 
 
 After a logout, another person may use the browser. If the link remained, the delivery server would count the next person's behavior as the previous member's behavior. A PC that a family shares is an example. In addition, a different user ID may arrive without a logout. This happens when a different member logs in after the login has expired. In this case too, for the same reason, the delivery server records the events that arrive afterwards as the events of a different user. The events that occurred before then remain the events of the previous user.
 
+#### R4 The delivery server shows the events of the user with a specified user ID, in all browsers combined, from the newest.
+
+These are the events that R2 and R3 determine to be the events of that user. The marketer specifies the user by entering the user ID or by choosing the user ID from the list. Therefore, the list shows, next to each visitor ID, the user ID of the user who used it. If multiple users used the same visitor ID, each user has a row. When the marketer chooses a visitor ID from the list, the delivery server shows the events of that visitor ID, as it does now. Table 3 shows an example in which the member in Table 2 logs out on the PC at 12-22 09:00, and a family member then views the website on the same PC.
+
+| Specified ID | Events that the delivery server shows |
+| --- | --- |
+| u-1001 | The member's events on the PC (v-7f3a) and on the smartphone (v-5e21), including the page view at 12-21 10:00 before the login on v-5e21 |
+| v-7f3a | All events on the PC (v-7f3a), both those of the member and those of the family member after the member logged out |
+
+With each event, the delivery server also shows the visitor ID when the marketer specifies a user ID, and the user ID when the marketer specifies a visitor ID, so that the marketer can tell in which browser each event occurred and whose it is.
+
 ## Out of scope
 
 - Inferring from behavior or device information that a user who is not logged in is the same person as a user in another browser, and combining them
 - Collecting events that occur in apps
 - Combining two user IDs as one user
 - Delivery conditions that use user attributes such as membership rank
+- Finding a user by name or email address

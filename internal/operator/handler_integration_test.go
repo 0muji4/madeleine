@@ -117,8 +117,8 @@ func (s *testServer) mustLogin(t *testing.T, name string) (*device, string) {
 // checkValues checks the status of the response to a request for the values on a page with session.
 func (s *testServer) checkValues(t *testing.T, session string, want int) {
 	t.Helper()
-	if rec := s.send(t, http.MethodGet, "/api/visitors", session, nil); rec.Code != want {
-		t.Errorf("GET /api/visitors: status = %d, want %d", rec.Code, want)
+	if rec := s.send(t, http.MethodGet, "/api/users", session, nil); rec.Code != want {
+		t.Errorf("GET /api/users: status = %d, want %d", rec.Code, want)
 	}
 }
 
@@ -169,7 +169,7 @@ func TestHandlerServesValuesAfterLogin(t *testing.T) {
 func TestHandlerServesPagesToEveryone(t *testing.T) {
 	t.Parallel()
 	s := newTestServer(t)
-	for _, path := range []string{"/", "/register", "/popups", "/popups/new", "/popups/1", "/popups/1/results", "/live", "/visitors", "/visitors/1", "/user-properties"} {
+	for _, path := range []string{"/", "/register", "/popups", "/popups/new", "/popups/1", "/popups/1/results", "/live", "/users", "/users/1", "/users/visitors/1", "/user-properties"} {
 		t.Run(path, func(t *testing.T) {
 			rec := s.send(t, http.MethodGet, path, "", nil)
 
@@ -190,11 +190,11 @@ func TestHandlerRejectsRequestsForValuesWithoutSession(t *testing.T) {
 		session string
 	}{
 		{name: "operator", method: http.MethodGet, path: "/api/operator"},
-		{name: "values", method: http.MethodGet, path: "/api/visitors"},
+		{name: "values", method: http.MethodGet, path: "/api/users"},
 		{name: "upload", method: http.MethodPost, path: "/api/user-properties"},
 		{name: "preview", method: http.MethodGet, path: "/popups/preview"},
 		{name: "unknown_path", method: http.MethodGet, path: "/not-found"},
-		{name: "unknown_session", method: http.MethodGet, path: "/api/visitors", session: "unknown"},
+		{name: "unknown_session", method: http.MethodGet, path: "/api/users", session: "unknown"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -275,7 +275,7 @@ func TestHandlerAcceptsOnlyItsHost(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.host, func(t *testing.T) {
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/visitors", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/users", nil)
 			req.Host = tt.host
 			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
 			rec := httptest.NewRecorder()
@@ -283,7 +283,7 @@ func TestHandlerAcceptsOnlyItsHost(t *testing.T) {
 			s.ServeHTTP(rec, req)
 
 			if rec.Code != tt.want {
-				t.Errorf("GET /api/visitors with Host %q: status = %d, want %d", tt.host, rec.Code, tt.want)
+				t.Errorf("GET /api/users with Host %q: status = %d, want %d", tt.host, rec.Code, tt.want)
 			}
 		})
 	}
@@ -308,7 +308,7 @@ func TestHandlerChecksOriginOfChanges(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequestWithContext(t.Context(), tt.method, testOrigin+"/api/visitors", nil)
+			req := httptest.NewRequestWithContext(t.Context(), tt.method, testOrigin+"/api/users", nil)
 			req.Header["Origin"] = tt.origin
 			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
 			rec := httptest.NewRecorder()
@@ -316,7 +316,7 @@ func TestHandlerChecksOriginOfChanges(t *testing.T) {
 			s.ServeHTTP(rec, req)
 
 			if rec.Code != tt.want {
-				t.Errorf("%s /api/visitors with Origin %q: status = %d, want %d", tt.method, tt.origin, rec.Code, tt.want)
+				t.Errorf("%s /api/users with Origin %q: status = %d, want %d", tt.method, tt.origin, rec.Code, tt.want)
 			}
 		})
 	}
@@ -344,7 +344,7 @@ func TestHandlerProtectsPages(t *testing.T) {
 	t.Parallel()
 	s := newTestServer(t)
 
-	header := s.send(t, http.MethodGet, "/visitors", "", nil).Header()
+	header := s.send(t, http.MethodGet, "/users", "", nil).Header()
 
 	if policy, want := header.Get("Content-Security-Policy"), "frame-ancestors 'self'"; !strings.Contains(policy, want) {
 		t.Errorf("Content-Security-Policy = %q, want %s", policy, want)

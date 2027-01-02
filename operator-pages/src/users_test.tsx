@@ -29,7 +29,7 @@ describe('the list of users', () => {
         users: [user('v-9e11')],
         next: '',
       }),
-      [`/api/users?${period}`]: Response.json({
+      [`/api/users?visitor_id=&user_id=&${period}`]: Response.json({
         ...days,
         users: [user('v-7f3a', 'u/1 2'), user('v/2c 9d')],
         next: '',
@@ -68,6 +68,53 @@ describe('the list of users', () => {
     expect(screen.queryByRole('link', {name: 'Next page'})).toBeNull();
   });
 
+  it('lists only the users with the entered IDs, and shows below the input that no user has one', async () => {
+    const message = 'No user has this user ID.';
+    const known = `visitor_id=v-7f3a&user_id=u-1001&${period}`;
+    const unknown = `visitor_id=&user_id=u-1002&${period}`;
+    serve({
+      '/api/operator': Response.json(operator),
+      '/api/users': Response.json({
+        ...days,
+        users: [user('v-7f3a'), user('v-9e11')],
+        next: '',
+      }),
+      [`/api/users?${known}`]: Response.json({
+        ...days,
+        users: [user('v-7f3a', 'u-1001')],
+        next: '',
+      }),
+      [`/api/users?${unknown}`]: Response.json(
+        {field: 'user_id', message},
+        {status: 400},
+      ),
+    });
+    open('/users');
+    await screen.findByRole('link', {name: 'v-9e11'});
+    fireEvent.change(input(/Visitor ID/), {target: {value: 'v-7f3a'}});
+    fireEvent.change(input(/User ID/), {target: {value: 'u-1001'}});
+
+    fireEvent.submit(input(/User ID/).form!);
+
+    await screen.findByRole('link', {name: 'u-1001'});
+    expect(screen.queryByRole('link', {name: 'v-9e11'})).toBeNull();
+    expect([input(/Visitor ID/).value, input(/User ID/).value]).toEqual([
+      'v-7f3a',
+      'u-1001',
+    ]);
+    fireEvent.change(input(/Visitor ID/), {target: {value: ''}});
+    fireEvent.change(input(/User ID/), {target: {value: 'u-1002'}});
+
+    fireEvent.submit(input(/User ID/).form!);
+
+    await screen.findByText(message);
+    expect(input(/User ID/).getAttribute('aria-invalid')).toBe('true');
+    expect([input(/User ID/).value, input(/From/).value]).toEqual([
+      'u-1002',
+      '2026-12-07',
+    ]);
+  });
+
   it('continues on the next page', async () => {
     const next = `after=v-7f3a&${period}`;
     serve({
@@ -104,7 +151,9 @@ describe('the list of users', () => {
     open(`/users?${period}`);
 
     const cell = await screen.findByRole('cell');
-    expect(cell.textContent).toBe('No users had events in this period.');
+    expect(cell.textContent).toBe(
+      'No events in this period. Choose a longer period.',
+    );
   });
 
   it('shows below the input why the delivery server rejects a day', async () => {
@@ -165,37 +214,6 @@ describe('the events of a user', () => {
     fireEvent.click(screen.getByRole('link', {name: 'Next page'}));
     await screen.findByRole('cell', {name: 'purchase'});
     expect(screen.queryByRole('link', {name: 'Next page'})).toBeNull();
-  });
-
-  it('finds a user by user ID, and shows below the input that no user has it', async () => {
-    const message = 'No user has this user ID.';
-    serve({
-      '/api/operator': Response.json(operator),
-      '/api/users': Response.json({...days, users: [], next: ''}),
-      '/api/users/u-1002': Response.json({field: 'id', message}, {status: 400}),
-      '/api/users/u-1001': Response.json({
-        events: [],
-        next: '',
-      }),
-    });
-    open('/users');
-    const find = async (id: string) => {
-      const field = await screen.findByLabelText<HTMLInputElement>(/User ID/);
-      fireEvent.change(field, {target: {value: id}});
-      fireEvent.submit(field.form!);
-    };
-
-    await find(' u-1002 ');
-
-    await screen.findByText(message);
-    expect(input(/User ID/).value).toBe('u-1002');
-
-    await find('u-1001');
-
-    await screen.findByRole('heading', {name: 'User ID: u-1001'});
-    expect(screen.getByRole('cell').textContent).toBe(
-      'No events in the past 2 months.',
-    );
   });
 
   it('shows who used the browser at each event of a visitor', async () => {
